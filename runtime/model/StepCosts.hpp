@@ -24,8 +24,9 @@
 // (ops::ExecutionPlans::betweenRowClasses), costs what the line between their
 // points does and takes no step of the start's. The other points are measured
 // before the runtime serves, by forced steps of lanes of its own
-// (Runtime::warmupDecodeBatch), each the median of its replays, and stay as
-// measured.
+// (Runtime::warmupDecodeBatch), each from the replays of its step
+// (kReplays), and stay as measured; under PLOUF_ADAPTIVE=1 a lone lane's
+// cycles correct them (refine).
 //
 // A start measures the tables of the widths it warms
 // (ExecutionLimits::measuredLanes): each lane count up to eight, then 16, 32
@@ -82,6 +83,36 @@ public:
   // by a median of 2-6% and a p90 of 5-10%, as routing varies; Qwen3.8-27B's
   // by 0.5% and 1.1%.
   static constexpr uint32_t kReplays = 3;
+  // Plouf 0.5.1: a lone lane's suspect points (suspects) are timed again, and
+  // they alone, up to kMostReplays times each. Over 16 quiet starts of
+  // Qwen4-35B-A3B on a 12-core M6 three replays read its 8 rows at 27.9 to
+  // 30.4 ms and its 15 at 31.2 to 33.7, the other points within 5%. A point
+  // is suspect until its three fastest replays lie within kAgree: of 15
+  // checks of its 16 rows there, a step's second and third replays lay
+  // within 2% of one another in 14, and 10% apart in the one other work
+  // slowed. Other work only adds time, so a point of more than three replays
+  // costs the median of its three fastest, which are right while three of
+  // its seven ran undisturbed.
+  static constexpr uint32_t kMostReplays = 7;
+  static constexpr double kAgree = 0.03;
+  // Work that slowed all three replays alike leaves them close, so a point is
+  // suspect too where the table's shape is implausible, on a rising target:
+  // it costs more than one of more rows; or lies more than kFit off the line
+  // between its neighbours, where the one before is of its cap (over those
+  // 16 starts 2, 3, 12 and 13 rows lay within 2.9%, 8 rows 4.1% above it
+  // where they read 30.4 ms and 15 rows 3.9 to 5.9% where they read past 33);
+  // or the wide cap's first rows cost more than kJump over the narrow one's
+  // last (2.7 to 6.8% there, but for the two starts of dear 8 rows, where
+  // they cost less; 10.4% beside a compiler). A shape that stands after
+  // kMostReplays is the Mac's own.
+  static constexpr double kFit = 0.035;
+  static constexpr double kJump = 0.08;
+  // No pass starts past it: on a Mac too busy for all of them, a start waits
+  // no longer for points the next one times again.
+  static constexpr double kMostSeconds = 4.0;
+  // The starts that time a point again whose replays never agreed: a Mac may
+  // be busy at every start.
+  static constexpr uint32_t kAttempts = 3;
   // Work that slows a whole measurement, another app's or model's on the
   // GPU, slows every replay alike, which no spread between replays shows: on
   // a 64 GB M5 Pro beside a model decoding eight lanes, the tables of
@@ -90,16 +121,51 @@ public:
   // The kept tables are one start's, measured together, so they are quiet or
   // busy together (Runtime::warmupDecodeBatch): a start that recalls them
   // checks their level once, on its first lane count's, on the GPU as cool
-  // as when it was measured: its largest step, whose median repeated within
-  // 0.6% over those quiet starts, timed kReplays times now. Where the table
-  // is more than kStale above that median, the tables were measured on a
+  // as when it was measured: its largest step, timed again now. Where the
+  // table is more than kStale above that time, the tables were measured on a
   // busier Mac, or this Mac changed: the start measures them as a first
   // start does and replaces them. At or below it they stay, since other work
-  // only slows a step. A table whose shape intermittent work distorted while
-  // it spared the checked step stays too: it needs that work in two of a
-  // point's three replays, which run in separate passes, and costs that
-  // model and build a worse step choice, not a wrong output.
+  // only slows a step.
   static constexpr double kStale = 0.2;
+  // Plouf 0.5.1: one step's level does not tell a table's shape, which the
+  // choice follows: a start beside a compiler kept Qwen4-35B-A3B's 8 rows
+  // 15% and 9 rows 21% above a quiet Mac's, its 16 rows only 9%. A lone lane
+  // times every point once, and times again those more than kDrift above
+  // that time (check): about twice what routing moves a replay from the
+  // median, and where it is routing alone, the point's new replays only cost
+  // the start a few steps.
+  static constexpr double kDrift = 0.04;
+  // Plouf 0.5.1, PLOUF_ADAPTIVE=1 on a rising target's runtime of one lane:
+  // serving's cycles correct the table (refine). What a cycle takes over its
+  // price and its history is in part common to every step (staging, the host,
+  // a warmer GPU) and in part its rows', the table's error. Each point keeps
+  // a slow mean of its cycles' excess, a cycle between two points teaching
+  // both by its nearness; the points' mean is the common part, which every
+  // step is priced at, tried or not, so that no step looks cheap for never
+  // having run; and what a point's own mean adds to it corrects that point,
+  // held back until it has cycles (kPriorCycles) and to kMostCorrection. One
+  // cycle moves a mean by kLearning of its excess past it, which counts for
+  // kClip of its price at the most, so by 0.16% of a cost; one of more than
+  // kSpike past what is known is other work's and teaches nothing, but where
+  // more than kSlowed follow one another. What passes over history cost is
+  // the slope of the excess about each point's means (kSlopePrior thousands
+  // of tokens squared hold it at none until histories differ), in place of k,
+  // whose line through the origin takes the common part for history and
+  // charges it twice past 8 rows. Every kExplore-th choice takes, of the
+  // points' steps within kNear of the best rate, the one untried the longest,
+  // so that a step priced too dear by mistake is tried: at most 0.13% of the
+  // rate.
+  static constexpr double kLearning = 1.0 / 32.0;
+  static constexpr double kPriorCycles = 8.0;
+  static constexpr double kClip = 0.05;
+  static constexpr double kSpike = 0.15;
+  static constexpr uint32_t kSlowed = 16;
+  static constexpr double kSlopeDecay = 1.0 - 1.0 / 512.0;
+  static constexpr double kSlopePrior = 64.0;
+  static constexpr double kMostCorrection = 0.10;
+  static constexpr double kMostCommon = 0.25;
+  static constexpr uint32_t kExplore = 64;
+  static constexpr double kNear = 0.08;
   // A step costs its price plus k times its passes over history: the sum
   // over its lanes of each lane's history, in thousands of tokens, times the
   // attention passes its rows take, a pass a draft's block of rows. The start
@@ -170,19 +236,23 @@ public:
   // The steps that measure a measured width's points, but the derived ones, in
   // the points' order.
   [[nodiscard]] std::vector<ops::StepRows> steps(uint32_t lanes) const;
-  // The steps of a measured width's level check (Runtime::warmupDecodeBatch):
-  // its largest step, kReplays times.
-  [[nodiscard]] std::vector<ops::StepRows> levelSteps(uint32_t lanes) const;
+  // The order of pass `pass` over `count` steps: indices of them, each once,
+  // each of three passes from a third of them further along (of fewer than
+  // three, from the next), so that no step always follows the same history,
+  // after the one before the first, which runs untimed. The first cycle after
+  // a prompt may take longer than the same step does later: 0.5.0's check
+  // read Qwen4-35B-A3B's 16 rows on an M6 at 36.6 to 39.3 ms first and mostly
+  // 31 to 33 next, and its passes timed 1, 8 and 13 rows first, one of each
+  // one's three replays.
+  [[nodiscard]] static std::vector<size_t> order(size_t count, uint32_t pass);
   // The KV blocks, of PLOUF_TARGET_KV_BLOCK_TOKENS tokens, of a lane of a
-  // measurement of `steps` (Runtime::measureDecodeSteps) or of a level
-  // check's (levelSteps): its prompt's token, the rows each step writes and
-  // keeps of it at the most, its lane cap's, and a verify block more.
+  // pass over `steps` (Runtime::timeDecodeSteps): its prompt's token, the
+  // rows each step writes and keeps of it at the most, its lane cap's, and
+  // as much for the untimed one, and a verify block more. Each pass begins
+  // its lanes anew on the same blocks, so more passes take no more.
   static uint32_t laneBlocks(std::span<const ops::StepRows> steps);
-  // Throws where the measurement or the level check of a measured width, its
-  // lanes laid from block `firstBlock`, runs past the `runwayBlocks` blocks
-  // it runs on. A level check's lane takes at most three blocks, its prompt's
-  // token and four verify blocks' rows, and a runway gives each lane 16
-  // (ExecutionLimits::runwayPages), so only a measurement can run past it.
+  // Throws where a pass of a measured width, its lanes laid from block
+  // `firstBlock`, runs past the `runwayBlocks` blocks it runs on.
   void requireRunway(uint32_t firstBlock, uint32_t runwayBlocks) const;
   // A lane count's points' costs from its steps' replays: `replays[r][s]`
   // the wall milliseconds of replay r of step s (steps).
@@ -192,6 +262,31 @@ public:
   // milliseconds now. A table of a level more than kStale past 1 is stale.
   [[nodiscard]] double level(uint32_t lanes, std::span<const double> replays) const;
   [[nodiscard]] static bool stale(double level) noexcept { return level > 1.0 + kStale; }
+  // The steps of a measured width (indices of steps) to time again: those
+  // replayed fewer than kMostReplays times whose replays are too few or do
+  // not agree (kAgree), or on a lone lane of a rising target about which the
+  // table's shape is implausible (kFit, kJump). A recalled point has no
+  // replays and is trusted until check() or its table's shape doubts it; a
+  // table whose shape an earlier start of 0.5.1 went over keeps it.
+  [[nodiscard]] std::vector<size_t> suspects(uint32_t lanes) const;
+  // One more replay of each of `which` (suspects), `times` its wall
+  // milliseconds, and those points' costs anew. A recalled point that was
+  // not found too dear costs no more than it did.
+  void retime(uint32_t lanes, std::span<const size_t> which, std::span<const double> times);
+  // A pass over every step of a recalled width now, `pass` the wall
+  // milliseconds of each: a point more than kDrift above its time loses its
+  // cost to that time, its first replay, and one kept in doubt takes the
+  // time as a replay (suspects names both).
+  void check(uint32_t lanes, std::span<const double> pass);
+  // Ends a lone lane's calibration: on a rising target, points of one cap
+  // cost no less than those of fewer rows, points out of order taking their
+  // mean; and a point whose replays never agreed is kept in doubt for the
+  // next start, at most kAttempts starts in all.
+  void finish(uint32_t lanes);
+  // The points kept in doubt (finish).
+  [[nodiscard]] uint32_t doubtful(uint32_t lanes) const;
+  // The points timed again since the runtime was made (retime).
+  [[nodiscard]] uint32_t retimed() const noexcept { return retimed_; }
   // Every width unmeasured, as before a first start.
   void forget();
   // Whether a measured width's points are measured.
@@ -199,9 +294,13 @@ public:
   // A measured lane count's points as a line of text, each point's last
   // rows, lane cap and cost, which recall() takes back.
   [[nodiscard]] std::string text(uint32_t lanes) const;
-  // A lane count's costs from a line text() gave, if it names the lane
-  // count's points, each at a cost above none; a line of another build's
-  // classes leaves them unmeasured.
+  // The line a start keeps: text(), and for a finished table
+  // " v2:<doubtful>:<starts>", the bits of the steps in doubt and the starts
+  // that timed it, which a build before 0.5.1 refuses and measures anew.
+  [[nodiscard]] std::string record(uint32_t lanes) const;
+  // A lane count's costs from a line text() or record() gave, if it names the
+  // lane count's points, each at a cost above none; a line of another build's
+  // classes, or of neither form, leaves them unmeasured.
   void recall(uint32_t lanes, std::string_view line);
 
   // A cycle's step and what the choice weighed: the step's expected accepted
@@ -255,6 +354,27 @@ public:
   [[nodiscard]] static ops::StepRows forced(uint32_t lanes, uint32_t rows, std::optional<uint32_t> laneCap);
 
   [[nodiscard]] bool adaptiveEnabled() const noexcept { return adaptive_; }
+  // What serving's cycles taught of a lone lane's step of `rows` rows (1 to
+  // the most it prices): its price at no history, what is added to it and of
+  // that what every step's is, the cycles that ran it, and whether a start
+  // timed its point again. All none for rows of no price.
+  struct Refinement final {
+    double base = 0.0;
+    double correction = 0.0;
+    double common = 0.0;
+    uint64_t cycles = 0;
+    bool retimed = false;
+  };
+  [[nodiscard]] Refinement refinement(uint32_t rows) const noexcept;
+  // The share of the latest cycles that other work slowed (kSpike).
+  [[nodiscard]] double disturbed() const noexcept { return disturbed_; }
+  // The line to keep instead of a table with points in doubt, once: its
+  // costs as serving corrected them, without the common part, once each point
+  // in doubt has cycles of its own and no correction moved by 1% over 2048
+  // cycles that other work left alone. None otherwise, so that no cost
+  // learned beside other work is kept.
+  [[nodiscard]] std::optional<std::string> refined();
+
 private:
   // A measured width's points, and the decayed sums of its cycles' walls
   // less their predicted costs and of their weights (observeContext).
@@ -263,6 +383,20 @@ private:
     std::vector<Point> points;
     double residual = 0.0;
     double cycles = 0.0;
+    // Of a step that is timed (steps): its replays, the cost it was recalled
+    // at (none once found too dear), and whether it is in doubt or was timed
+    // again.
+    struct Timing final {
+      std::vector<double> replays;
+      double recalled = 0.0;
+      bool doubtful = false;
+      bool retimed = false;
+    };
+    std::vector<Timing> timings{};
+    // The starts that timed it (none until finished), and whether its shape
+    // was gone over by one.
+    uint32_t starts = 0;
+    bool shaped = false;
   };
   [[nodiscard]] Table &table(uint32_t lanes);
   [[nodiscard]] const Table &table(uint32_t lanes) const;
@@ -283,18 +417,46 @@ private:
   // The most rows of a step of `lanes` lanes.
   [[nodiscard]] uint32_t stepRows(uint32_t lanes) const { return std::min(lanes * kWideCap, mostRows_); }
 
-  // Plouf: transient single-lane calibration, separate from persisted startup prices.
-  struct RowTiming {
-    double bias = 0.0;
-    uint32_t samples = 0;
+  // A width's points' costs from its timings, the derived ones' and the lone
+  // lane's prices.
+  void reprice(Table &table);
+  // Refining a lone lane's table while it serves (kLearning): each point's
+  // mean excess, in milliseconds, and passes over history, its cycles, the
+  // last of them, its correction, without the common part, and that when one
+  // last moved; and by rows, the cycles that ran them and what their price
+  // adds.
+  struct Lesson final {
+    double excess = 0.0;
+    double passes = 0.0;
+    double cycles = 0.0;
+    uint64_t latest = 0;
+    double correction = 0.0;
+    double before = 0.0;
   };
-  // Snapshot only the immutable part. Context and adaptive error stay live.
+  void refine(uint32_t rows, double passes, double milliseconds);
+  // The lone lane's prices by rows, whenever its table changes, which drops
+  // what cycles taught of the one before.
   void refreshSinglePrices();
   std::array<double, kWideCap + 1> singlePrices_{};
   bool adaptive_ = false;
-  std::array<RowTiming, kWideCap + 1> timings_{};
+  std::array<Lesson, kWideCap> lessons_{};
+  std::array<double, kWideCap + 1> corrections_{};
+  std::array<uint64_t, kWideCap + 1> ran_{};
+  double common_ = 0.0;
+  double disturbed_ = 0.0;
+  double slope_ = 0.0;
+  double slopeSum_ = 0.0;
+  double slopeWeight_ = 0.0;
+  uint32_t slowed_ = 0;
+  uint64_t learned_ = 0;
+  uint64_t steady_ = 0;
+  bool replaced_ = false;
+  // The lone lane's choices, which count its explorations.
+  mutable uint64_t choices_ = 0;
+  uint32_t retimed_ = 0;
   std::vector<Table> tables_;
   uint32_t mostRows_ = 0;
+  bool rising_ = false;
   // The price of a step of `rows` rows at `cap`, as choose weighs it: a
   // measured width's table's, its class's point, or a rising class's line,
   // plus what the wide cap adds at a draft's block a lane where a narrow

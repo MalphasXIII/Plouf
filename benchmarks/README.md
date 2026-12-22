@@ -1,9 +1,54 @@
-# Plouf 0.5.0 — mesures de décodage
+# Plouf 0.5.1 — mesures de décodage
 
 Les outils se trouvent désormais dans `benchmarks/`. Le lanceur est `./plouf`
 et le port par défaut est 8050. Les optimisations internes de la 0.5
 s’appliquent à tous les essais. Le mode `base` désigne la 0.5 sans les options
 expérimentales. Il faut relancer la 0.4 séparément pour comparer les versions.
+
+## 0.5.1 — calibration de démarrage
+
+La table des coûts guide le nombre de lignes vérifiées à chaque cycle. La 0.5.0
+prenait la médiane de trois passes, comptait le premier cycle à froid et gardait
+la table pour les démarrages suivants en ne contrôlant que le pas de 16 lignes.
+Un démarrage perturbé pouvait donc fausser tous les suivants. Avec une seule
+voie, la 0.5.1 :
+
+- exécute un cycle à blanc avant chaque passe ;
+- garde trois mesures quand elles s’accordent à 3 % près, et reprend jusqu’à
+  sept mesures les seuls points suspects : mesures dispersées, coût qui baisse
+  quand les lignes augmentent, saut de 8 à 9 lignes supérieur à 8 %, écart de
+  plus de 3,5 % avec les points voisins ;
+- retient le milieu des trois mesures les plus rapides d’un point repris, car
+  les autres tâches du Mac ne font qu’ajouter du temps ;
+- contrôle tous les points au démarrage suivant et reprend ceux dont le coût
+  gardé dépasse de 4 % le temps actuel ;
+- marque un point resté douteux pour que les démarrages suivants le reprennent,
+  trois démarrages au plus.
+
+Les journaux contiennent `suspect points timed again` et `Decode step
+calibration of 1 lane`. `PLOUF_RECALIBRATE=1` force une calibration complète.
+`PLOUF_RECALIBRATE=0` utilise la table gardée sans la contrôler, pour comparer
+plusieurs essais avec la même table.
+
+`PLOUF_ADAPTIVE=1` affine les coûts pendant l’écriture. La part commune à tous
+les cycles est séparée du coût propre à chaque nombre de lignes, le coût de
+l’historique est estimé à part, et chaque correction est limitée à ±10 %. Un
+cycle ralenti de plus de 15 % est ignoré. Un choix sur 64 essaie un nombre de
+lignes délaissé mais presque aussi bon. Après une longue période calme, les
+points douteux de la table gardée sont remplacés par les coûts appris. Avec
+`PLOUF_STATS=1`, le champ `plouf.calibration` de `/status` donne par ligne
+`base_ms`, `correction_ms` (part commune comprise) et `samples`, ainsi que
+`common_correction_ms`, `retimed_points`, `doubtful_points` et `disturbed_share`.
+Ce mode remplace l’ancienne correction de la 0.2, bornée à ±5 %.
+
+Le simulateur compare les méthodes sans modèle. Il part de 16 tables réelles,
+mais le bruit et les textes sont supposés : ses pourcentages classent des
+méthodes et ne prédisent pas le débit.
+
+```sh
+c++ -O3 -std=c++20 -Iruntime benchmarks/calibration_sim.cpp runtime/model/StepCosts.cpp -o /tmp/plouf-sim && /tmp/plouf-sim
+c++ -std=c++20 -Iruntime benchmarks/calibration_test.cpp runtime/model/StepCosts.cpp -o /tmp/plouf-calibration && /tmp/plouf-calibration
+```
 
 ## Mesures CPU
 
@@ -88,13 +133,9 @@ Sans variable ou avec 0, la sélection d’origine est conservée.
 
 [StepCosts](../runtime/model/StepCosts.cpp) corrige les coûts des MoE résidents
 en mode auto avec une seule voie configurée, sur toute puce compatible.
-Pour chaque nombre de lignes vérifiées, la moyenne mobile de l’erreur relative
-après correction de contexte donne un poids de 1/16 à chaque nouvelle mesure
-(écrêtée à ±15 %). Après huit observations, elle ajuste le coût de ±5 % maximum.
-Les deux estimations doivent respecter la limite de durée des candidats.
-La correction ne modifie pas les tables persistées. Elle peut rester périmée
-pour des profondeurs rarement choisies. Le débit peut baisser et les sorties
-peuvent varier avec le nombre de lignes. Aucun gain matériel validé.
+La méthode de correction est celle décrite plus haut depuis la 0.5.1.
+Le débit peut baisser et les sorties peuvent varier avec le nombre de lignes.
+Aucun gain matériel validé.
 
 Test ciblé sans GPU depuis la racine du dépôt :
 

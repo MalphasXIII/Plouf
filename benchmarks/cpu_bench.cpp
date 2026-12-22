@@ -59,6 +59,22 @@ int main() {
     }
     return sum;
   });
+  // A cycle's choice and its lesson under the online refinement.
+  setenv("PLOUF_ADAPTIVE", "1", 1);
+  StepCosts refined(1, classes, 16, true);
+  unsetenv("PLOUF_ADAPTIVE");
+  refined.measure(1, std::array{times});
+  timed("refine", 300000, [&](unsigned n) {
+    uint64_t sum = 0;
+    for (unsigned i = 0; i < n; ++i) {
+      const std::array<std::span<const float>, 1> curves{std::span(p).first(i%16)};
+      const std::array<uint64_t, 1> history{1000 + i%4096};
+      const auto step = refined.choose(curves, history).step;
+      refined.observeContext(step, std::array{step.rows}, history, 27.0 + step.rows + i%3);
+      sum = 31*sum + step.rows;
+    }
+    return sum;
+  });
   VerifyBudget budget;
   std::array<VerifyBudget::Lane, 1> lane{};
   for (unsigned i = 0; i < VerifyBudget::kPositions; ++i)

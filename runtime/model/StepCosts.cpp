@@ -74,8 +74,9 @@ void requireClasses(uint32_t lanes, std::span<const uint32_t> classes) {
 
 StepCosts::StepCosts(uint32_t runtimeLanes, std::span<const uint32_t> classes, uint32_t mostRows, bool rising,
                      std::span<const uint32_t> between)
-    : mostRows_(mostRows) {
+    : mostRows_(mostRows), rising_(rising) {
   requireClasses(runtimeLanes, classes);
+  // Only a rising target's lone lane has a table every cycle's rows lie in.
   const char *mode = std::getenv("PLOUF_ADAPTIVE");
   adaptive_ = rising && runtimeLanes == 1 && mode && std::string_view(mode) == "1";
   if (!mostRows || !std::ranges::is_sorted(between))
@@ -146,19 +147,25 @@ std::vector<ops::StepRows> StepCosts::steps(uint32_t lanes) const {
   return steps;
 }
 
-std::vector<ops::StepRows> StepCosts::levelSteps(uint32_t lanes) const {
-  return std::vector(kReplays, steps(lanes).back());
+std::vector<size_t> StepCosts::order(size_t count, uint32_t pass) {
+  if (!count)
+    throw std::invalid_argument("a pass over no steps");
+  const size_t first = count < kReplays ? pass % count : pass % kReplays * count / kReplays;
+  std::vector<size_t> order{(first + count - 1) % count};
+  for (size_t index = 0; index < count; ++index) order.push_back((first + index) % count);
+  return order;
 }
 
 uint32_t StepCosts::laneBlocks(std::span<const ops::StepRows> steps) {
-  uint32_t rows = 1 + kWideCap;
+  // The prompt's token, the untimed step's rows and the verify block more.
+  uint32_t rows = 1 + 2 * kWideCap;
   for (const ops::StepRows &step : steps) rows += step.laneCap;
   return (rows + PLOUF_TARGET_KV_BLOCK_TOKENS - 1) / PLOUF_TARGET_KV_BLOCK_TOKENS;
 }
 
 void StepCosts::requireRunway(uint32_t firstBlock, uint32_t runwayBlocks) const {
   for (const Table &each : tables_) {
-    const uint32_t blocks = std::max(laneBlocks(steps(each.lanes)), laneBlocks(levelSteps(each.lanes)));
+    const uint32_t blocks = laneBlocks(steps(each.lanes));
     if (firstBlock + each.lanes * blocks > runwayBlocks)
       throw std::logic_error("a lane count's step costs take more blocks than the startup runway");
   }
@@ -174,25 +181,77 @@ double median(std::vector<double> times) {
 
 bool timed(double ms) { return std::isfinite(ms) && ms > 0.0; }
 
+// Makes a lone lane's points of each cap cost no less than those of fewer
+// rows, points out of order taking their mean (the least squares fit that
+// rises, by pooling neighbours).
+void straighten(std::vector<StepCosts::Point> &points) {
+  struct Run final {
+    double sum;
+    size_t count;
+    uint32_t cap;
+    [[nodiscard]] double mean() const { return sum / double(count); }
+  };
+  std::vector<Run> runs;
+  for (const StepCosts::Point &point : points) {
+    runs.push_back({point.milliseconds, 1, point.cap});
+    while (runs.size() > 1 && runs.rbegin()[1].cap == runs.back().cap && runs.rbegin()[1].mean() > runs.back().mean()) {
+      runs.rbegin()[1].sum += runs.back().sum;
+      runs.rbegin()[1].count += runs.back().count;
+      runs.pop_back();
+    }
+  }
+  auto point = points.begin();
+  for (const Run &run : runs)
+    for (size_t i = 0; i < run.count; ++i, ++point)
+      if (run.count > 1)
+        point->milliseconds = run.mean();
+}
+
+// Whether three replays or more agree: the three fastest within kAgree.
+bool agree(std::vector<double> times) {
+  if (times.size() < StepCosts::kReplays)
+    return false;
+  std::ranges::partial_sort(times, times.begin() + 3);
+  return times[2] <= (1.0 + StepCosts::kAgree) * times[0];
+}
+
+// A point's cost from its replays: their median, of the three fastest where
+// there are more.
+double costOf(std::vector<double> times) {
+  if (times.size() > StepCosts::kReplays) {
+    std::ranges::partial_sort(times, times.begin() + StepCosts::kReplays);
+    times.resize(StepCosts::kReplays);
+  }
+  return median(std::move(times));
+}
+
 } // namespace
 
 void StepCosts::measure(uint32_t lanes, std::span<const std::vector<double>> replays) {
-  std::vector<Point> &points = table(lanes).points;
+  Table &measuring = table(lanes);
+  std::vector<Point> &points = measuring.points;
   const auto steps = static_cast<size_t>(std::ranges::count(points, false, &Point::derived));
   if (replays.empty() || std::ranges::any_of(replays, [&](const std::vector<double> &replay) {
         return replay.size() != steps || !std::ranges::all_of(replay, timed);
       }))
     throw std::invalid_argument("invalid step replays");
+  measuring.timings.assign(steps, {});
+  for (size_t step = 0; step < steps; ++step)
+    for (const std::vector<double> &replay : replays) measuring.timings[step].replays.push_back(replay[step]);
+  measuring.starts = 0;
+  measuring.shaped = false;
   size_t step = 0;
-  for (Point &point : points) {
-    if (point.derived)
-      continue;
-    std::vector<double> times;
-    for (const std::vector<double> &replay : replays)
-      times.push_back(replay[step]);
-    point.milliseconds = median(std::move(times));
-    ++step;
-  }
+  for (Point &point : points)
+    if (!point.derived) {
+      std::vector<double> times = measuring.timings[step++].replays;
+      point.milliseconds = median(std::move(times));
+    }
+  reprice(measuring);
+}
+
+// The derived points' costs, and a lone lane's prices.
+void StepCosts::reprice(Table &priced) {
+  std::vector<Point> &points = priced.points;
   for (auto point = points.begin(); point != points.end(); ++point) {
     if (!point->derived)
       continue;
@@ -202,13 +261,117 @@ void StepCosts::measure(uint32_t lanes, std::span<const std::vector<double>> rep
     point->milliseconds = before.milliseconds + (after.milliseconds - before.milliseconds) *
                                                     (double(point->last) - before.last) / (after.last - before.last);
   }
-  if (lanes == 1)
+  if (priced.lanes == 1)
     refreshSinglePrices();
+}
+
+std::vector<size_t> StepCosts::suspects(uint32_t lanes) const {
+  const Table &own = table(lanes);
+  if (!measured(own))
+    throw std::invalid_argument("an unmeasured lane count has no suspect points");
+  std::vector<bool> suspect;
+  for (const Table::Timing &timing : own.timings)
+    suspect.push_back(!timing.replays.empty() && !agree(timing.replays));
+  // A lone lane's points are all measured: no class of its few rows lies
+  // between two of one tile.
+  const std::vector<Point> &points = own.points;
+  if (lanes == 1 && rising_ && !own.shaped && points.size() == own.timings.size()) {
+    const auto ms = [&](size_t i) { return points[i].milliseconds; };
+    for (size_t i = 0; i + 1 < points.size(); ++i) {
+      // Which of the two is wrong the shape does not tell. Two steps of one
+      // cap may cost the same, 15 rows and 16: a hundredth is no fall.
+      if (ms(i) > 1.01 * ms(i + 1) ||
+          (points[i].cap != points[i + 1].cap && (ms(i) > ms(i + 1) || ms(i + 1) > (1.0 + kJump) * ms(i))))
+        suspect[i] = suspect[i + 1] = true;
+      if (!i || points[i - 1].cap != points[i].cap)
+        continue;
+      const double line = ms(i - 1) + (ms(i + 1) - ms(i - 1)) * (double(points[i].last) - points[i - 1].last) /
+                                          (double(points[i + 1].last) - points[i - 1].last);
+      // Other work only adds time: a point above the line is suspect, and
+      // one below it makes its neighbours so.
+      if (ms(i) > (1.0 + kFit) * line)
+        suspect[i] = true;
+      else if (ms(i) < (1.0 - kFit) * line)
+        suspect[i - 1] = suspect[i + 1] = true;
+    }
+  }
+  std::vector<size_t> steps;
+  for (size_t step = 0; step < suspect.size(); ++step)
+    if (suspect[step] && own.timings[step].replays.size() < kMostReplays)
+      steps.push_back(step);
+  return steps;
+}
+
+void StepCosts::retime(uint32_t lanes, std::span<const size_t> which, std::span<const double> times) {
+  Table &own = table(lanes);
+  if (!measured(own) || which.size() != times.size() || !std::ranges::all_of(times, timed) ||
+      std::ranges::any_of(which, [&](size_t step) { return step >= own.timings.size(); }))
+    throw std::invalid_argument("invalid step replays");
+  for (size_t i = 0; i < which.size(); ++i) {
+    Table::Timing &timing = own.timings[which[i]];
+    retimed_ += !std::exchange(timing.retimed, true);
+    timing.replays.push_back(times[i]);
+  }
+  size_t step = 0;
+  for (Point &point : own.points) {
+    if (point.derived)
+      continue;
+    const Table::Timing &timing = own.timings[step++];
+    if (timing.replays.empty())
+      continue;
+    point.milliseconds = costOf(timing.replays);
+    if (timing.recalled > 0.0)
+      point.milliseconds = std::min(point.milliseconds, timing.recalled);
+  }
+  reprice(own);
+}
+
+void StepCosts::check(uint32_t lanes, std::span<const double> pass) {
+  Table &own = table(lanes);
+  if (!measured(own) || pass.size() != own.timings.size() || !std::ranges::all_of(pass, timed))
+    throw std::invalid_argument("invalid step check");
+  size_t step = 0;
+  for (Point &point : own.points) {
+    if (point.derived)
+      continue;
+    const double now = pass[step];
+    Table::Timing &timing = own.timings[step++];
+    if (point.milliseconds > (1.0 + kDrift) * now) {
+      timing.replays = {now};
+      timing.recalled = 0.0;
+      point.milliseconds = now;
+    } else if (timing.doubtful) {
+      timing.replays = {now};
+    }
+  }
+  reprice(own);
+}
+
+void StepCosts::finish(uint32_t lanes) {
+  Table &own = table(lanes);
+  if (!measured(own) || lanes != 1)
+    throw std::invalid_argument("only a lone lane's calibration ends");
+  if (rising_)
+    straighten(own.points);
+  own.starts = std::min(own.starts + 1, kAttempts);
+  own.shaped = true;
+  for (Table::Timing &timing : own.timings)
+    timing.doubtful = own.starts < kAttempts && !timing.replays.empty() && !agree(timing.replays);
+  reprice(own);
+}
+
+uint32_t StepCosts::doubtful(uint32_t lanes) const {
+  return static_cast<uint32_t>(std::ranges::count(table(lanes).timings, true, &Table::Timing::doubtful));
 }
 
 void StepCosts::refreshSinglePrices() {
   const auto &single = table(1);
-  timings_ = {};
+  lessons_ = {};
+  corrections_ = {};
+  ran_ = {};
+  common_ = disturbed_ = slope_ = slopeSum_ = slopeWeight_ = 0.0;
+  learned_ = steady_ = 0;
+  slowed_ = 0;
   singlePrices_ = {};
   if (!measured(single))
     return;
@@ -223,10 +386,13 @@ double StepCosts::level(uint32_t lanes, std::span<const double> replays) const {
 }
 
 void StepCosts::forget() {
-  singlePrices_ = {};
-  timings_ = {};
-  for (Table &each : tables_)
+  for (Table &each : tables_) {
     for (Point &point : each.points) point.milliseconds = 0.0;
+    each.timings.clear();
+    each.starts = 0;
+    each.shaped = false;
+  }
+  refreshSinglePrices();
 }
 
 std::string StepCosts::text(uint32_t lanes) const {
@@ -242,8 +408,22 @@ std::string StepCosts::text(uint32_t lanes) const {
   return line.str();
 }
 
+std::string StepCosts::record(uint32_t lanes) const {
+  std::ostringstream line;
+  line << std::setprecision(9) << text(lanes);
+  const Table &own = table(lanes);
+  if (own.starts) {
+    uint64_t doubtful = 0;
+    for (size_t step = 0; step < own.timings.size(); ++step)
+      doubtful |= uint64_t{own.timings[step].doubtful} << step;
+    line << " v2:" << doubtful << ':' << own.starts;
+  }
+  return line.str();
+}
+
 void StepCosts::recall(uint32_t lanes, std::string_view line) {
-  std::vector<Point> &points = table(lanes).points;
+  Table &own = table(lanes);
+  std::vector<Point> &points = own.points;
   std::istringstream text{std::string(line)};
   std::vector<double> costs;
   for (const Point &point : points) {
@@ -255,8 +435,25 @@ void StepCosts::recall(uint32_t lanes, std::string_view line) {
       return;
     costs.push_back(milliseconds);
   }
-  if (!(text >> std::ws).eof())
-    return;
+  const size_t timed = steps(lanes).size();
+  uint64_t doubtful = 0;
+  uint32_t starts = 0;
+  if (!(text >> std::ws).eof()) {
+    // What record() adds, whole or not at all.
+    char mark = 0, version = 0, colon = 0, second = 0;
+    if (!(text >> mark >> version >> colon >> doubtful >> second >> starts) || mark != 'v' || version != '2' ||
+        colon != ':' || second != ':' || !starts || timed >= 64 || doubtful >> timed || !(text >> std::ws).eof())
+      return;
+  }
+  own.timings.assign(timed, {});
+  own.starts = std::min(starts, kAttempts);
+  own.shaped = starts > 0;
+  for (size_t point = 0, step = 0; point < points.size(); ++point)
+    if (!points[point].derived) {
+      own.timings[step].recalled = costs[point];
+      own.timings[step].doubtful = own.starts < kAttempts && (doubtful >> step & 1);
+      ++step;
+    }
   for (size_t point = 0; point < points.size(); ++point)
     points[point].milliseconds = costs[point];
   if (lanes == 1)
@@ -388,15 +585,6 @@ void StepCosts::observeContext(const ops::StepRows &step, std::span<const uint32
   // learn.
   const double table = price(*basis, step.rows, step.laneCap), predicted = table + perPass_ * passes;
   const double wall = std::min(milliseconds, kMostOverPrice * predicted);
-  // Only learn the interpolation error left after the existing context model.
-  // Clip outliers and keep the original price for context fitting and stale checks.
-  if (adaptive_ && step.rows <= kWideCap && predicted > 0.0) {
-    auto &timing = timings_[step.rows];
-    const double error = std::clamp(wall / predicted - 1.0, -0.15, 0.15);
-    timing.bias += (error - timing.bias) / 16.0;
-    if (timing.samples < 8)
-      ++timing.samples;
-  }
   if (const auto own = std::ranges::find(tables_, step.lanes, &Table::lanes); own != tables_.end()) {
     own->residual = kContextDecay * own->residual + (wall - predicted);
     own->cycles = kContextDecay * own->cycles + 1.0;
@@ -405,9 +593,135 @@ void StepCosts::observeContext(const ops::StepRows &step, std::span<const uint32
   // others carries what their slope misses, which k would take for history.
   if (basis->below->lanes != step.lanes)
     return;
+  if (adaptive_)
+    refine(step.rows, passes, milliseconds);
   passesTimesExcess_ = kContextDecay * passesTimesExcess_ + passes * (wall - table);
   passesSquared_ = kContextDecay * passesSquared_ + passes * passes;
   perPass_ = passesSquared_ > 0.0 ? std::max(passesTimesExcess_ / passesSquared_, 0.0) : 0.0;
+}
+
+void StepCosts::refine(uint32_t rows, double passes, double milliseconds) {
+  const std::vector<Point> &points = table(1).points;
+  if (!rows || rows > kWideCap || !(singlePrices_[rows] > 0.0))
+    return;
+  const double base = singlePrices_[rows], excess = milliseconds - base;
+  // The points its rows lie between, by its nearness to each; one where it
+  // is on it, or in a class whose rows cost one.
+  const auto at = static_cast<size_t>(std::ranges::lower_bound(points, rows, {}, &Point::last) - points.begin());
+  const double toward = points[at].rises && at ? (double(rows) - points[at - 1].last) /
+                                                     (points[at].last - points[at - 1].last)
+                                               : 1.0;
+  const std::array<std::pair<size_t, double>, 2> about{{{at, toward}, {at ? at - 1 : at, 1.0 - toward}}};
+  // A point's first lesson starts from what every step's cycles take over
+  // their prices, the first of all from its own.
+  for (const auto &[point, weight] : about)
+    if (Lesson &own = lessons_[point]; weight > 0.0 && !(own.cycles > 0.0)) {
+      own.passes = passes;
+      own.excess = slope_ * passes +
+                   (learned_ ? common_ : std::clamp(excess, -kSpike * base, kSpike * base));
+    }
+  double known = 0.0, usual = 0.0;
+  for (const auto &[point, weight] : about) {
+    known += weight * lessons_[point].excess;
+    usual += weight * lessons_[point].passes;
+  }
+  // What the cycle took past what its rows and its history tell.
+  const double further = passes - usual, surprise = excess - known - slope_ * further;
+  // One slow cycle is other work's; a long run of them is how this Mac
+  // serves now, a history the slope has yet to learn or a slower clock.
+  const bool spike = surprise > kSpike * base;
+  slowed_ = spike ? slowed_ + 1 : 0;
+  disturbed_ += kLearning * (double(spike) - disturbed_);
+  if (spike && slowed_ <= kSlowed) {
+    steady_ = 0;
+    return;
+  }
+  ++learned_;
+  ++ran_[rows];
+  const double lesson = slope_ * further + std::clamp(surprise, -kClip * base, kClip * base);
+  // The slope of the excess over the history about each point's own means,
+  // so that nothing common to every history reads as a cost of passes.
+  slopeSum_ = kSlopeDecay * slopeSum_ + further * lesson;
+  slopeWeight_ = kSlopeDecay * slopeWeight_ + further * further;
+  slope_ = std::max(slopeSum_ / (slopeWeight_ + kSlopePrior), 0.0);
+  for (const auto &[point, weight] : about) {
+    if (!(weight > 0.0))
+      continue;
+    Lesson &own = lessons_[point];
+    own.cycles += weight;
+    const double rate = weight * std::max(kLearning, 1.0 / (own.cycles + 1.0));
+    own.excess += rate * lesson;
+    own.passes += rate * further;
+    own.latest = learned_;
+  }
+  // A point's excess at no history.
+  const auto level = [&](const Lesson &own) { return own.excess - slope_ * own.passes; };
+  double sum = 0.0, cycles = 0.0;
+  for (size_t point = 0; point < points.size(); ++point) {
+    const double weight = std::min(lessons_[point].cycles, 1.0 / kLearning);
+    sum += weight * level(lessons_[point]);
+    cycles += weight;
+  }
+  common_ = std::clamp(sum / cycles, -kMostCorrection * points.front().milliseconds,
+                       kMostCommon * points.front().milliseconds);
+  bool moved = false;
+  for (size_t point = 0; point < points.size(); ++point) {
+    Lesson &own = lessons_[point];
+    const double most = kMostCorrection * points[point].milliseconds;
+    own.correction = own.cycles > 0.0
+                         ? std::clamp((level(own) - common_) * own.cycles / (own.cycles + kPriorCycles), -most, most)
+                         : 0.0;
+    moved = moved || std::fabs(own.correction - own.before) > 0.01 * points[point].milliseconds;
+  }
+  if (moved) {
+    steady_ = 0;
+    for (Lesson &own : lessons_) own.before = own.correction;
+  } else {
+    ++steady_;
+  }
+  for (uint32_t row = 1, point = 0; row <= std::min(points.back().last, kWideCap); ++row) {
+    while (points[point].last < row) ++point;
+    const double share = points[point].rises && point ? (double(row) - points[point - 1].last) /
+                                                            (points[point].last - points[point - 1].last)
+                                                      : 1.0;
+    corrections_[row] = common_ + share * lessons_[point].correction +
+                        (point ? (1.0 - share) * lessons_[point - 1].correction : 0.0);
+  }
+}
+
+StepCosts::Refinement StepCosts::refinement(uint32_t rows) const noexcept {
+  if (!rows || rows > kWideCap || !(singlePrices_[rows] > 0.0))
+    return {};
+  const Table &own = tables_.front();
+  size_t step = 0;
+  while (own.points[step].last < rows) ++step;
+  return {.base = singlePrices_[rows],
+          .correction = corrections_[rows],
+          .common = common_,
+          .cycles = ran_[rows],
+          .retimed = own.points.size() == own.timings.size() && own.timings[step].retimed};
+}
+
+std::optional<std::string> StepCosts::refined() {
+  constexpr uint64_t kSteady = 2048;
+  if (!adaptive_ || replaced_ || steady_ < kSteady || disturbed_ > 0.02 || !(singlePrices_[1] > 0.0) || !doubtful(1))
+    return std::nullopt;
+  const Table &own = table(1);
+  if (own.points.size() != own.timings.size() || common_ > kSpike * own.points.front().milliseconds)
+    return std::nullopt;
+  for (size_t point = 0; point < own.points.size(); ++point)
+    if (own.timings[point].doubtful && lessons_[point].cycles < 2.0 / kLearning)
+      return std::nullopt;
+  // The kept table alone changes: this start's goes on under its corrections.
+  StepCosts kept = *this;
+  Table &corrected = kept.table(1);
+  for (size_t point = 0; point < corrected.points.size(); ++point) {
+    corrected.points[point].milliseconds += lessons_[point].correction;
+    corrected.timings[point].doubtful = false;
+  }
+  straighten(corrected.points);
+  replaced_ = true;
+  return kept.record(1);
 }
 
 std::optional<double> StepCosts::residual(uint32_t lanes) const noexcept {
@@ -427,18 +741,36 @@ StepCosts::Choice StepCosts::choose(std::span<const std::span<const float>> chan
     const double history = contexts.empty() ? 0.0 : double(contexts.front()) / 1000.0;
     double expected = 1.0;
     Choice best{};
+    // A lone lane's exploration (kExplore): the steps to try, by rows.
+    const bool explores = adaptive_ && ++choices_ % kExplore == 0;
+    std::array<Choice, kWideCap + 1> tries;
     for (uint32_t rows = 1; rows <= bound; ++rows) {
       if (rows > 1)
         expected += std::clamp(double(chances.front()[rows - 2]), 0.0, 1.0);
       const double base = singlePrices_[rows] + perPass_ * (passesOf(rows) * history);
-      const auto &timing = timings_[rows];
-      const double ms = adaptive_ && timing.samples >= 8
-                            ? base * (1.0 + std::clamp(timing.bias, -0.05, 0.05))
-                            : base;
-      if (rows == 1 || (base <= cycleBoundMilliseconds && ms <= cycleBoundMilliseconds &&
+      const double ms = adaptive_ && learned_ ? singlePrices_[rows] + corrections_[rows] + slope_ * passesOf(rows) * history : base;
+      if (rows == 1 || (ms <= cycleBoundMilliseconds &&
                         expected / ms > best.expected / best.milliseconds))
         best = {.step = {1, rows, rows <= kNarrowCap ? kNarrowCap : kWideCap},
                 .expected = expected, .milliseconds = ms};
+      if (explores)
+        tries[rows] = rows == 1 || ms <= cycleBoundMilliseconds
+                          ? Choice{.step = {1, rows, rows <= kNarrowCap ? kNarrowCap : kWideCap},
+                                   .expected = expected, .milliseconds = ms}
+                          : Choice{};
+    }
+    if (explores) {
+      const std::vector<Point> &points = tables_.front().points;
+      const double enough = (1.0 - kNear) * best.expected / best.milliseconds;
+      std::optional<size_t> longest;
+      for (size_t point = 0; point < points.size() && points[point].last <= bound; ++point) {
+        const Choice &tried = tries[points[point].last];
+        if (tried.milliseconds > 0.0 && tried.expected / tried.milliseconds >= enough &&
+            (!longest || lessons_[point].latest < lessons_[*longest].latest))
+          longest = point;
+      }
+      if (longest)
+        best = tries[points[*longest].last];
     }
     return best;
   }
