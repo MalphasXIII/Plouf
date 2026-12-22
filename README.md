@@ -1,3 +1,7 @@
+# Plouf
+
+[Audit M6 et benchmark local](plouf/README.md) · Base Splash 1.9.1
+
 # Splash
 
 [![CI](https://github.com/incoai/splash/actions/workflows/ci.yml/badge.svg)](https://github.com/incoai/splash/actions/workflows/ci.yml)
