@@ -1,6 +1,6 @@
-# Plouf
+# Plouf 0.4.0
 
-[Audit M6 et benchmark local](plouf/README.md) · Base Splash 1.9.1
+[Comparaison locale sur Mac et options du moteur](plouf/README.md) · Base Splash 1.9.1
 
 # Splash
 
