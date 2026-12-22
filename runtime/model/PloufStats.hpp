@@ -25,6 +25,7 @@ struct PloufStats {
   std::array<Cycle, 4> phases{};
   std::array<uint64_t, 257> histogram{};
   bool enabled = false;
+  bool adaptive = false;
 
   template<class Row>
   void observe(const Row *tree, const uint32_t *tokens, const float *scores, uint32_t size,

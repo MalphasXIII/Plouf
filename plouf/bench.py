@@ -1,4 +1,4 @@
-"""Plouf 0.2.1 — mesures locales sur le serveur Splash."""
+"""Plouf 0.3.0 — mesures locales sur le serveur Splash."""
 import argparse
 import json
 import statistics
@@ -80,21 +80,21 @@ def measure(a, b):
     return result
 
 
-def request(route, payload=None):
+def request(route, payload=None, timeout=600):
     data = json.dumps(payload).encode() if payload else None
     req = urllib.request.Request("http://127.0.0.1:8000/" + route, data,
                                  {"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=600) as response:
+    with urllib.request.urlopen(req, timeout=timeout) as response:
         return json.load(response)
 
 
-def trial(prompt):
+def trial(prompt, **options):
     a = request("status")
     if a["active_requests"]:
         raise ValueError("Serveur occupé")
     response = request("v1/chat/completions", dict(model=a["instance"]["model"],
                        messages=[dict(role="user", content=prompt)],
-                       max_tokens=512, temperature=0, stream=False))
+                       max_tokens=512, temperature=options.pop("temperature", 0), stream=False, **options))
     b = request("status")
     if b["requests"]["submitted"] - a["requests"]["submitted"] != 1:
         raise ValueError("Requête concurrente détectée")

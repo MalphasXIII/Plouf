@@ -5448,6 +5448,7 @@ ModelTelemetry Runtime::telemetry() const noexcept {
   result.visionArenaBytes = impl_->vision ? impl_->vision->arenaBytes() : 0;
   result.embeddingCacheBytes = impl_->embeddingCacheBytes;
   result.verifyBudget = impl_->verifyBudget.has_value();
+  result.plouf.adaptive = impl_->stepCosts && impl_->stepCosts->adaptiveEnabled();
   for (uint32_t lanes = 1; impl_->stepCosts && lanes <= impl_->geometry.target.lanes; ++lanes)
     result.stepResidualMilliseconds[lanes - 1] = impl_->stepCosts->residual(lanes);
   result.stateHeldImageBytes = impl_->heldRowsBytes(false);

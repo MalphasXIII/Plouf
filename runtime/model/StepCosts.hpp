@@ -254,6 +254,7 @@ public:
   // (ops::verifyLaneCap).
   [[nodiscard]] static ops::StepRows forced(uint32_t lanes, uint32_t rows, std::optional<uint32_t> laneCap);
 
+  [[nodiscard]] bool adaptiveEnabled() const noexcept { return adaptive_; }
 private:
   // A measured width's points, and the decayed sums of its cycles' walls
   // less their predicted costs and of their weights (observeContext).

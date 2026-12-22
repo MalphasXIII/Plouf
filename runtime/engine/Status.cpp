@@ -888,6 +888,7 @@ std::string runtimeStatusJson(const StatusStart &start, const StatusSample &samp
     });
     if (const auto &stats = executorTelemetry.plouf; stats.enabled) {
       w.object("plouf", [&] {
+        w.field("adaptive", stats.adaptive);
         w.object("sources", [&] {
           for (unsigned i = 0; i < model::PloufStats::Sources; ++i)
             w.array(model::PloufStats::names[i], [&] {

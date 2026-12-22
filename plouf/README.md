@@ -88,3 +88,25 @@ widths indexe les cycles par largeur réelle, ancre comprise. phases distingue
 Une réflexion sans budget peut figurer en 0. Le masque seul ne distingue pas
 JSON et outils. Les durées sont celles des commandes de décodage, arrondies
 vers le haut pour les percentiles, avec un dernier intervalle au-delà de 255 ms.
+
+## 0.3 — comparaison automatique sur Mac
+
+Arrêter Splash, puis depuis la racine du dépôt, avec le modèle local ci-dessus :
+
+```sh
+python3 plouf/calibrate.py --out premier.jsonl
+python3 plouf/calibrate.py --out retour.jsonl --reverse
+```
+
+Le script démarre et arrête ses propres serveurs sur le port 8000, contrôle
+la présence de la télémétrie et du mode demandé, puis compare les médianes
+à paramètres identiques. Chaque ligne du fichier contient un essai sans le
+texte de la réponse. Utiliser un nouveau nom à chaque fois. L’essai agent
+est un prompt synthétique, sans exécution d’outil. Le plus rapide n’est
+pas automatiquement activé. Vérifier la qualité et les longueurs avant adoption.
+
+Options : `--model CHEMIN`, `--profiles code fr json agent`, `--compare adaptive all`,
+`--runs 3`, `--dry-run` pour compter les requêtes. Ajouter `--grid` pour tester
+0, 0.2, 0.4, 0.7 avec réflexion désactivée, libre ou limitée à 128 tokens.
+Cela multiplie le nombre de requêtes par douze. Le plafond de sortie reste
+512 tokens. Les comparaisons entre budgets ou températures changent la tâche.
