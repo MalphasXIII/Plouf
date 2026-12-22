@@ -1990,6 +1990,25 @@ class NativeBackendRetryTests(unittest.TestCase):
             self.assert_error(job, 503, "runtime_unavailable").retry_after, 1
         )
 
+    def test_restarts_that_are_asked_for_are_no_failures(self):
+        """More of them in a row than a crash loop takes each relaunch the
+        engine at once; one is refused while a request is in service."""
+
+        def restart(reason):
+            self.native.ready = False
+            error = runtime.EngineUnhealthy(reason, code=runtime.RESTARTING)
+            self.native.on_engine_failure(error, 1.0, frozenset(), None)
+
+        self.enterContext(mock.patch.object(supervision, "BACKOFF_BASE_SECONDS", 5.0))
+        self.native.restart = restart
+        for _ in range(supervision.CRASH_LOOP_FAILURES + 1):
+            self.assertTrue(self.transport.restart_engine("new engine options"))
+            self.relaunch()
+            wait_until(lambda: self.transport.recovery is None)
+        self.assertEqual(self.transport.policy.streak, 0)
+        self.transport.submit(make_job())
+        self.assertFalse(self.transport.restart_engine("new engine options"))
+
     def test_restarts_that_stop_end_a_request_waiting_for_its_rerun(self):
         """A failure with no request in service counts toward the failures in
         a row, as does one while a request only waits for its re-run: the one

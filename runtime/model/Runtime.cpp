@@ -453,6 +453,9 @@ struct Runtime::Impl {
     // the match's length and the chain's tokens, none without.
     uint32_t lookupLength = 0;
     std::vector<uint32_t> lookupChain;
+    // Its second one, which leaves it at secondFork (PLOUF_MULTI=2).
+    std::vector<uint32_t> secondChain;
+    uint32_t secondFork = 0;
     // The estimates of the rows draft steps made or joined past its anchor
     // of its latest tree in which the draft made a child of the anchor, best
     // first (keepChances), for the choice of a cycle's rows (laneCurve):
@@ -915,7 +918,10 @@ struct Runtime::Impl {
     measuredLanes = ExecutionLimits::measuredLanes(geometry.target.lanes);
     prefillClasses = operators.prefillRowClasses(moe, geometry.target.hyperConnected());
     if (const char *flag = std::getenv("PLOUF_MULTI"))
+    {
       counters.plouf.multi = std::string_view(flag) == "1";
+      counters.plouf.second = std::string_view(flag) == "2";
+    }
     if (const char *flag = std::getenv("PLOUF_STATS"))
       counters.plouf.enabled = geometry.target.lanes == 1 && std::string_view(flag) == "1";
     if (value.verifyRows == VerifyRows::Auto) {
@@ -2908,6 +2914,9 @@ struct Runtime::Impl {
       grammarOnly = grammarOnly && proposals[lane].forced && entry.constraint == ConstraintMode::TokenMask;
       tree.chain = std::min(proposals[lane].chain, tree.depth);
       entry.lookupChain.resize(std::min<size_t>(entry.lookupChain.size(), tree.chain));
+      entry.secondChain.resize(std::min<size_t>(entry.secondChain.size(), tree.depth));
+      if (entry.secondFork >= std::min(entry.lookupChain.size(), entry.secondChain.size()))
+        entry.secondChain.clear();
       // Its draft steps' estimates are its policy's acceptance model's, a
       // sampled lane's learned from its verify rows' rejection sampling. A
       // sampled lane draws its rows' children from its draft at its
@@ -3052,6 +3061,9 @@ struct Runtime::Impl {
   // forces after its anchor, where it forces any, or its lookup chain.
   LaneProposals proposeChain(Request &entry, uint32_t lane, const ops::SamplingPolicy &policy, uint32_t depth) {
     entry.lookupChain.clear();
+    entry.secondChain.clear();
+    contents<uint32_t>(decodeArena->get(lane, DecodeTensor::ChainTokens),
+                       "chain tokens")[PLOUF_TREE_SECOND_LENGTH] = 0;
     if (const uint32_t forced = policy.thinkingCutoff ? policy.thinkingCutoff->replacedProposals() : 0)
       return proposeForcedChain(lane, policy.thinkingCutoff->end.first(forced), depth);
     return entry.grammarChain.empty() ? proposeLookup(entry, lane, depth)
@@ -3122,7 +3134,44 @@ struct Runtime::Impl {
     entry.lookupLength = length;
     // A copy: its index grows when the cycle's selections commit.
     entry.lookupChain.assign(chain.begin(), chain.end());
+    if (counters.plouf.second)
+      proposeSecond(entry, index.alternative(count), tokens, proposals.chances);
     return proposals;
+  }
+
+  // What the second continuation takes of the cycles the target leaves the
+  // first at their fork: before any label, what it took of 31 on repetitive
+  // code and CSV (5).
+  [[nodiscard]] float secondShare() const {
+    constexpr double kPrior = 0.15, kPriorLabels = 16.0;
+    const auto &stats = counters.plouf;
+    return float((double(stats.secondHits) + kPrior * kPriorLabels) / (double(stats.secondLabels) + kPriorLabels));
+  }
+
+  // Writes a lane's second chain after its lookup chain's tokens and merges
+  // its chances, past the fork, into the first's, best first.
+  void proposeSecond(Request &entry, const LookupIndex::Alternative &other, uint32_t *words,
+                     std::vector<float> &chances) {
+    if (other.tokens.empty())
+      return;
+    ++counters.plouf.seconds;
+    const float share = secondShare();
+    std::ranges::copy(other.tokens, words + PLOUF_TREE_CHAIN_TOKENS);
+    words[PLOUF_TREE_SECOND_FORK] = other.fork;
+    words[PLOUF_TREE_SECOND_LENGTH] = static_cast<uint32_t>(other.tokens.size());
+    words[PLOUF_TREE_SECOND_SHARE] = std::bit_cast<uint32_t>(share);
+    entry.secondFork = other.fork;
+    entry.secondChain.assign(other.tokens.begin(), other.tokens.end());
+    const bool samples = samplingEnabled(entry);
+    const auto rate = [&](uint32_t at) {
+      return lookupAcceptance.rate(samples, entry.lookupLength, at, LookupAgreement::Unknown);
+    };
+    float chance = (other.fork ? chances[other.fork - 1] : 1.0F) * (1.0F - rate(other.fork)) * share;
+    const auto first = static_cast<ptrdiff_t>(chances.size());
+    chances.push_back(chance);
+    for (uint32_t at = other.fork + 1; at < other.tokens.size(); ++at)
+      chances.push_back(chance *= rate(at));
+    std::inplace_merge(chances.begin(), chances.begin() + first, chances.end(), std::greater<>());
   }
 
   // A lane's chances for its next cycle's rows (laneCurve), from a tree in
@@ -3580,7 +3629,7 @@ struct Runtime::Impl {
           entry.lookupChain, r.forcedChain, r.endDrafts != 0,
           unsigned(entry.thinking.has_value()) + 2u * unsigned(entry.constraint == ConstraintMode::TokenMask),
           r.rows.rows, contents<uint32_t>(tensor(DecodeTensor::VerifySources), "sources") + r.rows.first,
-          r.retainedRows, r.retained, timing.wallSeconds * 1000.0);
+          r.retainedRows, r.retained, timing.wallSeconds * 1000.0, entry.secondChain);
     }
     const auto learning = AwakeClock::now();
     for (uint32_t lane = 0; lane < items.size() && commits && verifyBudget && !forcedStep; ++lane) {
@@ -3588,6 +3637,13 @@ struct Runtime::Impl {
       Request &entry = *laneResult.request;
       if (entry.lookupChain.empty() || entry.constraint == ConstraintMode::TokenMask)
         continue;
+      if (const uint32_t fork = entry.secondFork; !entry.secondChain.empty() && laneResult.retained > fork) {
+        const uint32_t *retained = retainedTokens(laneResult);
+        if (std::equal(retained, retained + fork, entry.lookupChain.begin()) && retained[fork] != entry.lookupChain[fork]) {
+          ++counters.plouf.secondLabels;
+          counters.plouf.secondHits += retained[fork] == entry.secondChain[fork];
+        }
+      }
       const uint32_t size =
           std::min(*contents<uint32_t>(decodeArena->get(lane, DecodeTensor::DraftTreeSizes), "draft tree size"),
                    ExecutionLimits::targetVerifyRows);
@@ -4047,7 +4103,7 @@ StateAdmission Runtime::resume(const ModelRequest &request) {
     return impl_->activate(request, lane, images);
   });
   if (admission.granted()) {
-    if (impl_->counters.plouf.multi)
+    if (impl_->counters.plouf.multi || impl_->counters.plouf.second)
       entry.lookup.enableConsensus();
     entry.stateLane = *admission.lane;
     entry.resident = true;
@@ -4070,7 +4126,7 @@ StateAdmission Runtime::beginAt(const ModelRequest &request, uint32_t stateLane)
     throw std::logic_error("request is already active");
   }
   Impl::Request entry;
-  if (impl_->counters.plouf.multi)
+  if (impl_->counters.plouf.multi || impl_->counters.plouf.second)
     entry.lookup.enableConsensus();
   entry.id = request.id;
   entry.promptTokens = static_cast<uint32_t>(request.prompt.size());
@@ -4984,7 +5040,7 @@ void Runtime::prepareWarmupDecode(uint64_t requestId, uint32_t anchor) {
   // In its lookup index too, the forced anchor replaces the one its prompt
   // selected.
   entry.lookup = LookupIndex();
-  if (impl_->counters.plouf.multi)
+  if (impl_->counters.plouf.multi || impl_->counters.plouf.second)
     entry.lookup.enableConsensus();
   entry.lookup.append(entry.tokens);
   entry.lookup.append({&anchor, 1});

@@ -80,6 +80,34 @@
     .recent-delete { opacity: 1; pointer-events: auto }
   }
 
+  #engine-open { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 18px; padding: 9px 10px; border-radius: 9px; text-align: left; color: var(--muted) }
+  #engine-open:hover { color: var(--text); background: var(--hover) }
+  #engine-open svg { width: 18px; height: 18px }
+  #engine { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 18px; color: var(--text); background: var(--bg); box-shadow: var(--shadow) }
+  #engine[open] { display: flex; flex-direction: column }
+  #engine::backdrop { background: #0006 }
+  #engine h2 { margin: 0; padding: 18px 20px 4px; font-size: 18px; letter-spacing: -.02em }
+  #engine-note { margin: 0; padding: 0 20px 12px; color: var(--muted); font-size: 13px }
+  #engine-list { flex: 1; min-height: 0; overflow-y: auto; border-block: 1px solid var(--border) }
+  .option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 12px 20px }
+  .option + .option { border-top: 1px solid var(--border) }
+  .option label { font-weight: 550 }
+  .option p { grid-column: 1; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45 }
+  .option .control { grid-column: 2; grid-row: 1 / span 3 }
+  .option select { max-width: 150px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--composer) }
+  .option select:focus-visible, .switch:focus-visible, #engine-actions button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px }
+  .option select:disabled { cursor: default; opacity: .5 }
+  .switch { appearance: none; position: relative; display: block; width: 42px; height: 26px; margin: 0; border-radius: 13px; background: var(--border); cursor: pointer; transition: background .15s }
+  .switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0004; transition: transform .15s }
+  .switch:checked { background: var(--link) }
+  .switch:checked::before { transform: translateX(16px) }
+  .switch:disabled { cursor: default; opacity: .5 }
+  #engine-actions { display: flex; align-items: center; gap: 8px; padding: 12px 20px }
+  #engine-state { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; line-height: 1.35 }
+  #engine-actions button { padding: 7px 14px; border-radius: 10px }
+  #engine-close:hover { background: var(--hover) }
+  #engine-apply { color: var(--bg); background: var(--text) }
+
   #credentials { display: block; margin: 18px 10px; color: var(--muted); font-size: 12px }
   #credentials[hidden] { display: none }
   #api-key { width: 100%; margin-top: 6px; padding: 6px 8px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px }
@@ -189,6 +217,10 @@
   }
   @media (max-width: 430px) {
     .effort { padding-left: 5px }
+    .option { padding-inline: 16px }
+    .option:has(select) { grid-template-columns: minmax(0, 1fr) }
+    .option:has(select) .control { grid-column: 1; grid-row: auto; margin-top: 6px }
+    .option select { width: 100%; max-width: none }
     .effort > span { display: none }
     .user { max-width: 88% }
   }
@@ -211,6 +243,10 @@
   </button>
   <div class="recent-label">Recents</div>
   <nav id="recents" aria-label="Recent chats"></nav>
+  <button id="engine-open" type="button" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg>
+    Engine options
+  </button>
   <label id="credentials" hidden>This server needs an API key
     <input id="api-key" type="password" autocomplete="off" spellcheck="false" aria-label="API key">
   </label>
@@ -246,6 +282,17 @@
     <button id="send" aria-label="Send">&#8593;</button>
   </div>
 </form>
+
+<dialog id="engine" aria-labelledby="engine-title">
+  <h2 id="engine-title">Engine options</h2>
+  <p id="engine-note">Applying restarts the engine, which reloads the model. Your choices are kept.</p>
+  <div id="engine-list"></div>
+  <div id="engine-actions">
+    <span id="engine-state" role="status"></span>
+    <button id="engine-close" type="button">Close</button>
+    <button id="engine-apply" type="button" disabled>Apply</button>
+  </div>
+</dialog>
 
 <script src="chat-assets/markdown-it-15.0.2.min.js"></script>
 <script src="chat-assets/highlight-11.12.0.min.js"></script>
@@ -335,6 +382,117 @@
   function authorization() {
     return apiKey.value ? {Authorization: `Bearer ${apiKey.value}`} : {};
   }
+
+  const engine = $('#engine');
+  const engineApply = $('#engine-apply');
+  let engineOptions = [];
+  // The engine takes the options as it starts; until it serves, no other change.
+  let engineStarting = false;
+
+  function engineChanges() {
+    const changes = {};
+    for (const option of engineOptions) {
+      const control = document.getElementById('option-' + option.name);
+      const value = control.type === 'checkbox' ? (control.checked ? '1' : '0') : control.value;
+      if (!option.locked && value !== option.value) changes[option.name] = value;
+    }
+    return changes;
+  }
+
+  function updateEngine(message) {
+    if (message !== undefined) $('#engine-state').textContent = message;
+    engineApply.disabled = engineStarting || !Object.keys(engineChanges()).length;
+  }
+
+  function showEngineOptions(options) {
+    engineOptions = options;
+    $('#engine-list').replaceChildren(...options.map(option => {
+      const row = document.createElement('div');
+      row.className = 'option';
+      const onOff = option.choices.length === 2 && option.choices.every(({value}) => value === '0' || value === '1');
+      const control = document.createElement(onOff ? 'input' : 'select');
+      control.id = 'option-' + option.name;
+      if (onOff) {
+        control.type = 'checkbox';
+        control.className = 'switch';
+        control.setAttribute('role', 'switch');
+        control.checked = option.value === '1';
+      } else {
+        for (const {value, label} of option.choices) control.add(new Option(label, value, false, value === option.value));
+      }
+      control.disabled = option.locked;
+      control.addEventListener('change', () => updateEngine(''));
+      const label = document.createElement('label');
+      label.htmlFor = control.id;
+      label.textContent = option.label;
+      const about = [option.description];
+      if (option.gain) about.push(option.gain);
+      if (option.locked) about.push('Set when the server was started.');
+      const box = document.createElement('div');
+      box.className = 'control';
+      box.append(control);
+      row.append(label, ...about.map((text, i) => {
+        const line = document.createElement('p');
+        line.textContent = text;
+        if (!i) {
+          line.id = control.id + '-about';
+          control.setAttribute('aria-describedby', line.id);
+        }
+        return line;
+      }), box);
+      return row;
+    }));
+    updateEngine();
+  }
+
+  async function loadEngineOptions() {
+    const response = await fetch('v1/engine-options', {headers: authorization()});
+    askForKeyIfUnauthorized(response);
+    const answer = await response.json();
+    if (!response.ok) throw new Error(answer.error?.message ?? 'The options could not be read.');
+    showEngineOptions(answer.options);
+  }
+
+  // Until the engine serves again; a server that stops answering ends it.
+  async function engineReady() {
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      if ((await fetch('ready')).ok) return;
+    }
+  }
+
+  $('#engine-open').addEventListener('click', async () => {
+    engine.showModal();
+    if (engineStarting) return;
+    updateEngine('');
+    try { await loadEngineOptions(); } catch (error) { updateEngine(error.message); }
+  });
+  $('#engine-close').addEventListener('click', () => engine.close());
+  engine.addEventListener('click', event => { if (event.target === engine) engine.close(); });
+  engineApply.addEventListener('click', async () => {
+    engineStarting = true;
+    updateEngine('Applying…');
+    try {
+      const response = await fetch('v1/engine-options', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', ...authorization()},
+        body: JSON.stringify(engineChanges()),
+      });
+      askForKeyIfUnauthorized(response);
+      const answer = await response.json();
+      if (!response.ok) throw new Error(answer.error?.message ?? 'The options could not be changed.');
+      showEngineOptions(answer.options);
+      if (answer.restarting) {
+        updateEngine('The engine is restarting…');
+        await engineReady();
+      }
+      engineStarting = false;
+      updateEngine(answer.pending ? 'Kept. They apply the next time the engine starts.' : 'Ready with these options.');
+    } catch (error) {
+      engineStarting = false;
+      updateEngine(error.message);
+    }
+  });
 
   // Only a server started with --api-key answers 401; the key's field shows then and stays.
   function askForKeyIfUnauthorized(response) {

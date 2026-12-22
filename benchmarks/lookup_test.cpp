@@ -13,6 +13,22 @@ int main() {
     assert(std::equal(chosen.begin(), chosen.end(), expected.begin(), expected.end()));
     assert(index.consensus(0).empty());
   };
+  // The second continuation: its tokens and where it leaves the latest.
+  auto second = [](std::initializer_list<uint32_t> input, uint32_t count, std::initializer_list<uint32_t> expected, uint32_t fork) {
+    LookupIndex index;
+    index.enableConsensus();
+    index.append(input);
+    const auto other = index.alternative(count);
+    assert(std::equal(other.tokens.begin(), other.tokens.end(), expected.begin(), expected.end()) && other.fork == fork);
+  };
+  second({1, 2}, 2, {}, 0);
+  second({1,2,3,7,1,2,3}, 2, {}, 0);
+  second({1,2,3,7,1,2,3,8,1,2,3}, 1, {7}, 0);
+  second({1,2,3,7,1,2,3,7,1,2,3,8,1,2,3}, 1, {7}, 0);
+  second({1,2,3,7,5,1,2,3,7,6,1,2,3}, 2, {7,5}, 1);
+  second({1,2,3,7,5,1,2,3,7,6,1,2,3}, 1, {}, 0);
+  second({1,2,3,7,1,2,3,7,1,2,3,9,1,2,3,8,1,2,3}, 1, {7}, 0);
+  second({1,2,3,7,1,2,3,8,1,2,3}, 0, {}, 0);
   check({1, 2}, {});
   check({1,2,3,7,1,2,3,8,1,2,3}, {8});
   check({1,2,3,7,1,2,3,7,1,2,3,8,1,2,3}, {7});

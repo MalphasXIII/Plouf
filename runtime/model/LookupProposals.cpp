@@ -130,11 +130,10 @@ std::span<const uint32_t> LookupIndex::proposals(uint32_t count) const noexcept 
   return std::span(tokens_).subspan(begin, std::min<size_t>(count, tokens_.size() - begin));
 }
 
-std::span<const uint32_t> LookupIndex::consensus(uint32_t count) const noexcept {
-  const auto latest = proposals(count);
-  if (latest.empty() || previous_.empty())
-    return latest;
-  std::array<std::span<const uint32_t>, 4> paths{latest};
+size_t LookupIndex::continuations(uint32_t count, std::array<std::span<const uint32_t>, 4> &paths) const noexcept {
+  paths[0] = proposals(count);
+  if (paths[0].empty() || previous_.empty())
+    return !paths[0].empty();
   size_t used = 1;
   const auto history = tokens();
   const auto suffix = history.last(match_.length);
@@ -151,6 +150,42 @@ std::span<const uint32_t> LookupIndex::consensus(uint32_t count) const noexcept 
       continue;
     paths[used++] = history.subspan(end + 1, std::min<size_t>(count, history.size() - end - 1));
   }
+  return used;
+}
+
+LookupIndex::Alternative LookupIndex::alternative(uint32_t count) const noexcept {
+  std::array<std::span<const uint32_t>, 4> paths;
+  const size_t used = continuations(count, paths);
+  const auto latest = paths[0];
+  // Where each leaves the latest, past its end for one that does not.
+  std::array<size_t, 4> forks{};
+  for (size_t i = 1; i < used; ++i) {
+    const size_t shared = std::min(latest.size(), paths[i].size());
+    while (forks[i] < shared && latest[forks[i]] == paths[i][forks[i]]) ++forks[i];
+    if (forks[i] == shared)
+      forks[i] = count;
+  }
+  size_t winner = 0, best = 0;
+  for (size_t i = 1; i < used; ++i) {
+    if (forks[i] >= count)
+      continue;
+    size_t votes = 0;
+    for (size_t j = 1; j < used; ++j)
+      votes += forks[j] == forks[i] && paths[j][forks[j]] == paths[i][forks[i]];
+    if (votes > best) {
+      best = votes;
+      winner = i;
+    }
+  }
+  if (!winner)
+    return {};
+  return {paths[winner], static_cast<uint32_t>(forks[winner])};
+}
+
+std::span<const uint32_t> LookupIndex::consensus(uint32_t count) const noexcept {
+  std::array<std::span<const uint32_t>, 4> paths;
+  size_t used = continuations(count, paths);
+  const auto latest = paths[0];
   if (used < 3)
     return latest;
   // Majority at the earliest differing position wins. Break ties by recency,

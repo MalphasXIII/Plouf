@@ -32,7 +32,7 @@ def telemetry(a, b):
         sources[key] = {i: v for i, v in depths.items() if v["proposed"]}
     groups = {
         k: b[k] - a[k]
-        for k in ("lookup_attempts", "lookup_changes")
+        for k in ("lookup_attempts", "lookup_changes", "seconds", "second_labels", "second_hits")
         if k in a and k in b
     }
     for key in ("adaptive", "multi"):

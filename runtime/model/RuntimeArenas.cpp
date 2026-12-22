@@ -317,7 +317,7 @@ decodeTensorBytes(const RuntimeGeometry &geometry,
   put(DecodeTensor::DraftTreeNext, bytesFor<float>(v * PLOUF_DRAFT_CANDIDATES));
   put(DecodeTensor::DraftTreeCaps, bytesFor<float>(v));
   put(DecodeTensor::DraftTreeSizes, sizeof(uint32_t));
-  put(DecodeTensor::ChainTokens, bytesFor<uint32_t>(PLOUF_TREE_CHAIN_TOKENS));
+  put(DecodeTensor::ChainTokens, bytesFor<uint32_t>(PLOUF_TREE_CHAIN_WORDS));
   put(DecodeTensor::ChainRates, bytesFor<float>(uint64_t{PLOUF_TREE_CHAIN_TOKENS} * PLOUF_TREE_AGREEMENTS));
   put(DecodeTensor::CutoffTokens, bytesFor<uint32_t>(v));
   put(DecodeTensor::PageTable,

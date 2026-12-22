@@ -153,7 +153,7 @@ void DraftSelector::add(metal::CommandGraph &graph, const DraftSelectorBuffers &
   requireBytes(buffers.selectorHidden, proposalRows * PLOUF_DRAFT_SELECTOR_RANK * 2, "draft selector hidden");
   requireBytes(codebooks.predecessor, codebook, "draft predecessor codebook");
   requireBytes(codebooks.successor, codebook, "draft successor codebook");
-  requireBytes(buffers.chainTokens, uint64_t{count} * PLOUF_TREE_CHAIN_TOKENS * sizeof(uint32_t),
+  requireBytes(buffers.chainTokens, uint64_t{count} * PLOUF_TREE_CHAIN_WORDS * sizeof(uint32_t),
                "draft tree chain token");
   requireBytes(buffers.chainRates,
                uint64_t{count} * PLOUF_TREE_CHAIN_TOKENS * PLOUF_TREE_AGREEMENTS * sizeof(float),

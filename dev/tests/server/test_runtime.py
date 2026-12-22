@@ -209,7 +209,7 @@ class RuntimeTests(unittest.TestCase):
         runtime = engine_runtime.MultiplexedRuntime(("plouf",), startup_timeout=0.2)
         self.addCleanup(runtime.close)
         self.addCleanup(old.release)
-        with mock.patch.object(runtime, "_spawn", lambda command: factory()):
+        with mock.patch.object(runtime, "_spawn", lambda command, environment: factory()):
             with thread_start_refused("plouf-engine-console"):
                 with self.assertRaisesRegex(
                     engine_runtime.EngineUnhealthy, "cannot start thread"

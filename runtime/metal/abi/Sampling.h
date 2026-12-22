@@ -259,6 +259,16 @@ static_assert(sizeof(SelectorBatchParams) == 16 + 20 * PLOUF_DRAFT_TOKEN_RUNS + 
 // The most tokens a host chain proposes: a verify block's rows after its
 // anchor.
 #define PLOUF_TREE_CHAIN_TOKENS (PLOUF_TARGET_VERIFY_ROWS - 1u)
+// A lane's words of the chain tokens: its host chain's tokens, then its second
+// chain's, and of that one the depth it leaves the first at (the tokens before
+// it are the first's), its length from the anchor, 0 for none, and the share
+// (an fp32's bits) of what the first's token there leaves of 1 that its own
+// takes for its rate. Past that depth its tokens take the first's rates, by
+// their own agreement with the draft.
+#define PLOUF_TREE_SECOND_FORK (2u * PLOUF_TREE_CHAIN_TOKENS)
+#define PLOUF_TREE_SECOND_LENGTH (PLOUF_TREE_SECOND_FORK + 1u)
+#define PLOUF_TREE_SECOND_SHARE (PLOUF_TREE_SECOND_FORK + 2u)
+#define PLOUF_TREE_CHAIN_WORDS (PLOUF_TREE_SECOND_FORK + 3u)
 // A host chain token's estimates, by its agreement with the draft at its
 // depth (model::LookupAgreement): the draft's most likely candidate there,
 // another of its candidates, none of them, or past the draft's positions.

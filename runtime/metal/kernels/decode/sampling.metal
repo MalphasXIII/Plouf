@@ -1423,7 +1423,8 @@ constant constexpr uint kTreeChain = 1u << 31;
 // A row, the anchor among them, pushes its draft children once, as a draft
 // step makes it or joins it where a chain token made it, and one chain
 // entry, so no more entries than these are ever pushed.
-constant constexpr uint kTreeEntries = kTreeRows * (kTreeChildren + 1);
+// The row a second chain leaves the first at pushes one more.
+constant constexpr uint kTreeEntries = kTreeRows * (kTreeChildren + 1) + 1;
 constant constexpr uchar kNoCandidate = 0xff;
 // The token of a row's host chain child where it has none.
 constant constexpr uint kNoChainToken = 0xffffffffu;
@@ -1459,7 +1460,8 @@ struct TreeRows {
   uint ancestors[kTreeRows];
   ushort parent[kTreeRows];
   ushort depth[kTreeRows];
-  bool on_chain[kTreeRows];
+  // Bit 0 its host chain's, bit 1 its second chain's.
+  uchar on_chain[kTreeRows];
   float q[kTreeRows];
   float estimate[kTreeRows];
   float cap[kTreeRows];
@@ -1540,6 +1542,30 @@ inline float tree_chain_rate(threadgroup TreeLattice &lattice,
                tree_agreement(lattice, chain[depth], depth)];
 }
 
+// A lane's second chain (PLOUF_TREE_SECOND_FORK), of no length where it has
+// none or its first ends before it.
+struct TreeSecond {
+  device const uint *tokens;
+  uint fork;
+  uint length;
+  float share;
+};
+
+// The second chain's child at `position` of a row on its path, where that is
+// not the first chain's too, whose own child there has `first_rate`.
+inline uint tree_second_token(TreeSecond second, uint on_chain, uint position) {
+  return (on_chain & 2u) && position >= second.fork && position < second.length
+             ? second.tokens[position]
+             : kNoChainToken;
+}
+inline float tree_second_rate(threadgroup TreeLattice &lattice,
+                              TreeSecond second, device const float *rates,
+                              uint position, float first_rate) {
+  return position == second.fork
+             ? (1.0f - first_rate) * second.share
+             : tree_chain_rate(lattice, second.tokens, rates, position);
+}
+
 // The splitmix64 finalizer.
 inline ulong tree_hash(ulong value) {
   value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ul;
@@ -1592,7 +1618,8 @@ inline void tree_expand(threadgroup TreeLattice &lattice,
                         constant DraftTreeParams &params, uint lane,
                         uint children, uint row, uint position,
                         uint predecessor, float score, uint chain_token,
-                        float chain_rate, uint simd_lane) {
+                        float chain_rate, uint second_token, float second_rate,
+                        uint simd_lane) {
   constexpr uint Candidates = PLOUF_DRAFT_CANDIDATES;
   static_assert(Candidates <= 32, "a candidate a lane");
   threadgroup const float *q = lattice.probability[position][predecessor];
@@ -1610,7 +1637,8 @@ inline void tree_expand(threadgroup TreeLattice &lattice,
                         ? log(probability) + tree_gumbel(rows.key[row], lattice.ids[position][simd_lane])
                         : -INFINITY;
   uint taken = 0;
-  float bound = score, left = 1.0f - chain_rate, reserved = chain_rate;
+  float bound = score, left = 1.0f - chain_rate - second_rate;
+  float reserved = chain_rate, second_reserved = second_rate;
   for (uint child = 0; child < children; ++child) {
     uint drawn = Candidates;
     if (temperature == 0.0f) {
@@ -1627,10 +1655,13 @@ inline void tree_expand(threadgroup TreeLattice &lattice,
       return;
     taken |= 1u << drawn;
     const bool joins_chain = lattice.ids[position][drawn] == chain_token;
-    const float cap = joins_chain ? left + reserved : left;
+    const bool joins_second = !joins_chain && lattice.ids[position][drawn] == second_token;
+    const float held = joins_chain ? reserved : joins_second ? second_reserved : 0.0f;
+    const float cap = joins_chain || joins_second ? left + held : left;
     const float own = min(tree_draft_estimate(params, lane, simd_shuffle(probability, ushort(drawn)), position), cap);
-    left = joins_chain ? cap - max(own, reserved) : left - own;
+    left = joins_chain || joins_second ? cap - max(own, held) : left - own;
     reserved = joins_chain ? 0.0f : reserved;
+    second_reserved = joins_second ? 0.0f : second_reserved;
     bound = min(bound, score * own);
     if (simd_lane == 0) {
       rows.draw[row][child] = uchar(drawn);
@@ -1747,12 +1778,17 @@ kernel void draft_select_tree(
   // each write seen by the others past the simdgroup barrier after it.
   if (simd_group == 0) {
     device const uint *chain =
-        chain_tokens + ulong(lane) * PLOUF_TREE_CHAIN_TOKENS;
+        chain_tokens + ulong(lane) * PLOUF_TREE_CHAIN_WORDS;
     device const float *rates = chain_rates + ulong(lane) *
                                                   PLOUF_TREE_CHAIN_TOKENS *
                                                   PLOUF_TREE_AGREEMENTS;
     const uint children = params.children[lane];
     const uint deepest = params.depth[lane], chained = params.chain[lane];
+    TreeSecond second = {chain + PLOUF_TREE_CHAIN_TOKENS, chain[PLOUF_TREE_SECOND_FORK],
+                         min(chain[PLOUF_TREE_SECOND_LENGTH], deepest),
+                         as_type<float>(chain[PLOUF_TREE_SECOND_SHARE])};
+    if (second.fork >= min(chained, second.length))
+      second.length = 0;
     if (simd_lane == 0) {
       entries.size = 0;
       entries.open = 0;
@@ -1761,7 +1797,7 @@ kernel void draft_select_tree(
       rows.ancestors[0] = 1;
       rows.parent[0] = PLOUF_TREE_ROOT;
       rows.depth[0] = 0;
-      rows.on_chain[0] = true;
+      rows.on_chain[0] = 3;
       rows.q[0] = 1.0f;
       rows.estimate[0] = 1.0f;
       rows.cap[0] = 1.0f;
@@ -1772,10 +1808,17 @@ kernel void draft_select_tree(
     if (deepest > 0) {
       const float rate =
           chained ? tree_chain_rate(lattice, chain, rates, 0) : 0.0f;
+      const uint second_token = tree_second_token(second, 3, 0);
+      const float second_rate = second_token != kNoChainToken
+                                    ? tree_second_rate(lattice, second, rates, 0, rate)
+                                    : 0.0f;
       tree_expand(lattice, entries, rows, params, lane, children, 0, 0, 0, 1.0f,
-                  chained ? chain[0] : kNoChainToken, rate, simd_lane);
+                  chained ? chain[0] : kNoChainToken, rate, second_token,
+                  second_rate, simd_lane);
       if (chained && simd_lane == 0)
         tree_push(entries, rate, tree_info(true, 0, 0, 0));
+      if (second_token != kNoChainToken && simd_lane == 0)
+        tree_push(entries, second_rate, tree_info(true, 0, 0, 1));
       simdgroup_barrier(mem_flags::mem_threadgroup);
     }
     // No more rows than the tokens a walk of the tree may retain.
@@ -1794,7 +1837,8 @@ kernel void draft_select_tree(
       const uint parent = (info >> 16) & 0x7fffu;
       const uint position = (info >> 8) & 0xffu, index = info & 0xffu;
       const uint token =
-          from_chain ? chain[position] : lattice.ids[position][index];
+          from_chain ? (index ? second.tokens[position] : chain[position])
+                     : lattice.ids[position][index];
       // A greedy lane takes no row of a stop token, which would add no token
       // (DraftTreeParams).
       const bool stop = stop_token(params.stop_tokens, token);
@@ -1815,8 +1859,10 @@ kernel void draft_select_tree(
           rows.ancestors[row] = rows.ancestors[parent] | (1u << row);
           rows.parent[row] = ushort(parent);
           rows.depth[row] = ushort(position + 1);
-          rows.on_chain[row] = rows.on_chain[parent] && position < chained &&
-                               token == chain[position];
+          rows.on_chain[row] =
+              rows.on_chain[parent] &
+              ((position < chained && token == chain[position] ? 1u : 0u) |
+               (position < second.length && token == second.tokens[position] ? 2u : 0u));
           // A row a host chain token made is no draft step: its estimate is
           // the chain's, and it has no draft probability.
           rows.q[row] = from_chain ? -1.0f : rows.next[parent][index];
@@ -1839,19 +1885,27 @@ kernel void draft_select_tree(
       if (stop || position + 1 >= deepest)
         continue;
       // A row on the chain's path has the chain's next token for a child.
-      const bool chain_child = rows.on_chain[row] && position + 1 < chained;
+      const bool chain_child = (rows.on_chain[row] & 1u) && position + 1 < chained;
+      const float chain_rate =
+          chain_child ? tree_chain_rate(lattice, chain, rates, position + 1) : 0.0f;
+      const uint second_token = tree_second_token(second, rows.on_chain[row], position + 1);
+      const float second_rate =
+          second_token != kNoChainToken
+              ? tree_second_rate(lattice, second, rates, position + 1, chain_rate)
+              : 0.0f;
       if (!from_chain && position + 1 < Positions)
         tree_expand(lattice, entries, rows, params, lane, children, row,
                     position + 1, index, score,
-                    chain_child ? chain[position + 1] : kNoChainToken,
-                    chain_child ? tree_chain_rate(lattice, chain, rates,
-                                                  position + 1)
-                                : 0.0f,
-                    simd_lane);
-      else if (from_chain && position + 1 < chained && simd_lane == 0)
-        tree_push(entries,
-                  score * tree_chain_rate(lattice, chain, rates, position + 1),
-                  tree_info(true, row, position + 1, 0));
+                    chain_child ? chain[position + 1] : kNoChainToken, chain_rate,
+                    second_token, second_rate, simd_lane);
+      // A chain's own step pushes its next, and the first's the second's where
+      // that one leaves it.
+      if (from_chain && simd_lane == 0) {
+        if (!index && chain_child)
+          tree_push(entries, score * chain_rate, tree_info(true, row, position + 1, 0));
+        if (second_token != kNoChainToken && (index || position + 1 == second.fork))
+          tree_push(entries, score * second_rate, tree_info(true, row, position + 1, 1));
+      }
       simdgroup_barrier(mem_flags::mem_threadgroup);
     }
     if (simd_lane == 0)

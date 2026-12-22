@@ -890,6 +890,10 @@ std::string runtimeStatusJson(const StatusStart &start, const StatusSample &samp
       w.object("plouf", [&] {
         w.field("adaptive", stats.adaptive)
             .field("multi", stats.multi)
+            .field("second", stats.second)
+            .field("seconds", stats.seconds)
+            .field("second_labels", stats.secondLabels)
+            .field("second_hits", stats.secondHits)
             .field("lookup_attempts", stats.lookupAttempts)
             .field("lookup_changes", stats.lookupChanges);
         w.object("calibration", [&] {

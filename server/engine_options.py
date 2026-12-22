@@ -1,0 +1,206 @@
+"""The engine options a client may turn on and off (/v1/engine-options), kept
+across starts. The engine reads each from its environment as it starts, so a
+change takes a new engine. A variable the server itself was started with wins
+over the kept choice, and locks its options."""
+
+import json
+import os
+import tempfile
+import threading
+from dataclasses import dataclass
+
+from install import paths
+
+ON_OFF = (("0", "Off"), ("1", "On"))
+
+
+@dataclass(frozen=True)
+class Option:
+    name: str
+    variable: str
+    label: str
+    description: str
+    default: str
+    choices: tuple = ON_OFF
+    # What the option may bring, for the page; None until measured.
+    gain: str | None = None
+    # The bit it adds to a variable several options share.
+    bit: int | None = None
+
+
+OPTIONS = (
+    Option(
+        "lookup",
+        "PLOUF_MULTI",
+        "Repeated text",
+        "What to propose when the last words were already written before: "
+        "what followed the latest time, what followed most often, or two "
+        "different continuations at once.",
+        "0",
+        (("0", "Latest"), ("1", "Vote"), ("2", "Two continuations")),
+    ),
+    Option(
+        "concurrent",
+        "PLOUF_CONCURRENT",
+        "Parallel GPU work",
+        "Lets the GPU run computations that do not depend on each other at "
+        "the same time.",
+        "1",
+    ),
+    Option(
+        "fuse_norm",
+        "PLOUF_FUSE",
+        "Merge expert sum and normalization",
+        "Runs two small GPU steps of each layer as one.",
+        "1",
+        bit=1,
+    ),
+    Option(
+        "fuse_route",
+        "PLOUF_FUSE",
+        "Merge expert selection",
+        "Runs the three small GPU steps that choose the experts as one.",
+        "0",
+        bit=2,
+    ),
+    Option(
+        "adaptive",
+        "PLOUF_ADAPTIVE",
+        "Adjust timings while writing",
+        "Refines, from real cycles, the timings that decide how many "
+        "proposed words to check. One request at a time only.",
+        "0",
+    ),
+    Option(
+        "calibration",
+        "PLOUF_RECALIBRATE",
+        "Timings at start",
+        "Check the kept timings, measure them all again, or use them "
+        "unchecked.",
+        "auto",
+        (("auto", "Check"), ("1", "Measure again"), ("0", "Use as kept")),
+    ),
+    Option(
+        "stats",
+        "PLOUF_STATS",
+        "Detailed statistics",
+        "Adds cycle times and the source of each accepted word to /status. "
+        "One request at a time only.",
+        "0",
+    ),
+)
+BY_NAME = {option.name: option for option in OPTIONS}
+
+
+class EngineOptions:
+    def __init__(self, path=None, environ=os.environ):
+        self._path = path or paths.DATA / "engine-options.json"
+        self._environ = environ
+        self._lock = threading.Lock()
+        self._kept = self._read()
+
+    def _read(self):
+        """The kept choices; those this version does not know are left out."""
+        try:
+            kept = json.loads(self._path.read_text())
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(kept, dict):
+            return {}
+        return {
+            name: value
+            for name, value in kept.items()
+            if name in BY_NAME and self._holds(BY_NAME[name], value)
+        }
+
+    @staticmethod
+    def _holds(option, value):
+        return any(value == choice for choice, _ in option.choices)
+
+    def _value(self, option):
+        started = self._environ.get(option.variable)
+        if started is None:
+            return self._kept.get(option.name, option.default)
+        if option.bit is not None:
+            bits = int(started) if started.isdecimal() else 0
+            return "1" if bits & option.bit else "0"
+        # As the engine reads one that is no choice.
+        return started if self._holds(option, started) else option.default
+
+    def describe(self):
+        with self._lock:
+            return [
+                {
+                    "name": option.name,
+                    "label": option.label,
+                    "description": option.description,
+                    "choices": [
+                        {"value": value, "label": label}
+                        for value, label in option.choices
+                    ],
+                    "value": self._value(option),
+                    "default": option.default,
+                    "locked": option.variable in self._environ,
+                    "gain": option.gain,
+                }
+                for option in OPTIONS
+            ]
+
+    def environment(self):
+        """What the next engine's environment adds to the server's."""
+        with self._lock:
+            values = {}
+            for option in OPTIONS:
+                if option.variable in self._environ:
+                    continue
+                value = self._value(option)
+                if option.bit is not None:
+                    bits = int(values.get(option.variable, "0"))
+                    values[option.variable] = str(
+                        bits | (option.bit if value == "1" else 0)
+                    )
+                elif value != "auto":
+                    values[option.variable] = value
+            return values
+
+    def update(self, changes):
+        """Keep `changes`, values by option name, all or none; returns whether
+        any value changed. Raises ValueError for one that cannot be."""
+        with self._lock:
+            for name, value in changes.items():
+                option = BY_NAME.get(name)
+                if option is None:
+                    raise ValueError(f"{name} is not an engine option")
+                if not self._holds(option, value):
+                    raise ValueError(
+                        f"{name} must be one of "
+                        + ", ".join(f'"{choice}"' for choice, _ in option.choices)
+                    )
+                if option.variable in self._environ and value != self._value(option):
+                    raise ValueError(
+                        f"{name} is set by {option.variable}, which the server "
+                        "was started with"
+                    )
+            changed = {
+                name: value
+                for name, value in changes.items()
+                if value != self._value(BY_NAME[name])
+            }
+            if changed:
+                kept = self._kept | changed
+                self._write(kept)
+                self._kept = kept
+            return bool(changed)
+
+    def _write(self, kept):
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            "w", dir=self._path.parent, prefix=".engine-options-", delete=False
+        ) as file:
+            try:
+                json.dump(kept, file, indent=2, sort_keys=True)
+                file.close()
+                os.replace(file.name, self._path)
+            except BaseException:
+                os.unlink(file.name)
+                raise

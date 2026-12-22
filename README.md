@@ -52,6 +52,11 @@ La 0.5.3 vise macOS 27, encode les calculs GPU en parallèle (`PLOUF_CONCURRENT=
 revenir à l'ordre de Metal) et réunit l'assemblage des experts et la normalisation
 suivante (`PLOUF_FUSE=0` pour les séparer).
 
+Le bouton **Engine options** de la page web règle ces options et relance le moteur.
+Les choix sont gardés dans `engine-options.json`, avec les données de Plouf ; une
+variable `PLOUF_*` donnée au lancement l'emporte et verrouille son option.
+`PLOUF_MULTI=2` propose deux suites d'un passage déjà écrit au lieu d'une.
+
 La 0.5.1 améliore la calibration de démarrage avec une requête à la fois. Le
 moteur chronomètre des cycles de 1 à 16 lignes et s’en sert pour choisir combien
 de mots proposés vérifier. Chaque point est mesuré trois fois, et jusqu’à sept

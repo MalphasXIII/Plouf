@@ -3882,7 +3882,7 @@ void childTestsOfTheSelectorsDraws(MetalBackend &backend, const SamplingPolicy &
   trees.candidates = batch.buffers.candidates;
   trees.unary = allocate(backend, workspace.unaryBytes);
   trees.selectorHidden = bfloat(uint64_t{kLanes} * kProposals * kRank);
-  trees.chainTokens = allocate(backend, uint64_t{kLanes} * PLOUF_TREE_CHAIN_TOKENS * sizeof(uint32_t));
+  trees.chainTokens = allocate(backend, uint64_t{kLanes} * PLOUF_TREE_CHAIN_WORDS * sizeof(uint32_t));
   trees.chainRates =
       allocate(backend, uint64_t{kLanes} * PLOUF_TREE_CHAIN_TOKENS * PLOUF_TREE_AGREEMENTS * sizeof(float));
   trees.treeTokens = allocate(backend, uint64_t{kLanes} * kBlock * sizeof(uint32_t));

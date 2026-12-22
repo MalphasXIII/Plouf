@@ -864,7 +864,10 @@ class NativeBackend:
                 # A failed engine's readiness is no longer evidence.
                 self.status_snapshot["ready"] = False
             stranded = []
-            if self._served_only_reruns_locked():
+            asked = failure.code == engine_runtime.RESTARTING
+            if asked or self._served_only_reruns_locked():
+                # A restart that was asked for is no failure.
+
                 # A failure while the engine ran only re-runs counts toward
                 # neither the crash loop nor the quarantine, and is relaunched
                 # at once: each request is re-run once, so it cannot loop, and
@@ -882,7 +885,10 @@ class NativeBackend:
             stopped = self.stop_reason
             self._ensure_recovery_locked()
         self._tell()
-        print_status(f"{event} · {failure.message}", error=True)
+        if asked:
+            print_status(f"Engine restarting · {failure.message}")
+        else:
+            print_status(f"{event} · {failure.message}", error=True)
         if stopped is not None:
             print_status(f"Engine stopped · {stopped}", error=True)
             self._end_parked(stranded, APIError(500, stopped, "engine_failed"))
@@ -1492,6 +1498,15 @@ class NativeBackend:
         release.
         """
         return self._ask_engine(self.runtime.release_weights, timeout)
+
+    def restart_engine(self, reason):
+        """Starts another engine in the place of the one that serves, unless
+        a request is in service; returns whether it does."""
+        with self.lock:
+            if self.active or not self.runtime.ready:
+                return False
+        self.runtime.restart(reason)
+        return True
 
     def set_gpu_share(self, percent, timeout=5.0):
         """Sets the share of the time the engine keeps the GPU at work, in

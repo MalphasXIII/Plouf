@@ -230,7 +230,7 @@ struct Fixture final {
     return static_cast<const uint32_t *>(buffers.treeSizes.contents())[lane];
   }
   [[nodiscard]] uint32_t *chainTokens(uint32_t lane) const {
-    return static_cast<uint32_t *>(buffers.chainTokens.contents()) + uint64_t{lane} * kChain;
+    return static_cast<uint32_t *>(buffers.chainTokens.contents()) + uint64_t{lane} * PLOUF_TREE_CHAIN_WORDS;
   }
   [[nodiscard]] float *chainRates(uint32_t lane) const {
     return static_cast<float *>(buffers.chainRates.contents()) + uint64_t{lane} * kChain * kAgreements;
@@ -265,7 +265,7 @@ Fixture makeFixture(MetalBackend &backend, uint32_t vocabulary, uint32_t lanes, 
                allocate(backend, workspace.candidatesBytes),
                allocate(backend, workspace.unaryBytes),
                randomBfloat(backend, uint64_t{rows} * kRank, random, edgeScale),
-               allocate(backend, uint64_t{lanes} * kChain * sizeof(uint32_t)),
+               allocate(backend, uint64_t{lanes} * PLOUF_TREE_CHAIN_WORDS * sizeof(uint32_t)),
                allocate(backend, uint64_t{lanes} * kChain * kAgreements * sizeof(float)),
                allocate(backend, uint64_t{lanes} * kBlock * sizeof(uint32_t)),
                allocate(backend, uint64_t{lanes} * kBlock * sizeof(TreeRow)),
@@ -375,6 +375,11 @@ double draftProbability(const std::array<double, kCandidates> &q, const DraftTre
 struct Chain final {
   std::vector<uint32_t> tokens;
   std::vector<std::array<float, kAgreements>> rates;
+  // Its second chain, which leaves it at `fork` and takes `share` of what its
+  // token there leaves of 1; none empty.
+  std::vector<uint32_t> second{};
+  uint32_t fork = 0;
+  float share = 0.0F;
 };
 
 uint32_t agreement(const Lattice &l, uint32_t token, uint32_t depth) {
@@ -417,6 +422,14 @@ std::optional<std::vector<Node>> referenceTree(const Lattice &l, const DraftTree
     double cap = 1.0;
   };
   std::vector<Entry> entries;
+  const uint32_t chainRows = std::min(lane.chain, lane.depth);
+  const uint32_t secondRows = std::min(uint32_t(chain.second.size()), lane.depth);
+  const bool forks = chain.fork < std::min(chainRows, secondRows);
+  const auto rateAt = [&](uint32_t depth, uint32_t token) { return double(chain.rates[depth][agreement(l, token, depth)]); };
+  const auto secondRate = [&](uint32_t depth) {
+    return depth == chain.fork ? (1.0 - rateAt(depth, chain.tokens[depth])) * chain.share
+                               : rateAt(depth, chain.second[depth]);
+  };
   // The paths whose sampled expansion drew among keys too close to order.
   std::set<std::vector<uint32_t>> ambiguous;
   // Each expanded path's draws, in order, and next position's probabilities.
@@ -452,20 +465,26 @@ std::optional<std::vector<Node>> referenceTree(const Lattice &l, const DraftTree
         // left, and takes the more of its own estimate and the rate.
         const bool chained = position < lane.chain && std::equal(path.begin(), path.end(), chain.tokens.begin());
         const double rate = chained ? chain.rates[position][agreement(l, chain.tokens[position], position)] : 0.0;
-        double bound = score, left = 1.0 - rate, reserved = rate;
+        const bool other = forks && position >= chain.fork && position < secondRows &&
+                           std::equal(path.begin(), path.end(), chain.second.begin());
+        double otherReserved = other ? secondRate(position) : 0.0;
+        double bound = score, left = 1.0 - rate - otherReserved, reserved = rate;
         for (const uint32_t index : taken) {
           if (!(q[index] > 0.0))
             break;
           draws.push_back(index);
           const uint32_t token = l.ids[position][index];
           const bool joinsChain = chained && token == chain.tokens[position];
-          const double cap = joinsChain ? left + reserved : left;
+          const bool joinsOther = !joinsChain && other && token == chain.second[position];
+          const double held = joinsChain ? reserved : joinsOther ? otherReserved : 0.0;
+          const double cap = left + held;
           path.push_back(token);
           const double own = std::min(estimate(lane.calibration, draftProbability(q, lane, index), position), cap);
           bound = std::min(bound, score * own);
           entries.push_back({path, bound, false, cap});
-          left = joinsChain ? cap - std::max(own, reserved) : left - own;
+          left = cap - std::max(own, held);
           reserved = joinsChain ? 0.0 : reserved;
+          otherReserved = joinsOther ? 0.0 : otherReserved;
           if (position + 1 < lane.depth && position + 1 < kPositions)
             expand(path, treeKey(key, token), position + 1, index, bound);
           path.pop_back();
@@ -478,6 +497,12 @@ std::optional<std::vector<Node>> referenceTree(const Lattice &l, const DraftTree
   for (uint32_t depth = 0; depth < lane.chain && depth < lane.depth; ++depth) {
     score *= chain.rates[depth][agreement(l, chain.tokens[depth], depth)];
     entries.push_back({std::vector<uint32_t>(chain.tokens.begin(), chain.tokens.begin() + depth + 1), score, true});
+  }
+  score = 1.0;
+  for (uint32_t depth = 0; forks && depth < secondRows; ++depth) {
+    score *= depth < chain.fork ? rateAt(depth, chain.tokens[depth]) : secondRate(depth);
+    if (depth >= chain.fork)
+      entries.push_back({std::vector<uint32_t>(chain.second.begin(), chain.second.begin() + depth + 1), score, true});
   }
   std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) { return a.score > b.score; });
 
@@ -704,7 +729,9 @@ void chainCase(MetalBackend &backend, uint32_t vocabulary, uint32_t lanes, uint3
 // their trees at a depth, and at its rows plus one, or take all of their rows.
 // A softcapped head's draft (`softcap`) scores each candidate after its edge
 // through the softcap, a sum of 10 at 30 by 3.5% less.
-void treesMatchTheReference(MetalBackend &backend, float softcap) {
+// With `seconds`, a second chain leaves two chains of three, at the draft's
+// likeliest candidate, another or a token it does not hold.
+void treesMatchTheReference(MetalBackend &backend, float softcap, bool seconds = false) {
   constexpr uint32_t vocabulary = 1003;
   const std::array patterns{Pattern::Peaked};
   const size_t counts = checkedLanes(kLanes).size();
@@ -756,6 +783,23 @@ void treesMatchTheReference(MetalBackend &backend, float softcap) {
       std::copy(chains[lane].tokens.begin(), chains[lane].tokens.end(), f.chainTokens(lane));
       for (uint32_t d = 0; d < kChain; ++d)
         std::copy(chains[lane].rates[d].begin(), chains[lane].rates[d].end(), f.chainRates(lane) + d * kAgreements);
+      f.chainTokens(lane)[PLOUF_TREE_SECOND_LENGTH] = 0;
+      if (seconds && random.next() % 3) {
+        Chain &own = chains[lane];
+        own.fork = random.next() % 5;
+        own.share = 0.1F + 0.8F * 0.5F * (random.unit() + 1.0F);
+        own.second = own.tokens;
+        own.second.resize(own.fork + 1 + random.next() % (kChain - own.fork));
+        for (uint32_t d = own.fork; d < own.second.size(); ++d)
+          own.second[d] = d < kPositions && random.next() % 3 ? l.ids[d][random.next() % 4] : random.next() % vocabulary;
+        if (own.second[own.fork] == own.tokens[own.fork])
+          own.second[own.fork] = (own.second[own.fork] + 1) % vocabulary;
+        uint32_t *words = f.chainTokens(lane);
+        std::copy(own.second.begin(), own.second.end(), words + kChain);
+        words[PLOUF_TREE_SECOND_FORK] = own.fork;
+        words[PLOUF_TREE_SECOND_LENGTH] = uint32_t(own.second.size());
+        std::memcpy(words + PLOUF_TREE_SECOND_SHARE, &own.share, sizeof(float));
+      }
     }
     run(backend, selector, f, trees, softcap);
     for (uint32_t lane = 0; lane < lanes; ++lane) {
@@ -1589,7 +1633,7 @@ void bufferExtents(MetalBackend &backend) {
            {&DraftSelectorBuffers::candidates, candidates * 4, 4, "draft candidate"},
            {&DraftSelectorBuffers::unary, candidates * 4, 4, "draft candidate score"},
            {&DraftSelectorBuffers::selectorHidden, uint64_t{lanes} * kPositions * kRank * 2, 2, "draft selector hidden"},
-           {&DraftSelectorBuffers::chainTokens, uint64_t{lanes} * kChain * 4, 4, "draft tree chain token"},
+           {&DraftSelectorBuffers::chainTokens, uint64_t{lanes} * PLOUF_TREE_CHAIN_WORDS * 4, 4, "draft tree chain token"},
            {&DraftSelectorBuffers::chainRates, uint64_t{lanes} * kChain * kAgreements * 4, 4, "draft tree chain rate"},
            {&DraftSelectorBuffers::treeTokens, rows * 4, 4, "draft tree token"},
            {&DraftSelectorBuffers::trees, rows * sizeof(TreeRow), sizeof(TreeRow), "draft tree row"},
@@ -1783,6 +1827,7 @@ int main(int argc, char **argv) {
           chainCase(backend, vocabulary, lanes, shards, {}, pad);
     lanesOfTheirOwnVocabularies(backend);
     treesMatchTheReference(backend, 0.0F);
+    treesMatchTheReference(backend, 0.0F, true);
     treesMatchTheReference(backend, 30.0F);
     stopTokensEndTrees(backend);
     sampledChildrenDistribution(backend);

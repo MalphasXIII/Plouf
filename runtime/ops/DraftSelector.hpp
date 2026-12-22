@@ -33,7 +33,7 @@ struct DraftSelectorBuffers final {
   // at the lanes' places (DraftLogits).
   metal::MetalBuffer selectorHidden;
   // Each lane's host chain (DraftTreeParams in metal/abi/Sampling.h): uint32
-  // [lanes][PLOUF_TREE_CHAIN_TOKENS] tokens, and fp32
+  // [lanes][PLOUF_TREE_CHAIN_WORDS] tokens (PLOUF_TREE_SECOND_FORK), and fp32
   // [lanes][PLOUF_TREE_CHAIN_TOKENS][PLOUF_TREE_AGREEMENTS] estimates.
   metal::MetalBuffer chainTokens;
   metal::MetalBuffer chainRates;

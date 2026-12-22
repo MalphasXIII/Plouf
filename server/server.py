@@ -46,6 +46,7 @@ from .constraints import (
 )
 from .diagnostics import console_stats, log_unexpected, print_request, print_status
 from .documents import MAX_PAGES, MAX_PDF_BYTES
+from .engine_options import EngineOptions
 from .errors import (
     OPENAI_ERRORS,
     RETRY_STATUSES,
@@ -778,6 +779,39 @@ class FrontendHandler(BaseHTTPRequestHandler):
             log=False,
         )
 
+    def _get_engine_options(self):
+        self.send_json(200, {"options": self.server.engine_options.describe()})
+
+    def _post_engine_options(self, body, deadline):
+        """Keep the options `body` names and start an engine of them: 202
+        while it starts (/ready), 200 where they change nothing. One that a
+        request came in before keeps serving: `pending`, they wait for the
+        next start."""
+        options = self.server.engine_options
+        with self.server.engine_options_lock:
+            if self.app.backend.active:
+                raise APIError(
+                    409,
+                    "the engine is serving requests; its options change only "
+                    "while idle",
+                    "engine_busy",
+                )
+            try:
+                changed = options.update(body)
+            except ValueError as error:
+                raise APIError(400, str(error)) from None
+            restarting = changed and self.app.backend.restart_engine(
+                "new engine options"
+            )
+        self.send_json(
+            202 if restarting else 200,
+            {
+                "options": options.describe(),
+                "restarting": bool(restarting),
+                "pending": changed and not restarting,
+            },
+        )
+
     def _post_gpu_share(self, body, deadline):
         for field in body:
             if field != "percent":
@@ -1117,6 +1151,8 @@ ROUTES = {
         FrontendHandler._post_memory_release, fieldless=True
     ),
     ("POST", "/v1/gpu-share"): Route(FrontendHandler._post_gpu_share),
+    ("GET", "/v1/engine-options"): Route(FrontendHandler._get_engine_options),
+    ("POST", "/v1/engine-options"): Route(FrontendHandler._post_engine_options),
 }
 
 
@@ -1179,6 +1215,7 @@ class FrontendServer(HTTPServer):
         webui=True,
         max_request_bytes=serve_options.DEFAULT_MAX_REQUEST_BYTES,
         allowed_origins=(),
+        engine_options=None,
     ):
         if (
             isinstance(max_request_bytes, bool)
@@ -1192,6 +1229,8 @@ class FrontendServer(HTTPServer):
         )
         self.api_key = api_key
         self.webui = webui
+        self.engine_options = engine_options or EngineOptions()
+        self.engine_options_lock = threading.Lock()
         path = unix_socket.path(address[0])
         if path is not None:
             self.address_family = socket.AF_UNIX
@@ -1658,6 +1697,7 @@ def main():
                 video_format,
             ),
             pending_limit=admitted,
+            engine_environment=server.engine_options.environment,
         )
         runtime.on_warming = warming
         runtime.start()

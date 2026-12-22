@@ -99,6 +99,10 @@ class RequestFailed(EngineRuntimeError):
         )
 
 
+# The code of an engine stopped to be started again (MultiplexedRuntime.restart).
+RESTARTING = "engine_restarting"
+
+
 class EngineUnhealthy(EngineRuntimeError):
     """The engine failed; `code` says how: the code of the engine's
     ErrorEvent, or engine_unhealthy for a failure the server saw."""
@@ -597,6 +601,9 @@ class MultiplexedRuntime:
         startup_timeout: float = supervision.START_TIMEOUT_SECONDS,
         pending_limit: int = 64,
         eager_start: bool = False,
+        # What each engine's environment adds to the server's, read as it
+        # starts (engine_options.EngineOptions.environment).
+        engine_environment: Callable[[], dict[str, str]] = dict,
         # CPU token-mask workers; None lets the executor choose.
         mask_workers: int | None = None,
     ):
@@ -612,6 +619,7 @@ class MultiplexedRuntime:
         self._thresholds = supervision.THRESHOLDS
         self._relaunch_command = relaunch_command
         self._process_factory = process_factory
+        self._engine_environment = engine_environment
         self._startup_timeout = startup_timeout
         self._pending_limit = pending_limit
         self._admission_slots = threading.BoundedSemaphore(pending_limit)
@@ -698,7 +706,9 @@ class MultiplexedRuntime:
         return tuple(self._relaunch_command(first))
 
     @staticmethod
-    def _spawn(command: Sequence[str]) -> ProcessLike:
+    def _spawn(
+        command: Sequence[str], environment: dict[str, str] | None = None
+    ) -> ProcessLike:
         # The engine shares the server's process group, so that a stop of the
         # group (Ctrl+C, the app, a supervisor) or its kill takes it too; it
         # then ends on the server's own SIGTERM alone, which follows the
@@ -709,7 +719,11 @@ class MultiplexedRuntime:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             bufsize=0,
-            env=dict(os.environ, PLOUF_ENGINE_STOPPED_BY_PARENT="1"),
+            env=dict(
+                os.environ,
+                **(environment or {}),
+                PLOUF_ENGINE_STOPPED_BY_PARENT="1",
+            ),
         )
 
     @property
@@ -1030,6 +1044,13 @@ class MultiplexedRuntime:
         self._mask_executor.close()
         self._pixel_executor.close()
 
+    def restart(self, reason: str) -> None:
+        """Stop the engine that serves, for its failure listener to start
+        another: as a failure, of the code RESTARTING."""
+        with self._state_lock:
+            generation = self._generation
+        self._fail_generation(generation, EngineUnhealthy(reason, code=RESTARTING))
+
     def kill(self) -> None:
         """SIGKILL the engine now, without waiting for its graceful exit.
 
@@ -1225,7 +1246,7 @@ class MultiplexedRuntime:
         try:
             command = self._launch_command()
             process = (
-                self._spawn(command)
+                self._spawn(command, self._engine_environment())
                 if self._process_factory is None
                 else self._process_factory()
             )

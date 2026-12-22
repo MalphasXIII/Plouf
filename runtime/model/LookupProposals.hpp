@@ -60,8 +60,20 @@ public:
   [[nodiscard]] std::span<const uint32_t> proposals(uint32_t count) const noexcept;
   // Vote among up to four equally long matches. Keeps one real continuation.
   [[nodiscard]] std::span<const uint32_t> consensus(uint32_t count) const noexcept;
+  // Another continuation of the match, beside proposals(count): of up to
+  // three earlier matches as long, the one that leaves it with the most votes,
+  // the latest among equal ones, and the depth it leaves it at. No tokens
+  // where none does within both.
+  struct Alternative final {
+    std::span<const uint32_t> tokens;
+    uint32_t fork = 0;
+  };
+  [[nodiscard]] Alternative alternative(uint32_t count) const noexcept;
 
 private:
+  // The continuations of the match and of up to three earlier ones as long,
+  // the latest first, and how many.
+  size_t continuations(uint32_t count, std::array<std::span<const uint32_t>, 4> &paths) const noexcept;
   // An edge leads to a branch or directly to a token position. A leaf
   // needs no node: the position gives its depth, up to kLongestMatch. Its
   // bit 31 marks it, as a request holds far fewer than 2^31 tokens (append

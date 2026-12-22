@@ -515,6 +515,8 @@ class FakeRuntime:
         self.status_event = native_peer.status_event()
         self.release_event = native_peer.status_event(weights=RELEASED_WEIGHTS)
         self.release_calls = 0
+        # The reasons it was restarted for (restart).
+        self.restarts = []
         # The GPU shares set (set_gpu_share), in order, and the last.
         self.gpu_shares = []
         self.gpu_share = None
@@ -554,6 +556,9 @@ class FakeRuntime:
         if not self.ready:
             raise engine_runtime.EngineUnhealthy("native process is not ready")
         return self.release_event
+
+    def restart(self, reason):
+        self.restarts.append(reason)
 
     def set_gpu_share(self, percent, timeout=5.0):
         if not self.ready:
