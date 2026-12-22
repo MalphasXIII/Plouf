@@ -892,6 +892,23 @@ std::string runtimeStatusJson(const StatusStart &start, const StatusSample &samp
             .field("multi", stats.multi)
             .field("lookup_attempts", stats.lookupAttempts)
             .field("lookup_changes", stats.lookupChanges);
+        w.object("calibration", [&] {
+          w.field("retimed_points", stats.retimedPoints)
+              .field("doubtful_points", stats.doubtfulPoints)
+              .field("common_correction_ms", stats.commonCorrection)
+              .field("disturbed_share", stats.disturbed);
+          w.array("rows", [&] {
+            for (unsigned rows = 1; rows <= model::PloufStats::limit; ++rows)
+              w.object([&] {
+                const auto &price = stats.prices[rows];
+                w.field("rows", rows)
+                    .field("base_ms", price.base)
+                    .field("correction_ms", price.correction)
+                    .field("samples", price.cycles)
+                    .field("retimed", price.retimed);
+              });
+          });
+        });
         w.object("sources", [&] {
           for (unsigned i = 0; i < model::PloufStats::Sources; ++i)
             w.array(model::PloufStats::names[i], [&] {

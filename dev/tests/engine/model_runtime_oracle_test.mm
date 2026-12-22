@@ -10490,14 +10490,17 @@ int main(int argc, char **argv) {
         budgeted();
         for (const uint32_t width : warmed) static_cast<void>(runtime->warmupDecodeBatch(width));
       };
-      // A start that recalls every lane count checks their level once and
-      // measures them all again exactly where the check found them stale
-      // (its step more than kStale cheaper than the table), else none.
+      // A start that recalls every lane count checks them once and measures
+      // them all again exactly where the check found them stale (its step
+      // more than kStale cheaper than the table), else none; but a start of
+      // one lane may keep other costs for its suspect points alone.
       const auto followsTheRule = [&](const std::unordered_map<uint32_t, std::string> &recalled,
                                       const std::string &what) {
         const std::optional<double> level = model::RuntimeInstrumentation::levelRatio(*runtime);
         require(level.has_value(), what + " did not check their level");
-        const bool stale = model::StepCosts::stale(*level);
+        const bool stale = model::RuntimeInstrumentation::remeasures(*runtime);
+        require(lanes == 1 ? stale || !model::StepCosts::stale(*level) : stale == model::StepCosts::stale(*level),
+                what + " did not follow their level");
         for (const uint32_t width : widths)
           require(measured(width) && remembers[width] == (stale ? 1U : 0U) &&
                       (remembered.at(width) != recalled.at(width)) == stale,

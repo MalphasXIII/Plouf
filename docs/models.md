@@ -1253,8 +1253,9 @@ greedy and sampled lanes: a cycle whose draft draws its tree anew takes the
 same step and its lane verifies the same rows. The start measures the table
 on the Mac before it serves (in the decode warmups, three passes over a step
 of each class at each lane count up to eight, then at 16, 32 and the start's
-own, each step's median wall time, but for the classes of Apple9's staged tile
-between two others, which take the line between those
+own, each step's median wall time, a start of one lane timing its suspect
+points again, up to seven times each (`model::StepCosts::suspects`), but for
+the classes of Apple9's staged tile between two others, which take the line between those
 (`ops::ExecutionPlans::betweenRowClasses`): a first start's decode warmups of
 Qwen3.8-27B on a 48 GB M5 Pro take 11.1 s, a later start's 1.0 s; a lane
 count between two measured ones takes the price of its rows at the smaller
@@ -1264,10 +1265,13 @@ than none; one past the widest that memory let the start warm takes that
 one's price at the slope of the widest two, its steps of no more rows than
 that one's last, while those hold more than its anchors), later
 starts of the same build, models and formats on the Mac read it back from
-beside the Neural Engine's calibrations instead, and no cycle changes it. Such
+beside the Neural Engine's calibrations instead, and no cycle changes it
+unless `PLOUF_ADAPTIVE=1` (`StepCosts::refine`). Such
 a start times the largest step of its first lane count once more, and measures
 the tables again where the kept one is more than a fifth above that time
-(`StepCosts::stale`). The table's steps ran at a few tokens of history, and
+(`StepCosts::stale`); a start of one lane times every step once, and again
+those the table prices too dear (`StepCosts::check`). The table's steps ran at
+a few tokens of history, and
 each attention pass, one
 for a lane's first eight rows and one more for its rows past them, reads the
 lane's whole history (on Qwen3.6-35B-A3B on a 48 GB M5 Pro a step at 32K

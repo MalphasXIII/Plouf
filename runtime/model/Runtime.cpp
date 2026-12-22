@@ -625,10 +625,12 @@ struct Runtime::Impl {
   // earlier starts did (RuntimeContext::recallStepCosts).
   std::function<void(uint32_t lanes, std::string_view line)> rememberStepCosts;
   std::function<void(uint32_t lanes)> forgetStepCosts;
-  // Whether a decode warmup ran, the first of which checks the level of the
-  // tables an earlier start measured (StepCosts::kStale), and whether this
+  // Whether a decode warmup ran, the first of which checks the tables an
+  // earlier start measured (StepCosts::kStale, check), and whether this
   // start measured a table, whose set replaces the kept one.
   bool warmedUp = false, measuredSteps = false;
+  // Whether the recalled tables serve unchecked (PLOUF_RECALIBRATE=0).
+  bool trustsStepCosts = false;
   bool preparedVision = false;
   // The fewest rows of each class of a decode step's kernels, up to the most
   // rows a step runs in one pass (ops::ExecutionPlans::decodeRowClasses),
@@ -819,9 +821,11 @@ struct Runtime::Impl {
   // The choices of the cycles the budget sized (RuntimeInstrumentation::
   // takeStepChoices).
   std::vector<RuntimeInstrumentation::StepChoice> stepChoices;
-  // The level check's remembered cost of its step over its median now
-  // (RuntimeInstrumentation::levelRatio; none without a check).
+  // The check's remembered cost of its largest step over its time now
+  // (RuntimeInstrumentation::levelRatio; none without a check), and whether
+  // the check had the start keep other costs.
   std::optional<double> levelRatio;
+  bool remeasures = false;
   // The tokens a constrained request's next cycle gives rows of its tree,
   // by request (RuntimeInstrumentation::replaceTreeTokens).
   std::unordered_map<uint64_t, std::vector<std::pair<uint32_t, uint32_t>>> treeTokens;
@@ -921,22 +925,27 @@ struct Runtime::Impl {
       } else {
         stepCosts.emplace(geometry.target.lanes, pricedClasses, mostStepRows,
                           geometry.target.ffnKind == QwenFfnKind::SparseMoe, operators.betweenRowClasses(trellis));
-        // Each measured width's measurement and level check fit the startup
-        // runway's blocks from the decode warmup block
-        // (Runtime::measureDecodeSteps, warmupDecodeBatch,
+        // Each measured width's passes fit the startup runway's blocks from
+        // the decode warmup block (Runtime::timeDecodeSteps,
         // ExecutionLimits::runwayPages).
         stepCosts->requireRunway(ExecutionLimits::decodeWarmupBlock,
                                  ExecutionLimits::runwayPages(value.kvPages.extentPages(), geometry.target.lanes,
                                                               value.kvPages.layout().blockPages()) /
                                      value.kvPages.layout().blockPages());
+        // PLOUF_RECALIBRATE=1 measures the tables as a first start does, 0
+        // serves those kept unchecked, so that runs to compare share one.
+        const char *flag = std::getenv("PLOUF_RECALIBRATE");
+        const std::string_view asked = flag ? flag : "";
+        trustsStepCosts = asked == "0";
+        const bool recalls = value.recallStepCosts && asked != "1";
         for (const uint32_t lanes : measuredLanes) {
-          const std::optional<std::string> line = value.recallStepCosts ? value.recallStepCosts(lanes) : std::nullopt;
+          const std::optional<std::string> line = recalls ? value.recallStepCosts(lanes) : std::nullopt;
           if (!line)
             continue;
           stepCosts->recall(lanes, *line);
           if (stepCosts->measured(lanes))
             logLine("Decode step costs of ", lanes, lanes == 1 ? " lane" : " lanes",
-                    " as an earlier start measured them: ", *line);
+                    " as an earlier start measured them: ", stepCosts->text(lanes));
         }
       }
     }
@@ -3735,6 +3744,11 @@ struct Runtime::Impl {
       }
       stepCosts->observeContext(step, std::span(laneRows).first(items.size()),
                                 std::span(contexts).first(items.size()), sampled());
+      if (const std::optional<std::string> line = stepCosts->refined(); line && rememberStepCosts) {
+        rememberStepCosts(1, *line);
+        logLine("Decode step costs of 1 lane, those in doubt replaced for later starts by what serving measured: ",
+                *line);
+      }
     }
     return results;
   }
@@ -5092,61 +5106,104 @@ WarmupStepResult Runtime::warmupPrefill(uint32_t rows) {
 // points (StepCosts::steps), their rows forced and each verified, each timed
 // from its plan to its results: a serving cycle's next waits for its tokens,
 // so a cycle costs its host's work, its graph's and its results', and its
-// GPU's. Each point's cost is the median of kReplays passes over every point,
-// each from the lanes' prompts anew, a token each in one prefill command, and
-// so over the same tokens and the experts they route, and each starting its
-// points a pass's share further along, so that no point always runs first
-// after the prompts: the first pass's first touch of a buffer or an expert's
-// pages, and a cycle slowed by other work on the GPU (an app's rendering),
-// move no point.
-void Runtime::measureDecodeSteps(uint32_t width) {
+// GPU's. A pass runs `which` of them once from the lanes' prompts anew, a
+// token each in one prefill command, in its order (StepCosts::order). The
+// first cycle after the prompts, slower than any later one, is not timed.
+std::vector<double> Runtime::timeDecodeSteps(uint32_t width, std::span<const size_t> which, uint32_t pass) {
   constexpr uint64_t firstId = warmupId(WarmupRequests::DecodeSteps);
-  const std::vector<ops::StepRows> steps = impl_->stepCosts->steps(width);
-  const auto answer = static_cast<uint32_t>(steps.size()) * ExecutionLimits::targetVerifyRows;
+  const std::vector<ops::StepRows> all = impl_->stepCosts->steps(width);
+  std::vector<ops::StepRows> steps;
+  for (const size_t step : which) steps.push_back(all.at(step));
+  const std::vector<size_t> order = StepCosts::order(steps.size(), pass);
+  const auto answer = static_cast<uint32_t>(order.size()) * ExecutionLimits::targetVerifyRows;
   const uint32_t laneBlocks = StepCosts::laneBlocks(steps);
-  const std::optional<Impl::ForcedStep> forced = impl_->forcedStep;
   std::vector<WarmupPages> pages(width);
+  std::vector<ModelBatchItem> prompts;
   for (uint32_t lane = 0; lane < width; ++lane) {
     pages[lane] = decodeLanePages(lane, laneBlocks, impl_->kvPages.layout().blockPages());
     requireRunwayPages(impl_->kvPages, pages[lane], impl_->geometry.target.lanes);
+    prompts.push_back(warmupItem(firstId + lane, 0, 1, pages[lane]));
   }
-  std::vector<std::vector<double>> replays(StepCosts::kReplays, std::vector<double>(steps.size()));
+  const std::optional<Impl::ForcedStep> forced = impl_->forcedStep;
   const auto ending = [&] {
+    impl_->forcedStep = forced;
     for (uint32_t lane = 0; lane < width; ++lane)
       if (impl_->requests.contains(firstId + lane))
         end(firstId + lane);
   };
+  std::vector<double> times(steps.size());
   try {
-    for (size_t pass = 0; pass < replays.size(); ++pass) {
-      std::vector<ModelBatchItem> prompts;
-      for (uint32_t lane = 0; lane < width; ++lane) prompts.push_back(warmupItem(firstId + lane, 0, 1, pages[lane]));
-      beginWarmupLanes({.maxNewTokens = answer, .flags = RequestIgnoreEndOfSequence}, prompts);
-      std::vector<uint64_t> positions(width, 1);
-      for (size_t index = 0; index < steps.size(); ++index) {
-        const size_t step = (index + pass * steps.size() / replays.size()) % steps.size();
-        BatchPlan plan{.kind = WorkKind::Decode};
-        std::vector<ModelBatchItem> items;
-        for (uint32_t lane = 0; lane < width; ++lane) {
-          plan.items.push_back({firstId + lane, 0});
-          items.push_back(warmupItem(firstId + lane, positions[lane], 0, pages[lane]));
-        }
-        impl_->forcedStep = Impl::ForcedStep{steps[step].rows, steps[step].laneCap};
-        const auto started = AwakeClock::now();
-        const std::vector<ModelStepResult> decoded = decode(plan, items);
-        replays[pass][step] = std::chrono::duration<double, std::milli>(AwakeClock::now() - started).count();
-        requireLanesSucceeded(decoded);
-        for (uint32_t lane = 0; lane < width; ++lane)
-          positions[lane] += decoded[lane].outputTokens.size() - decoded[lane].outputTokensWithoutKv;
+    beginWarmupLanes({.maxNewTokens = answer, .flags = RequestIgnoreEndOfSequence}, prompts);
+    std::vector<uint64_t> positions(width, 1);
+    for (size_t index = 0; index < order.size(); ++index) {
+      const size_t step = order[index];
+      BatchPlan plan{.kind = WorkKind::Decode};
+      std::vector<ModelBatchItem> items;
+      for (uint32_t lane = 0; lane < width; ++lane) {
+        plan.items.push_back({firstId + lane, 0});
+        items.push_back(warmupItem(firstId + lane, positions[lane], 0, pages[lane]));
       }
-      ending();
+      impl_->forcedStep = Impl::ForcedStep{steps[step].rows, steps[step].laneCap};
+      const auto started = AwakeClock::now();
+      const std::vector<ModelStepResult> decoded = decode(plan, items);
+      if (index)
+        times[step] = std::chrono::duration<double, std::milli>(AwakeClock::now() - started).count();
+      requireLanesSucceeded(decoded);
+      for (uint32_t lane = 0; lane < width; ++lane)
+        positions[lane] += decoded[lane].outputTokens.size() - decoded[lane].outputTokensWithoutKv;
     }
   } catch (...) {
-    impl_->forcedStep = forced;
     ending();
     throw;
   }
-  impl_->forcedStep = forced;
+  ending();
+  return times;
+}
+
+// Three passes over every point; and a runtime of one lane times its suspect
+// points again (calibrateLane). More lanes keep the three: their tables, up
+// to eleven widths', would each take the others' time again.
+void Runtime::measureDecodeSteps(uint32_t width) {
+  std::vector<size_t> every(impl_->stepCosts->steps(width).size());
+  std::iota(every.begin(), every.end(), size_t{0});
+  const auto started = AwakeClock::now();
+  std::vector<std::vector<double>> replays;
+  for (uint32_t pass = 0; pass < StepCosts::kReplays; ++pass)
+    replays.push_back(timeDecodeSteps(width, every, pass));
   impl_->stepCosts->measure(width, replays);
+  if (impl_->geometry.target.lanes == 1) {
+    std::ostringstream line;
+    line << std::fixed << std::setprecision(2);
+    for (size_t pass = 0; pass < replays.size(); ++pass) {
+      line << (pass ? " |" : "");
+      for (const double ms : replays[pass]) line << ' ' << ms;
+    }
+    logLine("Decode step replays of 1 lane, a pass each:", line.str());
+    calibrateLane(started);
+  }
+}
+
+// Passes over a lone lane's suspect points alone (StepCosts::suspects), until
+// none is or each has its most replays, or the calibration that began at
+// `started` has taken its time (StepCosts::kMostSeconds).
+void Runtime::calibrateLane(AwakeClock::time_point started) {
+  StepCosts &costs = *impl_->stepCosts;
+  const auto seconds = [&] { return std::chrono::duration<double>(AwakeClock::now() - started).count(); };
+  const std::vector<ops::StepRows> steps = costs.steps(1);
+  uint32_t passes = 0;
+  for (std::vector<size_t> suspects = costs.suspects(1); !suspects.empty() && seconds() < StepCosts::kMostSeconds;
+       suspects = costs.suspects(1)) {
+    const std::vector<double> times = timeDecodeSteps(1, suspects, passes++);
+    std::ostringstream line;
+    line << std::fixed << std::setprecision(2);
+    for (size_t i = 0; i < suspects.size(); ++i)
+      line << ' ' << steps[suspects[i]].rows << ':' << times[i];
+    logLine("Decode step costs of 1 lane, suspect points timed again (rows:ms):", line.str());
+    costs.retime(1, suspects, times);
+  }
+  costs.finish(1);
+  logLine("Decode step calibration of 1 lane: ", costs.retimed(), " points timed again in ", passes, " passes, ",
+          costs.doubtful(1), " still in doubt, ", std::fixed, std::setprecision(2), seconds(), " s");
 }
 
 WarmupStepResult Runtime::warmupDecodeBatch(uint32_t width) {
@@ -5164,19 +5221,15 @@ WarmupStepResult Runtime::warmupDecodeBatch(uint32_t width) {
   // count, one it has no table for or every one where its check found the
   // tables stale, measures every width it warms and replaces the kept set,
   // remembered tables included (below). Its first decode warmup checks the
-  // level of the tables it recalled: kReplays steps of its lane count's
-  // largest after the warmup's own cycle (StepCosts::levelSteps), in its
-  // lanes (StepCosts::kStale), which ignore the stop tokens as the
-  // measurement's lanes do, so that no replay follows a lane's end.
+  // tables it recalled once its lanes end: their level, by the largest step
+  // (StepCosts::kStale), and on a runtime of one lane every point, of which
+  // it times the suspect ones again (StepCosts::check, suspects).
   const bool first = !std::exchange(impl_->warmedUp, true);
-  const bool checking = first && impl_->stepCosts && impl_->stepCosts->measured(width);
-  const std::vector<ops::StepRows> checkSteps =
-      checking ? impl_->stepCosts->levelSteps(width) : std::vector<ops::StepRows>{};
-  const uint32_t laneBlocks = checking ? StepCosts::laneBlocks(checkSteps) : 1;
+  const bool checking = first && impl_->stepCosts && impl_->stepCosts->measured(width) && !impl_->trustsStepCosts;
+  constexpr uint32_t laneBlocks = 1;
   double wallSeconds = 0.0;
   std::vector<WarmupLaneResult> lanes;
   std::vector<WarmupPages> pages(width);
-  bool stale = false;
   try {
     std::vector<ModelBatchItem> prompts;
     for (uint32_t lane = 0; lane < width; ++lane) {
@@ -5184,11 +5237,7 @@ WarmupStepResult Runtime::warmupDecodeBatch(uint32_t width) {
       requireRunwayPages(impl_->kvPages, pages[lane], impl_->geometry.target.lanes);
       prompts.push_back(warmupItem(firstId + lane, 0, 1, pages[lane]));
     }
-    // The warmup's cycle and the check's replays, each at most a verify
-    // block and its anchor.
-    beginWarmupLanes({.maxNewTokens = checking ? (2 + StepCosts::kReplays) * ExecutionLimits::targetVerifyRows : 16,
-                      .flags = checking ? RequestIgnoreEndOfSequence : 0U},
-                     prompts);
+    beginWarmupLanes({.maxNewTokens = 16}, prompts);
     BatchPlan plan;
     plan.kind = WorkKind::Decode;
     std::vector<ModelBatchItem> items;
@@ -5255,41 +5304,52 @@ WarmupStepResult Runtime::warmupDecodeBatch(uint32_t width) {
       for (uint32_t lane = 0; lane < width; ++lane) after.push_back(warmupItem(firstId + lane, positions[lane], 0, pages[lane]));
       impl_->prepareDecodeSteps(entries, after);
     }
-    if (checking) {
-      const ops::StepRows step = checkSteps.front();
-      impl_->forcedStep = Impl::ForcedStep{step.rows, step.laneCap};
-      std::vector<double> replays;
-      for (size_t replay = 0; replay < checkSteps.size(); ++replay) {
-        for (uint32_t lane = 0; lane < width; ++lane) items[lane] = warmupItem(firstId + lane, positions[lane], 0, pages[lane]);
-        const auto started = AwakeClock::now();
-        const std::vector<ModelStepResult> checked = decode(plan, items);
-        replays.push_back(std::chrono::duration<double, std::milli>(AwakeClock::now() - started).count());
-        requireLanesSucceeded(checked);
-        for (uint32_t lane = 0; lane < width; ++lane)
-          positions[lane] += checked[lane].outputTokens.size() - checked[lane].outputTokensWithoutKv;
-      }
-      const double level = impl_->stepCosts->level(width, replays);
-      stale = StepCosts::stale(level);
-      const double table = impl_->stepCosts->points(width).back().milliseconds;
-#ifdef PLOUF_RUNTIME_INSTRUMENTATION
-      impl_->levelRatio = level;
-#endif
-      std::ostringstream times;
-      times << std::fixed << std::setprecision(2);
-      for (const double ms : replays) times << (times.tellp() > 0 ? " " : "") << ms;
-      logLine("Decode step costs as an earlier start measured them, checked: a step of ", step.rows, " rows over ",
-              width, width == 1 ? " lane" : " lanes", " takes ", times.str(), " ms, the table's ", std::fixed,
-              std::setprecision(2), table, " ms",
-              stale ? ", more than a fifth above its median: measuring them again" : "");
-    }
     for (uint32_t lane = 0; lane < width; ++lane) end(firstId + lane);
   } catch (...) {
     for (uint32_t lane = 0; lane < width; ++lane)
       end(firstId + lane);
     throw;
   }
-  if (stale)
-    impl_->stepCosts->forget();
+  if (checking) {
+    StepCosts &costs = *impl_->stepCosts;
+    const auto started = AwakeClock::now();
+    const bool lone = impl_->geometry.target.lanes == 1;
+    // Every point once, or the largest step's replays.
+    std::vector<size_t> which(costs.steps(width).size());
+    std::iota(which.begin(), which.end(), size_t{0});
+    if (!lone)
+      which.assign(StepCosts::kReplays, which.back());
+    const std::vector<double> pass = timeDecodeSteps(width, which, 0);
+    const double level = costs.level(width, std::span(pass).last(lone ? 1 : pass.size()));
+    const bool stale = StepCosts::stale(level);
+    std::ostringstream times;
+    times << std::fixed << std::setprecision(2);
+    for (const double ms : pass) times << (times.tellp() > 0 ? " " : "") << ms;
+    logLine("Decode step costs as an earlier start measured them, checked: ",
+            lone ? "a pass over every step" : "the largest step", " over ", width, width == 1 ? " lane" : " lanes",
+            " takes ", times.str(), " ms, the largest the table's ", std::fixed, std::setprecision(2),
+            costs.points(width).back().milliseconds, " ms",
+            stale ? ", more than a fifth above its time: measuring them again" : "");
+    bool replaced = stale;
+    if (stale) {
+      costs.forget();
+    } else if (lone) {
+      costs.check(width, pass);
+      if (!costs.suspects(width).empty()) {
+        calibrateLane(started);
+        replaced = true;
+        logLine("Decode step costs of 1 lane corrected: ", costs.text(width));
+        if (impl_->rememberStepCosts)
+          impl_->rememberStepCosts(width, costs.record(width));
+      }
+    }
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
+    impl_->levelRatio = level;
+    impl_->remeasures = replaced;
+#else
+    static_cast<void>(replaced);
+#endif
+  }
   // The steps' costs, which no earlier start of this model and build on this
   // Mac measured and remembered (or whose level a check found stale), for
   // later starts. The first a start measures replaces the kept set: every
@@ -5299,7 +5359,7 @@ WarmupStepResult Runtime::warmupDecodeBatch(uint32_t width) {
     logLine("Decode step costs of ", lanes, lanes == 1 ? " lane" : " lanes", " measured: ",
             impl_->stepCosts->text(lanes));
     if (impl_->rememberStepCosts)
-      impl_->rememberStepCosts(lanes, impl_->stepCosts->text(lanes));
+      impl_->rememberStepCosts(lanes, impl_->stepCosts->record(lanes));
   };
   if (impl_->stepCosts && !impl_->stepCosts->measured(width)) {
     if (!std::exchange(impl_->measuredSteps, true)) {
@@ -5469,6 +5529,17 @@ ModelTelemetry Runtime::telemetry() const noexcept {
   result.embeddingCacheBytes = impl_->embeddingCacheBytes;
   result.verifyBudget = impl_->verifyBudget.has_value();
   result.plouf.adaptive = impl_->stepCosts && impl_->stepCosts->adaptiveEnabled();
+  if (impl_->stepCosts && result.plouf.enabled) {
+    result.plouf.disturbed = impl_->stepCosts->disturbed();
+    result.plouf.retimedPoints = impl_->stepCosts->retimed();
+    result.plouf.doubtfulPoints = impl_->stepCosts->doubtful(1);
+    for (uint32_t rows = 1; rows <= PloufStats::limit; ++rows) {
+      const StepCosts::Refinement now = impl_->stepCosts->refinement(rows);
+      result.plouf.prices[rows] = {.base = now.base, .correction = now.correction, .cycles = now.cycles,
+                                   .retimed = now.retimed};
+      result.plouf.commonCorrection = now.common;
+    }
+  }
   for (uint32_t lanes = 1; impl_->stepCosts && lanes <= impl_->geometry.target.lanes; ++lanes)
     result.stepResidualMilliseconds[lanes - 1] = impl_->stepCosts->residual(lanes);
   result.stateHeldImageBytes = impl_->heldRowsBytes(false);
@@ -5682,6 +5753,10 @@ std::vector<StepCosts::Point> RuntimeInstrumentation::stepPoints(const Runtime &
 
 std::optional<double> RuntimeInstrumentation::levelRatio(const Runtime &runtime) {
   return runtime.impl_->levelRatio;
+}
+
+bool RuntimeInstrumentation::remeasures(const Runtime &runtime) {
+  return runtime.impl_->remeasures;
 }
 
 void RuntimeInstrumentation::captureTargetLogits(Runtime &runtime, bool enabled) {

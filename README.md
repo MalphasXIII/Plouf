@@ -1,4 +1,4 @@
-# Plouf 0.5.0
+# Plouf 0.5.1
 
 Moteur d’inférence local pour Mac Apple Silicon. Cette branche optimise le décodage
 spéculatif avec une requête à la fois et permet de comparer plusieurs réglages
@@ -15,14 +15,14 @@ dans un terminal où le serveur est arrêté, avec un dossier de destination lib
 
 ```sh
 git fetch origin
-git worktree add --detach ../Plouf-0.5.0 origin/plouf/0.5.0
-cd ../Plouf-0.5.0
+git worktree add --detach ../Plouf-0.5.1 origin/plouf/0.5.1
+cd ../Plouf-0.5.1
 ./plouf --version
 make -j4
 ```
 
-Pour une première installation, utiliser `git clone -b plouf/0.5.0 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.0`
-puis `cd Plouf-0.5.0` et `make -j4`. Cette version est distribuée sous forme de sources.
+Pour une première installation, utiliser `git clone -b plouf/0.5.1 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.1`
+puis `cd Plouf-0.5.1` et `make -j4`. Cette version est distribuée sous forme de sources.
 
 ### Qwen4 local sur un Mac mini de 32 Go
 
@@ -47,6 +47,14 @@ emplacement. Le cache Hugging Face peut être partagé. Éviter de charger deux
 modèles de 24 Go en parallèle sur une machine de 32 Go.
 
 ## Performance
+
+La 0.5.1 améliore la calibration de démarrage avec une requête à la fois. Le
+moteur chronomètre des cycles de 1 à 16 lignes et s’en sert pour choisir combien
+de mots proposés vérifier. Chaque point est mesuré trois fois, et jusqu’à sept
+fois pour les seuls points suspects. Un démarrage suivant contrôle toute la
+table et ne reprend que les points trop chers. `PLOUF_ADAPTIVE=1` affine ensuite
+les coûts pendant l’écriture ; ce réglage reste désactivé par défaut. Le gain en
+tok/s n’est pas encore mesuré. Voir [les détails](benchmarks/README.md).
 
 La 0.5 réduit les allocations et les calculs répétés lors du choix des lignes
 à vérifier. Elle ne réajuste que les courbes d’acceptation qui ont reçu de

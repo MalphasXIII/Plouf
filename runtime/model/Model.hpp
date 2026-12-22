@@ -799,9 +799,9 @@ struct ExecutionLimits final {
   // blocks, and 16 blocks a lane past the default's four. A start measures
   // each measured width's decode steps on it from decodeWarmupBlock, a lane
   // taking StepCosts::laneBlocks of the rows its table's steps write of it,
-  // a lane cap's each: a table of 14 points takes at most 8 blocks, so four
-  // lanes take at most 37 of the 64 blocks and eight 69 of 128. 16 blocks a
-  // lane hold tables of up to 28 points at the wide cap and more at the
+  // a lane cap's each: a table of 14 points takes at most 9 blocks, so four
+  // lanes take at most 41 of the 64 blocks and eight 77 of 128. 16 blocks a
+  // lane hold tables of up to 27 points at the wide cap and more at the
   // narrow one (StepCosts::requireRunway refuses more), and keep eight
   // lanes' runway of single-page blocks to 128 pages: one extent where
   // extents are 128 pages or more. Warmup's block b takes the runway's pages

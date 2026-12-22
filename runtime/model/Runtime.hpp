@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AwakeClock.hpp"
 #include "model/ModelFactory.hpp"
 #include "model/VerifyBudget.hpp"
 
@@ -100,8 +101,15 @@ private:
   // their prompts in one prefill command, then each anchor forced
   // (prepareWarmupDecode).
   void beginWarmupLanes(ModelRequest request, std::span<const ModelBatchItem> items);
+  // The wall milliseconds of a cycle of each of `which` of the step costs'
+  // steps of `width` lanes (StepCosts::steps), in the order of pass `pass`
+  // (StepCosts::order).
+  [[nodiscard]] std::vector<double> timeDecodeSteps(uint32_t width, std::span<const size_t> which, uint32_t pass);
+  // Times a lone lane's suspect points again and ends its calibration, begun
+  // at `started`.
+  void calibrateLane(AwakeClock::time_point started);
   // The step costs of `width` lanes on this machine (StepCosts::measure),
-  // from passes of a cycle of each of their points.
+  // from such passes.
   void measureDecodeSteps(uint32_t width);
   [[nodiscard]] StateAdmission beginAt(const ModelRequest &request,
                                        uint32_t stateLane);

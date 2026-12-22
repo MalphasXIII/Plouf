@@ -28,6 +28,16 @@ struct PloufStats {
   bool adaptive = false;
   bool multi = false;
   uint64_t lookupAttempts = 0, lookupChanges = 0;
+  // The lone lane's step costs by rows (StepCosts::refinement), in
+  // milliseconds, as they are now: not counters.
+  struct Price {
+    double base = 0, correction = 0;
+    uint64_t cycles = 0;
+    bool retimed = false;
+  };
+  std::array<Price, limit + 1> prices{};
+  double commonCorrection = 0, disturbed = 0;
+  uint32_t retimedPoints = 0, doubtfulPoints = 0;
 
   template<class Row>
   void observe(const Row *tree, const uint32_t *tokens, const float *scores, uint32_t size,
