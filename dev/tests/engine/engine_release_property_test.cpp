@@ -26,15 +26,15 @@
 #include <utility>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
-using splash::test::Executor;
-using splash::test::idle;
-using splash::test::Spilling;
+using namespace plouf;
+using namespace plouf::engine;
+using plouf::test::Executor;
+using plouf::test::idle;
+using plouf::test::Spilling;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 constexpr uint64_t kFullPageBytes = 423'936, kIndexPageBytes = 24'576;
 
@@ -875,7 +875,7 @@ private:
   std::mt19937 random_;
   uint32_t seed_;
   PropertyTotals &totals_;
-  // Every decision, start and claim printed as it comes (SPLASH_RELEASE_SEED).
+  // Every decision, start and claim printed as it comes (PLOUF_RELEASE_SEED).
   bool verbose_;
   Wall lanes_;
   std::vector<Planned> requests_;
@@ -907,7 +907,7 @@ void report(std::string_view name, const Violations &violations, std::string &fa
     failures += "\n    " + first;
 }
 
-// Invariants 2 to 5 over SPLASH_RELEASE_SEEDS seeds (20 by default; SPLASH_RELEASE_SEED runs one, printing its
+// Invariants 2 to 5 over PLOUF_RELEASE_SEEDS seeds (20 by default; PLOUF_RELEASE_SEED runs one, printing its
 // decisions): with no transfer in flight, a claim's count that covered its need is met by its takes, the ledger's
 // own runs in the engine's ticks too, and what a met claim keeps of the room beside the first reads its releases
 // created holds its need; a release taken first frees what it counted; between commands at normal pressure the Index
@@ -915,8 +915,8 @@ void report(std::string_view name, const Violations &violations, std::string &fa
 // no yield, no short claim and no conversion while the host and the wall stay, no suspended lane resumes and no start
 // of a higher priority begins. With transfers in flight they are counted apart.
 void testRandomConversationTreesKeepTheReleaseCounts() {
-  const char *seeds = std::getenv("SPLASH_RELEASE_SEEDS");
-  const char *one = std::getenv("SPLASH_RELEASE_SEED");
+  const char *seeds = std::getenv("PLOUF_RELEASE_SEEDS");
+  const char *one = std::getenv("PLOUF_RELEASE_SEED");
   const uint32_t first = one ? static_cast<uint32_t>(std::stoul(one)) : 1;
   const uint32_t last = one ? first : seeds ? static_cast<uint32_t>(std::stoul(seeds)) : 20;
   PropertyTotals totals;

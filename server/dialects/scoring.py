@@ -21,7 +21,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Finite-option scoring: Splash's /v1/judgments and TypeSafe's
+"""Finite-option scoring: Plouf's /v1/judgments and TypeSafe's
 /v1/systemone, their preparation, answers and error shape.
 
 Both endpoints render the SemIf direct-options-v1 prompt shape (a fixed
@@ -532,7 +532,7 @@ def typed_models(models):
     return [
         {
             "name": item["id"],
-            "description": "Splash resident model",
+            "description": "Plouf resident model",
             "release_date": "",
         }
         for item in models

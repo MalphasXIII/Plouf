@@ -11,19 +11,19 @@ inline void prefill_draft_context_kv_body(
     constant DraftContextParams &params, uint task, uint thread_index,
     uint lane, uint simd_group, threadgroup float *reductions,
     threadgroup bfloat *normalized) {
-  constexpr uint RowWidth = 2 * KVHeads * SPLASH_DRAFT_HEAD_DIMENSION;
+  constexpr uint RowWidth = 2 * KVHeads * PLOUF_DRAFT_HEAD_DIMENSION;
   const uint row = task / KVHeads;
   if (row >= params.tokens)
     return;
   draft_context_kv_phase<KVHeads, Epsilon>(
       context_kv + ulong(row) * RowWidth, k_norm,
-      rope_cos + ulong(row) * SPLASH_DRAFT_ROPE_PAIRS,
-      rope_sin + ulong(row) * SPLASH_DRAFT_ROPE_PAIRS, keys, values,
+      rope_cos + ulong(row) * PLOUF_DRAFT_ROPE_PAIRS,
+      rope_sin + ulong(row) * PLOUF_DRAFT_ROPE_PAIRS, keys, values,
       params.start_position + row, task % KVHeads, thread_index, lane,
       simd_group, reductions, normalized);
 }
 
-#define SPLASH_PREFILL_DRAFT_CONTEXT_KV(NAME, KV_HEADS, EPSILON)               \
+#define PLOUF_PREFILL_DRAFT_CONTEXT_KV(NAME, KV_HEADS, EPSILON)               \
   kernel void NAME(device const bfloat *context_kv [[buffer(0)]],              \
                    device const bfloat *k_norm [[buffer(1)]],                  \
                    device const float *rope_cos [[buffer(2)]],                 \
@@ -36,7 +36,7 @@ inline void prefill_draft_context_kv_body(
                    uint lane [[thread_index_in_simdgroup]],                    \
                    uint simd_group [[simdgroup_index_in_threadgroup]]) {       \
     threadgroup float reductions[8];                                           \
-    threadgroup bfloat normalized[SPLASH_DRAFT_HEAD_DIMENSION];                \
+    threadgroup bfloat normalized[PLOUF_DRAFT_HEAD_DIMENSION];                \
     prefill_draft_context_kv_body<KV_HEADS, EPSILON>(                          \
         context_kv, k_norm, rope_cos, rope_sin, keys, values, params, task,    \
         thread_index, lane, simd_group, reductions, normalized);               \
@@ -44,11 +44,11 @@ inline void prefill_draft_context_kv_body(
 
 // Each pair's, and the first pair's for the key norm of epsilon 1e-5 as well
 // (_e5, metal/abi/DraftAttention.h).
-#define SPLASH_PREFILL_DRAFT_CONTEXT_KV_PAIR(q, kv, suffix, kv_suffix)        \
-  SPLASH_PREFILL_DRAFT_CONTEXT_KV(prefill_draft_context_kv##kv_suffix, kv, RmsEpsilon)
-SPLASH_DRAFT_HEAD_PAIRS(SPLASH_PREFILL_DRAFT_CONTEXT_KV_PAIR)
-#undef SPLASH_PREFILL_DRAFT_CONTEXT_KV_PAIR
-SPLASH_PREFILL_DRAFT_CONTEXT_KV(prefill_draft_context_kv_e5, SPLASH_DRAFT_KV_HEADS, RmsEpsilonE5)
+#define PLOUF_PREFILL_DRAFT_CONTEXT_KV_PAIR(q, kv, suffix, kv_suffix)        \
+  PLOUF_PREFILL_DRAFT_CONTEXT_KV(prefill_draft_context_kv##kv_suffix, kv, RmsEpsilon)
+PLOUF_DRAFT_HEAD_PAIRS(PLOUF_PREFILL_DRAFT_CONTEXT_KV_PAIR)
+#undef PLOUF_PREFILL_DRAFT_CONTEXT_KV_PAIR
+PLOUF_PREFILL_DRAFT_CONTEXT_KV(prefill_draft_context_kv_e5, PLOUF_DRAFT_KV_HEADS, RmsEpsilonE5)
 
 kernel void
 prefill_draft_context_store(device const bfloat *context [[buffer(0)]],
@@ -82,10 +82,10 @@ prefill_draft_context_load(device const uchar *window [[buffer(0)]],
       window + draft_context_codes_bytes(params.width));
   const half2 group = groups[ulong(at.slot) * at.groups + at.group];
   const uchar byte = window[ulong(at.slot) * (params.width / 2) +
-                            at.group * (SPLASH_DRAFT_CONTEXT_GROUP / 2) + lane];
+                            at.group * (PLOUF_DRAFT_CONTEXT_GROUP / 2) + lane];
   const float scale = float(group.x), minimum = float(group.y);
   device bfloat *values = context + ulong(at.row) * params.width +
-                          at.group * SPLASH_DRAFT_CONTEXT_GROUP + 2 * lane;
+                          at.group * PLOUF_DRAFT_CONTEXT_GROUP + 2 * lane;
   values[0] = bfloat(fma(float(byte & 15), scale, minimum));
   values[1] = bfloat(fma(float(byte >> 4), scale, minimum));
 }

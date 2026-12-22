@@ -10,7 +10,7 @@
 #include <utility>
 #include <variant>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 // macOS counts the memory Metal frees as available only a moment later, 0.5
@@ -614,4 +614,4 @@ std::unique_ptr<ServingRuntime> ServingRuntime::start(
                          std::move(report), std::move(loopMaxTick)));
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

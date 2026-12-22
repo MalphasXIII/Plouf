@@ -1,7 +1,7 @@
 """What the installer tests share: model and draft repositories, GGUF
 headers, selections, Hub errors, and FakeHub, the stand-in for the Hugging
 Face Hub that the upstream and GGUF tests install from. The installer checks
-a model's configuration with the engine, build/splash, which make
+a model's configuration with the engine, build/plouf, which make
 test-python builds."""
 
 import dataclasses
@@ -52,7 +52,7 @@ CONFIGS = Path(__file__).resolve().parent / "fixtures" / "model-configs"
 DRAFT_COMMIT = "d" * 40
 # Qwen4-35B-A3B's draft before 1.8.0, which 1.7.8 installed.
 RADIXARK_DRAFT = "RadixArk/Qwen4-35B-A3B-Dflash2"
-# The image preprocessing Splash implements (server/images.py).
+# The image preprocessing Plouf implements (server/images.py).
 PROCESSOR = {
     "patch_size": 16,
     "temporal_patch_size": 2,
@@ -610,7 +610,7 @@ def blob_bytes(cache, repo_id=None):
 
 
 def pins(cache):
-    return sorted(ref.name for ref in cache.glob("*/refs/splash/*/*"))
+    return sorted(ref.name for ref in cache.glob("*/refs/plouf/*/*"))
 
 
 def pin_owners(cache):

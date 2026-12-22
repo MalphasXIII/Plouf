@@ -95,7 +95,7 @@ kernel void moe_expert_int8_gate_up(device const char *codes [[buffer(0)]], devi
   threadgroup_barrier(mem_flags::mem_threadgroup);
   for (uint pair = simd_group; 2 * pair < tile.rows; pair += 2 * GGUF_PREFILL_INT8_SIMDGROUPS) {
     const uint row = 2 * pair + lane / 16, grouped = tile.first_row + row;
-    Int8Rows::write([&](uint i) { return bfloat(float(parked[1][row][i]) * splash_silu(float(parked[0][row][i]))); },
+    Int8Rows::write([&](uint i) { return bfloat(float(parked[1][row][i]) * plouf_silu(float(parked[0][row][i]))); },
                     row < tile.rows,
                     reinterpret_cast<device uint *>(output_codes + ulong(grouped) * p.output_size +
                                                     group.x * GGUF_PREFILL_INT8_GROUP),

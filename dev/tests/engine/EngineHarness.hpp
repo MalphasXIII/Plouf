@@ -30,7 +30,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 struct HarnessOptions final {
   uint32_t pages = 64;
@@ -306,4 +306,4 @@ private:
   std::vector<Command> commands_;
 };
 
-} // namespace splash::test
+} // namespace plouf::test

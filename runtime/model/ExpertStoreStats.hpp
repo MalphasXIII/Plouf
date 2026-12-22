@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct ExpertStoreStats final {
   // The store at its cap, at its floor and as it is, as ExpertStoreOptions
@@ -64,4 +64,4 @@ struct ExpertStoreStats final {
   std::string failure;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

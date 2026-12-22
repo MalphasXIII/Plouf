@@ -5,7 +5,7 @@
 // YaRN scales the rotated dimensions of the target's queries and keys by its
 // attention factor, so their cosines and sines (target_scale). A target row
 // holds TargetPairs pairs, those its attention rotates: Qwen3.5's
-// SPLASH_TARGET_ROPE_PAIRS, or another geometry's (ops::RoPE::addTables).
+// PLOUF_TARGET_ROPE_PAIRS, or another geometry's (ops::RoPE::addTables).
 #define ROPE_BUILD_TABLES(Name, TargetPairs)                                   \
   kernel void Name(                                                            \
       device const uint *target_positions [[buffer(0)]],                       \
@@ -31,18 +31,18 @@
       target_cosine[element] = rope.x;                                         \
       target_sine[element] = rope.y;                                           \
     }                                                                          \
-    const uint draft_elements = params.draft_rows * SPLASH_DRAFT_ROPE_PAIRS;   \
+    const uint draft_elements = params.draft_rows * PLOUF_DRAFT_ROPE_PAIRS;   \
     for (uint element = index; element < draft_elements;                       \
          element += grid_size) {                                               \
-      const uint row = element / SPLASH_DRAFT_ROPE_PAIRS;                      \
-      const uint dim = element % SPLASH_DRAFT_ROPE_PAIRS;                      \
+      const uint row = element / PLOUF_DRAFT_ROPE_PAIRS;                      \
+      const uint dim = element % PLOUF_DRAFT_ROPE_PAIRS;                      \
       const float angle =                                                      \
           float(draft_positions[row]) * draft_inverse_frequencies[dim];        \
       draft_cosine[element] = cos(angle);                                      \
       draft_sine[element] = sin(angle);                                        \
     }                                                                          \
   }
-ROPE_BUILD_TABLES(rope_build_tables, SPLASH_TARGET_ROPE_PAIRS)
+ROPE_BUILD_TABLES(rope_build_tables, PLOUF_TARGET_ROPE_PAIRS)
 // Rows of 64 pairs: whole heads of 128 dimensions.
 ROPE_BUILD_TABLES(rope_build_tables_p64, 64u)
 #undef ROPE_BUILD_TABLES
@@ -55,8 +55,8 @@ ROPE_BUILD_TABLES(rope_build_tables_p64, 64u)
 // a lane whose rows run past the step's, writes nothing.
 #define ROPE_BUILD_TREE_TABLES(Name, TargetPairs)                              \
   kernel void Name(                                                            \
-      device const SplashLaneRows *layout [[buffer(0)]],                       \
-      device const SplashTreeRow *tree [[buffer(1)]],                          \
+      device const PloufLaneRows *layout [[buffer(0)]],                       \
+      device const PloufTreeRow *tree [[buffer(1)]],                          \
       device const float *target_inverse_frequencies [[buffer(2)]],            \
       device float *target_cosine [[buffer(3)]],                               \
       device float *target_sine [[buffer(4)]],                                 \
@@ -66,7 +66,7 @@ ROPE_BUILD_TABLES(rope_build_tables_p64, 64u)
     const uint row = group.x, lane = group.y;                                  \
     if (lane >= params.lanes || pair >= TargetPairs)                           \
       return;                                                                  \
-    const SplashLaneRows rows = layout[lane];                                  \
+    const PloufLaneRows rows = layout[lane];                                  \
     if (row >= rows.rows || ulong(rows.first) + rows.rows > params.rows)       \
       return;                                                                  \
     const uint packed = rows.first + row;                                      \
@@ -76,7 +76,7 @@ ROPE_BUILD_TABLES(rope_build_tables_p64, 64u)
     target_cosine[ulong(packed) * TargetPairs + pair] = rope.x;                \
     target_sine[ulong(packed) * TargetPairs + pair] = rope.y;                  \
   }
-ROPE_BUILD_TREE_TABLES(rope_build_tree_tables, SPLASH_TARGET_ROPE_PAIRS)
+ROPE_BUILD_TREE_TABLES(rope_build_tree_tables, PLOUF_TARGET_ROPE_PAIRS)
 ROPE_BUILD_TREE_TABLES(rope_build_tree_tables_p64, 64u)
 #undef ROPE_BUILD_TREE_TABLES
 
@@ -88,10 +88,10 @@ kernel void rope_build_draft_range_tables(
     constant RopeRangeParams &params [[buffer(3)]],
     uint index [[thread_position_in_grid]],
     uint grid_size [[threads_per_grid]]) {
-  const uint draft_elements = params.rows * SPLASH_DRAFT_ROPE_PAIRS;
+  const uint draft_elements = params.rows * PLOUF_DRAFT_ROPE_PAIRS;
   for (uint element = index; element < draft_elements; element += grid_size) {
-    const uint row = element / SPLASH_DRAFT_ROPE_PAIRS;
-    const uint dim = element % SPLASH_DRAFT_ROPE_PAIRS;
+    const uint row = element / PLOUF_DRAFT_ROPE_PAIRS;
+    const uint dim = element % PLOUF_DRAFT_ROPE_PAIRS;
     const float angle = float(params.start_position + row) *
                         draft_inverse_frequencies[dim];
     draft_cosine[element] = cos(angle);

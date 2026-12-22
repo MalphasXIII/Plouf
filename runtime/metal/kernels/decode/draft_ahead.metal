@@ -8,14 +8,14 @@
 // lane's. A count past a verify block, which no verify retains, reads no
 // token.
 kernel void draft_ahead(device const uint *retained [[buffer(0)]],
-                        device const SplashLaneRows *lane_rows [[buffer(1)]],
+                        device const PloufLaneRows *lane_rows [[buffer(1)]],
                         device const uint *output_tokens [[buffer(2)]],
                         device uint *draft_tokens [[buffer(3)]],
                         device uint *draft_positions [[buffer(4)]],
                         device DraftAttentionBatchParams *attention [[buffer(5)]],
                         constant DraftAheadParams &params [[buffer(6)]],
                         uint thread_index [[thread_position_in_grid]]) {
-  constexpr uint DraftRows = SPLASH_DRAFT_QUERY_ROWS, VerifyRows = SPLASH_TARGET_VERIFY_ROWS;
+  constexpr uint DraftRows = PLOUF_DRAFT_QUERY_ROWS, VerifyRows = PLOUF_TARGET_VERIFY_ROWS;
   const uint lane = thread_index / VerifyRows, row = thread_index % VerifyRows;
   if (thread_index == 0) {
     attention->value_stride = params.value_stride;

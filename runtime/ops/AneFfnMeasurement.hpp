@@ -10,7 +10,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::ops::ane_ffn {
+namespace plouf::ops::ane_ffn {
 
 // Times the prefill FFN's Neural Engine split of `layers` (AneFfn) on this
 // device, the GPU's part through `linear`, with chunks in `ffn` and the
@@ -68,4 +68,4 @@ private:
   const Linear linear_;
 };
 
-} // namespace splash::ops::ane_ffn
+} // namespace plouf::ops::ane_ffn

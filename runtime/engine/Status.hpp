@@ -19,7 +19,7 @@
 #include <optional>
 #include <string>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 struct RuntimeCacheIdentity;
 
@@ -82,4 +82,4 @@ struct StatusSample final {
 // Single source for /status and native protocol status events.
 [[nodiscard]] std::string runtimeStatusJson(const StatusStart &start, const StatusSample &sample);
 
-} // namespace splash::engine
+} // namespace plouf::engine

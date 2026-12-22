@@ -12,7 +12,7 @@
 
 #include <cstdint>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // A head's finish by its values: softcap c (0: none) and the `tokens`
 // tokens the head projects, of the vocabulary rows it computes.
@@ -28,4 +28,4 @@ struct LogitFinish final {
                   LogitFinishValues values);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

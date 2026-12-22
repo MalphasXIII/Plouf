@@ -3,7 +3,7 @@
 
 #include <span>
 
-using namespace splash;
+using namespace plouf;
 
 std::span<const test::TestCase> requestsTests();
 std::span<const test::TestCase> checkpointsTests();

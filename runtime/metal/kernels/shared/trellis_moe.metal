@@ -104,7 +104,7 @@ kernel void moe_trellis_rotate(device const bfloat *input [[buffer(0)]],
   } else {
     device const bfloat *gate = input + ulong(row) * 2 * p.width + column, *up = gate + p.width;
     sum = trellis_rotate_block<Block, false>(
-        [&](uint j) { return float(bfloat(splash_silu(float(gate[j])) * float(up[j]))); }, signs, column, rotated,
+        [&](uint j) { return float(bfloat(plouf_silu(float(gate[j])) * float(up[j]))); }, signs, column, rotated,
         rotated, tid, values, partial);
   }
   if (tid == 0) reinterpret_cast<device float *>(output + p.sums_offset)[ulong(row) * (p.width / Block) + group.x] = sum;

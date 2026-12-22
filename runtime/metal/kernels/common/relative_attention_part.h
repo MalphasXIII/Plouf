@@ -12,7 +12,7 @@
 #include "metal/kernels/common/split_reduce.h"
 
 // Relative attention (metal/abi/RelativeAttention.h) of a part: up to
-// SPLASH_RELATIVE_ATTENTION_PART_ROWS fused rows of one KV head, a row of each
+// PLOUF_RELATIVE_ATTENTION_PART_ROWS fused rows of one KV head, a row of each
 // of its three query heads after another, over a run of the pages they see.
 // Its four simdgroups, one per 32 dimensions of a head, each run matmul2d on
 // shapes the accelerator multiplies near its rate. A step takes two or four
@@ -26,16 +26,16 @@
 //
 // A page's biases are a product too: the rows' relative states by the bias
 // table's rows of the distances from the page's tokens to the rows, which
-// span SplashRelativeSpan of them, the table's rows descending in distance
-// (SPLASH_RELATIVE_ATTENTION_TABLE_PAD), so that a row's biases of a page are
+// span PloufRelativeSpan of them, the table's rows descending in distance
+// (PLOUF_RELATIVE_ATTENTION_TABLE_PAD), so that a row's biases of a page are
 // 32 consecutive columns of its own, at its position's shift. They pass
 // through the step's weights' memory, read before the weights take their
 // place.
 //
 // A row's weights are 2^(score - reference), FP16. Its reference sets the
 // largest weight of the part's first step, its value scale counted in, at
-// 2^SplashChunkHead (chunk_softmax.h); a later weight may pass that until
-// SplashChunkMostWeight, within FP16's range, where the row alone takes a
+// 2^PloufChunkHead (chunk_softmax.h); a later weight may pass that until
+// PloufChunkMostWeight, within FP16's range, where the row alone takes a
 // reference from the step's largest and rescales what it holds. So a row's
 // bits follow its own scores, whatever rows share its part.
 //
@@ -47,22 +47,22 @@
 // its states past 8K tokens, by 1.35 at 256K and 1.49 at the KV ceiling's 1M,
 // and its biases past 16 with them, to 24 at most.
 
-constant constexpr ushort SplashRelativeGroup = SPLASH_RELATIVE_ATTENTION_GROUP;
-constant constexpr ushort SplashRelativeKvHeads = SPLASH_RELATIVE_ATTENTION_KV_HEADS;
-constant constexpr ushort SplashRelativeHeadDim = SPLASH_RELATIVE_ATTENTION_HEAD_DIM;
-constant constexpr ushort SplashRelativeQueryHeads = SPLASH_RELATIVE_ATTENTION_QUERY_HEADS;
+constant constexpr ushort PloufRelativeGroup = PLOUF_RELATIVE_ATTENTION_GROUP;
+constant constexpr ushort PloufRelativeKvHeads = PLOUF_RELATIVE_ATTENTION_KV_HEADS;
+constant constexpr ushort PloufRelativeHeadDim = PLOUF_RELATIVE_ATTENTION_HEAD_DIM;
+constant constexpr ushort PloufRelativeQueryHeads = PLOUF_RELATIVE_ATTENTION_QUERY_HEADS;
 // A part's simdgroups, 32 of a head's dimensions each.
-constant constexpr ushort SplashRelativeSimdgroups = SplashRelativeHeadDim / 32;
+constant constexpr ushort PloufRelativeSimdgroups = PloufRelativeHeadDim / 32;
 // The distances a page's product takes, and those of the last of its tokens
 // short of the part's least position: a part's positions lie within 16 and a
 // page's tokens within 32.
-constant constexpr ushort SplashRelativeSpan = 48, SplashRelativeSlack = 15;
-static_assert(SPLASH_TARGET_VERIFY_ROWS - 1 <= SplashRelativeSlack, "a tree's depths lie within the slack");
-static_assert(SPLASH_RELATIVE_ATTENTION_PART_ROWS / SPLASH_RELATIVE_ATTENTION_GROUP + 1 <= SplashRelativeSlack,
+constant constexpr ushort PloufRelativeSpan = 48, PloufRelativeSlack = 15;
+static_assert(PLOUF_TARGET_VERIFY_ROWS - 1 <= PloufRelativeSlack, "a tree's depths lie within the slack");
+static_assert(PLOUF_RELATIVE_ATTENTION_PART_ROWS / PLOUF_RELATIVE_ATTENTION_GROUP + 1 <= PloufRelativeSlack,
               "a chain part's positions lie within the slack");
-static_assert(SplashRelativeSpan == SplashKvPageTokens + SplashRelativeSlack + 1,
+static_assert(PloufRelativeSpan == PloufKvPageTokens + PloufRelativeSlack + 1,
               "a page's product takes its tokens' distances and the slack's");
-static_assert(SPLASH_RELATIVE_ATTENTION_TABLE_PAD >= SplashRelativeSpan,
+static_assert(PLOUF_RELATIVE_ATTENTION_TABLE_PAD >= PloufRelativeSpan,
               "a page's product that starts past the table's top reads its zeros alone");
 
 #define RELATIVE_INLINE __attribute__((always_inline))
@@ -71,11 +71,11 @@ static_assert(SPLASH_RELATIVE_ATTENTION_TABLE_PAD >= SplashRelativeSpan,
 // rows (ops::RelativeAttentionRows), its blocks where
 // metal/abi/RelativeAttention.h lays them out, its rows Stride apart.
 struct RelativeAttentionRow {
-  static constexpr constant uint States = SPLASH_RELATIVE_ATTENTION_STATES;
-  static constexpr constant uint GateOffset = SPLASH_RELATIVE_ATTENTION_GATE_OFFSET;
-  static constexpr constant uint StateOffset = SPLASH_RELATIVE_ATTENTION_STATE_OFFSET;
-  static constexpr constant uint SinkOffset = SPLASH_RELATIVE_ATTENTION_SINK_OFFSET;
-  static constexpr constant uint Stride = SPLASH_RELATIVE_ATTENTION_PROJECTION_STRIDE;
+  static constexpr constant uint States = PLOUF_RELATIVE_ATTENTION_STATES;
+  static constexpr constant uint GateOffset = PLOUF_RELATIVE_ATTENTION_GATE_OFFSET;
+  static constexpr constant uint StateOffset = PLOUF_RELATIVE_ATTENTION_STATE_OFFSET;
+  static constexpr constant uint SinkOffset = PLOUF_RELATIVE_ATTENTION_SINK_OFFSET;
+  static constexpr constant uint Stride = PLOUF_RELATIVE_ATTENTION_PROJECTION_STRIDE;
 };
 
 // A form a part runs in: products of Rows fused rows, its own and what rows
@@ -88,17 +88,17 @@ template <ushort M, ushort StepPages> struct RelativeAttentionForm {
 // of a page: its rows' queries, bf16 or their INT8 codes, and relative states,
 // which every step's products read (staged here and not in the part's slot of
 // the workspace, which one threadgroup hands another); the step's weights
-// [page][row][token], rows SplashRelativeSpan apart as their biases before
+// [page][row][token], rows PloufRelativeSpan apart as their biases before
 // them are; each row's score scale, reference and sum; a value a (page, row)
 // for the rows' reductions over the simdgroups; the rows whose reference a
 // step raises, a bit each; and the arrival of split_arrive_last.
 template <ushort PageRows, typename Query> struct RelativeAttentionScratch {
-  static constexpr constant ushort Rows = SPLASH_RELATIVE_ATTENTION_PART_ROWS;
+  static constexpr constant ushort Rows = PLOUF_RELATIVE_ATTENTION_PART_ROWS;
   using QueryElement = Query;
   static_assert(Rows <= 32, "the raised rows are a word's bits");
-  alignas(16) Query queries[Rows * SplashRelativeHeadDim];
-  alignas(16) bfloat states[Rows * SPLASH_RELATIVE_ATTENTION_STATES];
-  alignas(16) half weights[PageRows * SplashRelativeSpan];
+  alignas(16) Query queries[Rows * PloufRelativeHeadDim];
+  alignas(16) bfloat states[Rows * PLOUF_RELATIVE_ATTENTION_STATES];
+  alignas(16) half weights[PageRows * PloufRelativeSpan];
   float scales[Rows];
   float references[Rows];
   float totals[Rows];
@@ -114,9 +114,9 @@ struct RelativeAttentionPart {
   uint origin;
   uint first;
   uint active;
-  device const SplashTreeRow *tree;
+  device const PloufTreeRow *tree;
 
-  uint row(uint fused) const { return (first + min(fused, active - 1)) / SplashRelativeGroup; }
+  uint row(uint fused) const { return (first + min(fused, active - 1)) / PloufRelativeGroup; }
   uint least() const { return tree ? origin : origin + row(0); }
   // One past the last slot a row of it reads.
   uint end() const { return origin + row(active - 1) + 1; }
@@ -149,7 +149,7 @@ struct RelativeAttentionSplits {
 // The running output and sums of a part over its pages [page_begin, page_end),
 // from what relative_attention_stage staged, the bias table, with `low` its
 // second plane's rows behind the first's
-// (SPLASH_RELATIVE_ATTENTION_TABLE_ROWS), and the sequence's page table, whose
+// (PLOUF_RELATIVE_ATTENTION_TABLE_ROWS), and the sequence's page table, whose
 // slots of the part's own rows are stored. A step takes Pages pages: the
 // simdgroups share their M rows out, as many rows of a page each.
 // Then finish(running, sums, reference): the lanes' elements of
@@ -161,21 +161,21 @@ struct RelativeAttentionSplits {
 template <ushort M, ushort Pages, uint Window, bool Tree, class Lanes, typename CacheElement, class Scratch,
           class Finish>
 RELATIVE_INLINE inline void relative_attention_pages(
-    device bfloat *table, bool low, device const SplashKvPage *page_table, SplashKvLayer kv, uint kv_head,
+    device bfloat *table, bool low, device const PloufKvPage *page_table, PloufKvLayer kv, uint kv_head,
     RelativeAttentionPart part, uint page_begin, uint page_end, RelativeAttentionSplits splits,
     threadgroup Scratch &scratch, ushort lane, ushort sg, Finish finish) {
   using QueryElement = typename Scratch::QueryElement;
-  constexpr ushort N = SplashKvPageTokens, D = SplashRelativeHeadDim, S = SPLASH_RELATIVE_ATTENTION_STATES;
-  constexpr ushort Bands = SplashRelativeSimdgroups / Pages, Scored = M / Bands;
-  constexpr ushort Span = SplashRelativeSpan;
+  constexpr ushort N = PloufKvPageTokens, D = PloufRelativeHeadDim, S = PLOUF_RELATIVE_ATTENTION_STATES;
+  constexpr ushort Bands = PloufRelativeSimdgroups / Pages, Scored = M / Bands;
+  constexpr ushort Span = PloufRelativeSpan;
   constexpr ushort Run = Lanes::Run, Stride = Lanes::Stride, Runs = N / Stride, SpanRuns = Span / Stride;
   // The rows of a lane's: those it holds of the running output, y + 8 q, and
   // of them those it scores, from its simdgroup's band's on.
   constexpr ushort HeldRows = M / 8, OwnRows = Scored / 8;
   static_assert(Scored * Bands == M && OwnRows * 8 == Scored, "the simdgroups share a step's rows out evenly");
-  static_assert(Bands * Pages == SplashRelativeSimdgroups, "the simdgroups share a step's pages out evenly");
-  constexpr bool Quantized = SplashKvFormat<CacheElement>::TokenScales;
-  static_assert(splash_kv_element_per_dimension<CacheElement>(), "a part reads one element a dimension");
+  static_assert(Bands * Pages == PloufRelativeSimdgroups, "the simdgroups share a step's pages out evenly");
+  constexpr bool Quantized = PloufKvFormat<CacheElement>::TokenScales;
+  static_assert(plouf_kv_element_per_dimension<CacheElement>(), "a part reads one element a dimension");
   static_assert(Quantized || is_same_v<QueryElement, bfloat>, "INT8 queries take INT8 keys");
   using Score = conditional_t<is_same_v<QueryElement, int8_t>, int, float>;
   using Few = vec<float, Run>;
@@ -191,11 +191,11 @@ RELATIVE_INLINE inline void relative_attention_pages(
     place[r].position = part.origin + row;
     place[r].ancestors = 0;
     if (Tree && part.tree) {
-      const SplashTreeRow own = part.tree[row];
+      const PloufTreeRow own = part.tree[row];
       place[r].position = part.origin + own.depth;
       place[r].ancestors = own.ancestors;
     }
-    place[r].first = splash_attention_window_start<Window>(place[r].position);
+    place[r].first = plouf_attention_window_start<Window>(place[r].position);
   }
 
   constexpr auto qk_descriptor =
@@ -259,7 +259,7 @@ RELATIVE_INLINE inline void relative_attention_pages(
   // this threadgroup stored on the pages that they all load from here on.
   threadgroup_barrier(mem_flags::mem_threadgroup | mem_flags::mem_device);
 
-  const SplashKvAddressing<SplashRelativeKvHeads, D, CacheElement> addressing(kv, kv_head);
+  const PloufKvAddressing<PloufRelativeKvHeads, D, CacheElement> addressing(kv, kv_head);
   // One step, the pages from `first` on, and whether it added them: one of
   // whose weights passed the limit adds none, and runs again with `raise`. A
   // plain step takes whole pages, each held and seen by every row, and raises
@@ -268,10 +268,10 @@ RELATIVE_INLINE inline void relative_attention_pages(
     constexpr bool General = decltype(general)::value, Biased = decltype(biased)::value;
     const uint page = first + slot, token_start = page * N;
     const bool held = !General || page < page_end;
-    SplashKvPageTensors<CacheElement> tensors{};
+    PloufKvPageTensors<CacheElement> tensors{};
     // The distance of the page's first column of biases, in a tree at least
     // that of the longest path, whose own tokens count back along it.
-    const int top = max(int(least) - int(token_start), 0) + SplashRelativeSlack;
+    const int top = max(int(least) - int(token_start), 0) + PloufRelativeSlack;
     threadgroup half *own = scratch.weights + (slot * M + band * Scored) * Span;
     auto scores = qk.template get_destination_cooperative_tensor<decltype(query_rows), decltype(key_tokens(nullptr)),
                                                                  Score>();
@@ -279,12 +279,12 @@ RELATIVE_INLINE inline void relative_attention_pages(
     if (held) {
       tensors = addressing.page(page_table[page]);
       if constexpr (Biased) {
-        const int from = max(int(SPLASH_RELATIVE_ATTENTION_TABLE_TOP) - top, 0);
+        const int from = max(int(PLOUF_RELATIVE_ATTENTION_TABLE_TOP) - top, 0);
         auto window = table_rows(table + from * S);
         auto mixed = bias.template get_destination_cooperative_tensor<decltype(state_rows), decltype(window), float>();
         bias.run(state_rows, window, mixed);
         if (low) {
-          auto low_window = table_rows(table + (SPLASH_RELATIVE_ATTENTION_TABLE_ROWS + from) * S);
+          auto low_window = table_rows(table + (PLOUF_RELATIVE_ATTENTION_TABLE_ROWS + from) * S);
           bias_low.run(state_rows, low_window, mixed);
         }
 #pragma unroll
@@ -337,13 +337,13 @@ RELATIVE_INLINE inline void relative_attention_pages(
                   distance = int(place[r].position - part.origin) - int(popcount(place[r].ancestors & before));
                 }
               // A plain step's page lies wholly before the part's least
-              // position (splash_attention_whole_pages) and its rows within
-              // the slack past it (the asserts by SplashRelativeSpan): its
+              // position (plouf_attention_whole_pages) and its rows within
+              // the slack past it (the asserts by PloufRelativeSpan): its
               // columns lie in [0, Span) unclamped.
               const int column = General ? clamp(top - distance, 0, int(Span) - 1) : top - distance;
               added[i] = float(own[(y + 8 * r) * Span + column]);
             }
-            added *= SplashLog2E;
+            added *= PloufLog2E;
           }
           score[r * Runs + j] = fma(raw, keys * scratch.scales[scored_row(r)], added);
         }
@@ -377,13 +377,13 @@ RELATIVE_INLINE inline void relative_attention_pages(
           if (held)
 #pragma unroll
             for (ushort j = 0; j < Runs; ++j) {
-              const Few own_scale = log2(max(value_scales(j), Few(SplashChunkLeastValueScale)));
+              const Few own_scale = log2(max(value_scales(j), Few(PloufChunkLeastValueScale)));
               const Few of = select(Few(-INFINITY), score[r * Runs + j] + own_scale, seen(r, j));
 #pragma unroll
               for (ushort i = 0; i < Run; ++i) largest = max(largest, of[i]);
             }
           largest = matmul_row_max(largest);
-          if (x == 0) scratch.reduced[slot * M + scored_row(r)] = largest - SplashChunkHead;
+          if (x == 0) scratch.reduced[slot * M + scored_row(r)] = largest - PloufChunkHead;
         }
         threadgroup_barrier(mem_flags::mem_threadgroup);
 #pragma unroll
@@ -442,7 +442,7 @@ RELATIVE_INLINE inline void relative_attention_pages(
       if (!raise)
 #pragma unroll
         for (ushort r = 0; r < OwnRows; ++r)
-          if (added[r] * largest_scale[r] >= SplashChunkMostWeight)
+          if (added[r] * largest_scale[r] >= PloufChunkMostWeight)
             atomic_fetch_or_explicit(&scratch.raised, 1u << scored_row(r), memory_order_relaxed);
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
@@ -459,17 +459,17 @@ RELATIVE_INLINE inline void relative_attention_pages(
       auto values = value_columns(addressing.page(page_table[first + p]).values + sg * 32 * N);
       pv.run(weights, values, running);
     }
-    // As the chunk's step (splash_attention_chunk_split): past the products a
+    // As the chunk's step (plouf_attention_chunk_split): past the products a
     // barrier, before the lanes go on, the finish too.
     threadgroup_barrier(mem_flags::mem_threadgroup);
     return true;
   };
 
-  const SplashAttentionWholePages whole = splash_attention_whole_pages<Window>(
+  const PloufAttentionWholePages whole = plouf_attention_whole_pages<Window>(
       least, part.end() - least, Tree && part.tree, part.origin);
   // The first page a key of which lies within the extent of the part's least
   // position.
-  const uint biased_from = splash_attention_first_page<SPLASH_RELATIVE_ATTENTION_EXTENT - 1>(least);
+  const uint biased_from = plouf_attention_first_page<PLOUF_RELATIVE_ATTENTION_EXTENT - 1>(least);
   const uint plain_begin = max(whole.begin, page_begin), plain_end = min(whole.end, page_end);
   bool raise = !splits.resumes;
   for (uint first = page_begin; first < page_end;) {
@@ -512,10 +512,10 @@ RELATIVE_INLINE inline void relative_attention_finish(thread Running &running, t
                                                       RelativeAttentionOutput output, threadgroup Scratch &scratch,
                                                       ushort lane, ushort sg) {
   using Row = RelativeAttentionRow;
-  constexpr ushort D = SplashRelativeHeadDim, HeldRows = M / 8;
-  constexpr ushort Bands = SplashRelativeSimdgroups / Pages, OwnRows = HeldRows / Bands;
+  constexpr ushort D = PloufRelativeHeadDim, HeldRows = M / 8;
+  constexpr ushort Bands = PloufRelativeSimdgroups / Pages, OwnRows = HeldRows / Bands;
   constexpr ushort Run = Lanes::Run, Stride = Lanes::Stride, Runs = 32 / Stride;
-  constexpr uint Width = SplashRelativeQueryHeads * D;
+  constexpr uint Width = PloufRelativeQueryHeads * D;
   using Few = vec<float, Run>;
   const ushort2 at = Lanes::at(lane);
   const ushort x = at.x, y = at.y, thread_index = sg * 32 + lane;
@@ -568,11 +568,11 @@ RELATIVE_INLINE inline void relative_attention_finish(thread Running &running, t
   threadgroup float *weights = reinterpret_cast<threadgroup float *>(scratch.weights),
                     *split_sums = reinterpret_cast<threadgroup float *>(scratch.queries),
                     *denominators = scratch.scales;
-  static_assert(sizeof(scratch.weights) >= M * SPLASH_RELATIVE_ATTENTION_SPLITS * sizeof(float) &&
-                    sizeof(scratch.queries) >= M * SPLASH_RELATIVE_ATTENTION_SPLITS * sizeof(float),
+  static_assert(sizeof(scratch.weights) >= M * PLOUF_RELATIVE_ATTENTION_SPLITS * sizeof(float) &&
+                    sizeof(scratch.queries) >= M * PLOUF_RELATIVE_ATTENTION_SPLITS * sizeof(float),
                 "the rows' splits lie in memory the steps are done with");
   if (split) {
-    for (uint i = thread_index; i < part.active * splits.count; i += SplashRelativeSimdgroups * 32) {
+    for (uint i = thread_index; i < part.active * splits.count; i += PloufRelativeSimdgroups * 32) {
       const float2 of = *reinterpret_cast<device const coherent(device) float2 *>(
           statistic(i % splits.count, i / splits.count));
       weights[i] = of.x;
@@ -584,10 +584,10 @@ RELATIVE_INLINE inline void relative_attention_finish(thread Running &running, t
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
   if (thread_index < part.active) {
-    const uint fused = part.first + thread_index, row = fused / SplashRelativeGroup;
-    const uint head = kv_head * SplashRelativeGroup + fused % SplashRelativeGroup;
+    const uint fused = part.first + thread_index, row = fused / PloufRelativeGroup;
+    const uint head = kv_head * PloufRelativeGroup + fused % PloufRelativeGroup;
     const float sink =
-        float(output.projection[(output.packed + row) * Row::Stride + Row::SinkOffset + head]) * SplashLog2E;
+        float(output.projection[(output.packed + row) * Row::Stride + Row::SinkOffset + head]) * PloufLog2E;
     threadgroup float *own = weights + thread_index * splits.count;
     float reference = sink;
     for (uint of = 0; of < splits.count; ++of) reference = max(reference, own[of]);
@@ -618,8 +618,8 @@ RELATIVE_INLINE inline void relative_attention_finish(thread Running &running, t
     const uint row = y + 8u * r;
     if (row >= part.active) continue;
     const uint fused = part.first + row;
-    const ulong packed = output.packed + fused / SplashRelativeGroup;
-    const uint head = kv_head * SplashRelativeGroup + fused % SplashRelativeGroup;
+    const ulong packed = output.packed + fused / PloufRelativeGroup;
+    const uint head = kv_head * PloufRelativeGroup + fused % PloufRelativeGroup;
     const float denominator = denominators[row];
 #pragma unroll
     for (ushort j = 0; j < Runs; ++j) {
@@ -630,7 +630,7 @@ RELATIVE_INLINE inline void relative_attention_finish(thread Running &running, t
       vec<bfloat, Run> value;
 #pragma unroll
       for (ushort i = 0; i < Run; ++i)
-        value[i] = bfloat(float(bfloat(quotient[i])) * splash_sigmoid(float(gates[i])));
+        value[i] = bfloat(float(bfloat(quotient[i])) * plouf_sigmoid(float(gates[i])));
       *reinterpret_cast<device vec<bfloat, Run> *>(output.hidden + packed * Width + column) = value;
     }
   }
@@ -639,10 +639,10 @@ RELATIVE_INLINE inline void relative_attention_finish(thread Running &running, t
     // the out-projection's table, a simdgroup a row, a span of 64 of its
     // dimensions at a time, two a lane.
     threadgroup_barrier(mem_flags::mem_device);
-    for (uint row = sg; row < part.active; row += SplashRelativeSimdgroups) {
+    for (uint row = sg; row < part.active; row += PloufRelativeSimdgroups) {
       const uint fused = part.first + row;
-      const ulong packed = output.packed + fused / SplashRelativeGroup;
-      const uint first = (kv_head * SplashRelativeGroup + fused % SplashRelativeGroup) * D;
+      const ulong packed = output.packed + fused / PloufRelativeGroup;
+      const uint first = (kv_head * PloufRelativeGroup + fused % PloufRelativeGroup) * D;
       device const bfloat *written = output.hidden + packed * Width + first;
 #pragma unroll
       for (uint span = 0; span < D / 64; ++span)
@@ -655,20 +655,20 @@ RELATIVE_INLINE inline void relative_attention_finish(thread Running &running, t
   if (split) split_release(splits.counter, thread_index);
 }
 
-// The pages a split of a part reads (splash_relative_attention_run) of those
+// The pages a split of a part reads (plouf_relative_attention_run) of those
 // the part's rows see.
 template <uint Window>
-inline SplashRelativeAttentionRun relative_attention_run(RelativeAttentionPart part, uint splits, uint split, uint pass,
+inline PloufRelativeAttentionRun relative_attention_run(RelativeAttentionPart part, uint splits, uint split, uint pass,
                                                          uint pass_pages, uint passes) {
-  return splash_relative_attention_run(splash_attention_first_page<Window>(part.least()),
-                                       splash_attention_pages(part.end()), splits, split, pass, pass_pages, passes);
+  return plouf_relative_attention_run(plouf_attention_first_page<Window>(part.least()),
+                                       plouf_attention_pages(part.end()), splits, split, pass, pass_pages, passes);
 }
 
 // A position-scaled layer's factor of a row at `position`, in fp32 as the
 // source's.
 inline float relative_attention_log_scale(uint position) {
-  return 1.0f + SPLASH_RELATIVE_ATTENTION_LOG_SCALE_ALPHA *
-                    precise::log(max(float(position + 1) / SPLASH_RELATIVE_ATTENTION_LOG_SCALE_FLOOR, 1.0f));
+  return 1.0f + PLOUF_RELATIVE_ATTENTION_LOG_SCALE_ALPHA *
+                    precise::log(max(float(position + 1) / PLOUF_RELATIVE_ATTENTION_LOG_SCALE_FLOOR, 1.0f));
 }
 
 // Stages M fused rows of a part, a row a simdgroup: each query, scaled by
@@ -688,17 +688,17 @@ RELATIVE_INLINE inline void relative_attention_stage(device const bfloat *projec
                                                      threadgroup Scratch &scratch, ushort lane, ushort sg) {
   using Row = RelativeAttentionRow;
   using QueryElement = typename Scratch::QueryElement;
-  constexpr ushort D = SplashRelativeHeadDim, States = Row::States;
-  constexpr float ScoreScale = splash_attention_scale<SplashRelativeHeadDim>() * SplashLog2E;
-  constexpr ushort Own = M / SplashRelativeSimdgroups, Batch = 2;
+  constexpr ushort D = PloufRelativeHeadDim, States = Row::States;
+  constexpr float ScoreScale = plouf_attention_scale<PloufRelativeHeadDim>() * PloufLog2E;
+  constexpr ushort Own = M / PloufRelativeSimdgroups, Batch = 2;
   for (ushort from = 0; from < Own; from += Batch) {
     float4 query[Batch], state[Batch];
     float log_scale[Batch];
 #pragma unroll
     for (ushort i = 0; i < Batch; ++i) {
-      const uint fused = part.first + min(uint(sg + (from + i) * SplashRelativeSimdgroups), part.active - 1);
-      const uint row = fused / SplashRelativeGroup;
-      const uint head = kv_head * SplashRelativeGroup + fused % SplashRelativeGroup;
+      const uint fused = part.first + min(uint(sg + (from + i) * PloufRelativeSimdgroups), part.active - 1);
+      const uint row = fused / PloufRelativeGroup;
+      const uint head = kv_head * PloufRelativeGroup + fused % PloufRelativeGroup;
       device const bfloat4 *source =
           reinterpret_cast<device const bfloat4 *>(projection + (packed + row) * Row::Stride);
       query[i] = float4(source[head * (D / 4) + lane]) *
@@ -713,10 +713,10 @@ RELATIVE_INLINE inline void relative_attention_stage(device const bfloat *projec
     }
 #pragma unroll
     for (ushort i = 0; i < Batch; ++i) {
-      const ushort row = sg + (from + i) * SplashRelativeSimdgroups;
+      const ushort row = sg + (from + i) * PloufRelativeSimdgroups;
       const float2 squares = simd_sum(float2(dot(query[i], query[i]), dot(state[i], state[i])));
-      bfloat4 rounded = bfloat4(query[i] * relative_attention_clip(squares.x, SPLASH_RELATIVE_ATTENTION_QK_CLIP));
-      bfloat4 clipped = bfloat4(state[i] * relative_attention_clip(squares.y, SPLASH_RELATIVE_ATTENTION_STATE_CLIP));
+      bfloat4 rounded = bfloat4(query[i] * relative_attention_clip(squares.x, PLOUF_RELATIVE_ATTENTION_QK_CLIP));
+      bfloat4 clipped = bfloat4(state[i] * relative_attention_clip(squares.y, PLOUF_RELATIVE_ATTENTION_STATE_CLIP));
       if (position_scaled) {
         rounded = bfloat4(float4(rounded) * log_scale[i]);
         clipped = bfloat4(float4(clipped) * log_scale[i]);

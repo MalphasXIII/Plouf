@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // A runtime's step scratch: the buffers its commands compute in (the prefill
 // and decode arenas, and a target's own), which hold nothing between
@@ -49,4 +49,4 @@ private:
   bool released_ = false;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

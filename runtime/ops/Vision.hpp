@@ -10,9 +10,9 @@
 #include <span>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 
-// The vision towers whose kernels Splash holds, each behind its encoder
+// The vision towers whose kernels Plouf holds, each behind its encoder
 // (ImageEncoder): Qwen3.5's (ops::Vision), a ViT over 16-pixel patches of two
 // frames whose merger has a LayerNorm of its own; Inkling 2's
 // (ops::InklingVision), a ViT with a class token and LayerScale over
@@ -349,4 +349,4 @@ private:
   ScratchArena arena_;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

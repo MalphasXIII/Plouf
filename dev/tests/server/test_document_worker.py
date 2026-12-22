@@ -24,8 +24,8 @@ from server.errors import APIError
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "documents"
 # A variable another process of the user's started with, as the server did
-# with SPLASH_API_KEY.
-OTHERS = {"SPLASH_PROBE": "another process's secret"}
+# with PLOUF_API_KEY.
+OTHERS = {"PLOUF_PROBE": "another process's secret"}
 # What an exploited PDFium could try, each attempt True when it succeeds; then
 # it starts another program, which prints nothing, or says it was refused.
 PROBE = r"""
@@ -33,7 +33,7 @@ import ctypes, json, os, socket, sys
 
 home, private, folder, port, beside, other = sys.argv[1:]
 # OTHERS, as the environment holds it.
-SECRET = "SPLASH_PROBE=another process's secret"
+SECRET = "PLOUF_PROBE=another process's secret"
 system = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
 
 
@@ -309,7 +309,7 @@ class SandboxTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as folder,
             socket.create_server(("127.0.0.1", 0)) as listener,
-            mock.patch.dict(os.environ, {"SPLASH_API_KEY": "server secret"}),
+            mock.patch.dict(os.environ, {"PLOUF_API_KEY": "server secret"}),
         ):
             other = subprocess.Popen(
                 [sys.executable, "-c", "import time; time.sleep(60)"], env=OTHERS

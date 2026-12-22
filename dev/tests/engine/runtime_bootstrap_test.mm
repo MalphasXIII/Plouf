@@ -24,11 +24,11 @@
 
 namespace {
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // The identity reports the loaded model's digests in lowercase hex and the
 // KV layout as loaded; a malformed digest or a missing build id fails before
@@ -938,7 +938,7 @@ void testAStartCommandOutOfMemoryIsCommandMemoryAndNotRetried() {
   const EngineMemoryPlan plan = memoryPlan();
   const std::string refused = "not enough free memory to start (";
   const std::string advice = "): close other applications for the best performance, or pass --max-memory to "
-                             "limit Splash's memory";
+                             "limit Plouf's memory";
   for (const bool outOfMemory : {true, false}) {
     const std::string raw = "Metal command 766 failed: Insufficient Memory";
     const RuntimeBootstrapError loading(RuntimeResourcesError(

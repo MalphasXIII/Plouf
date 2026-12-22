@@ -3,7 +3,7 @@
 A source is one repository at one commit (Repository): listed by the Hub,
 read from that commit's snapshot in the Hub cache, or local files. An
 installation pins every snapshot it links with a ref of its
-own, refs/splash/<installation>/<commit>, so neither pruning the cache nor
+own, refs/plouf/<installation>/<commit>, so neither pruning the cache nor
 another installation can remove its files; an assembly a server holds when
 another replaces it keeps its snapshots pinned in its own name until it goes
 (upstream.publish, assembly.collect_garbage). An installation also records
@@ -302,7 +302,7 @@ def _in_snapshot(path: Path) -> bool:
 
 
 def pin_owner(installation: Path) -> str:
-    """The refs/splash folder holding an installation's pins, named by its
+    """The refs/plouf folder holding an installation's pins, named by its
     selection link's path, or, for an assembly a server held when another
     replaced it, by the assembly's own path (upstream.publish), its folders
     resolved, with each part as its folder lists it (_listed): a
@@ -327,7 +327,7 @@ def pin_owners(installation: Path) -> set[str]:
     """The owners whose pins are installation's own: pin_owner's, and the
     one an earlier release named them by, its path with the models root
     resolved as given and the link's own name, as it named every pin of a
-    models root given in a case its folders do not list (SPLASH_DATA_DIR or
+    models root given in a case its folders do not list (PLOUF_DATA_DIR or
     --models). Where the two differ a case-insensitive volume finds both as
     the one link, so the earlier owner is no other installation's."""
     earlier = installation.parent.resolve() / installation.name
@@ -359,14 +359,14 @@ def _listed(folder: Path, name: str) -> str:
 
 def pinned(path: Path, installation: Path) -> Path:
     """installation's pin of the snapshot at path, the reference pin writes:
-    refs/splash/<installation>/<commit> in its repository's folder."""
-    return path.parent.parent / "refs" / "splash" / pin_owner(installation) / path.name
+    refs/plouf/<installation>/<commit> in its repository's folder."""
+    return path.parent.parent / "refs" / "plouf" / pin_owner(installation) / path.name
 
 
 def pins_of(path: Path, installation: Path) -> list[Path]:
     """installation's pins of the snapshot at path by each of its owners
     (pin_owners): the one pin writes, and one an earlier release wrote."""
-    folder = path.parent.parent / "refs" / "splash"
+    folder = path.parent.parent / "refs" / "plouf"
     return [folder / owner / path.name for owner in sorted(pin_owners(installation))]
 
 
@@ -602,7 +602,11 @@ def _pinned_elsewhere(snapshot, owners):
     """Folders protected by other owners. Retire the pins of owners that
     went, or even hf cache prune would keep their snapshots."""
     protected = set()
-    for ref in (snapshot.parent.parent / "refs" / "splash").glob(f"*/{snapshot.name}"):
+    for ref in (snapshot.parent.parent / "refs").glob(f"*/*/{snapshot.name}"):
+        # Another application's installation can pin this same Hub snapshot.
+        # We cannot validate its owner or safely release any part of it.
+        if ref.parent.parent.name != "plouf":
+            return {snapshot}
         if ref.parent.name in owners:
             continue
         scope = _pin_scope(snapshot, ref)
@@ -617,7 +621,7 @@ def _pinned_elsewhere(snapshot, owners):
 def _holds_others(snapshot, entries, kept):
     """Whether another tool has downloaded into snapshot: it holds a file that
     is neither one of entries nor one of kept, the entries remaining
-    assemblies link. Splash downloads what it links and reads a repository's
+    assemblies link. Plouf downloads what it links and reads a repository's
     JSON metadata besides, so those leave no sign, nor does the .DS_Store
     Finder writes; a whole repository's download leaves its other weights,
     README.md or .gitattributes."""
@@ -1070,7 +1074,7 @@ def _cached_commits(name, revision, installation):
     """The commits of name whose cached snapshots may stand in for revision
     without the Hub, most specific first: revision itself when it is a
     commit; the commit installation recorded, then the ones it pinned
-    (refs/splash); then the cache's record of the branch or tag (refs/main,
+    (refs/plouf); then the cache's record of the branch or tag (refs/main,
     _record_default_branch). Other installations' pins are not among them: a
     pin does not say which revision it was installed for (only a GGUF
     variant the recorded snapshot lacks is looked for in every snapshot,
@@ -1093,7 +1097,7 @@ def _cached_commits(name, revision, installation):
         refs = [
             ref
             for owner in pin_owners(installation)
-            if (pins := folder(name) / "refs" / "splash" / owner).is_dir()
+            if (pins := folder(name) / "refs" / "plouf" / owner).is_dir()
             for ref in pins.iterdir()
         ]
         refs.sort(key=lambda ref: ref.stat().st_mtime_ns, reverse=True)
@@ -1109,7 +1113,7 @@ def _cached_commits(name, revision, installation):
 
 def _record_default_branch(name, commit):
     """Record commit as name's default branch in the Hub cache, refs/main, as
-    huggingface_hub does when it downloads the branch (Splash downloads by
+    huggingface_hub does when it downloads the branch (Plouf downloads by
     commit, which records no branch), so a new selection of it installs without
     the Hub (_cached_commits). It is recorded only where the cache holds the
     commit's files, so no record names what the cache lacks: once a download
@@ -1433,7 +1437,7 @@ def _download_progress(repo_id, blobs, files, fetch):
 class _ConsoleProgress:
     """A download's bytes on stdout, beside its Fetching line: on a terminal
     one line rewritten at each report, ended with the download, whether it
-    succeeds or not (close); in a log, as `splash serve` relays the
+    succeeds or not (close); in a log, as `plouf serve` relays the
     installer's output, a line at each tenth of the total and whenever
     LOG_PROGRESS_SECONDS pass without one, so that a log of an 8 GB download
     holds about a dozen lines, and one of 65 GB at 10 MB/s a line every 30 s

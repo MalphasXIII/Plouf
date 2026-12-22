@@ -12,9 +12,9 @@
 #include <stdexcept>
 #include <vector>
 
-using namespace splash::kv;
-using splash::test::rejects;
-using splash::test::require;
+using namespace plouf::kv;
+using plouf::test::rejects;
+using plouf::test::require;
 
 namespace {
 
@@ -136,21 +136,21 @@ void testWindows() {
 }
 
 void testLayouts() {
-  require(splash_kv_key_element(0, 0, 1) == splash_kv_key_element(0, 0, 0) + 1,
+  require(plouf_kv_key_element(0, 0, 1) == plouf_kv_key_element(0, 0, 0) + 1,
           "a key's next dimension is not its next element");
-  require(splash_kv_key_element(0, 1, 0) ==
-              splash_kv_key_element(0, 0, 0) + kHeadDimension,
+  require(plouf_kv_key_element(0, 1, 0) ==
+              plouf_kv_key_element(0, 0, 0) + kHeadDimension,
           "a key's next token does not follow its head dimension");
-  require(splash_kv_value_element(0, 1, 0) ==
-              splash_kv_value_element(0, 0, 0) + 1,
+  require(plouf_kv_value_element(0, 1, 0) ==
+              plouf_kv_value_element(0, 0, 0) + 1,
           "a value's next token is not its next element");
-  require(splash_kv_value_element(0, 0, 1) ==
-              splash_kv_value_element(0, 0, 0) + kPageTokens,
+  require(plouf_kv_value_element(0, 0, 1) ==
+              plouf_kv_value_element(0, 0, 0) + kPageTokens,
           "a value's next dimension does not follow the page's tokens");
-  require(splash_kv_key_element(kKvHeads - 1, kPageTokens - 1,
+  require(plouf_kv_key_element(kKvHeads - 1, kPageTokens - 1,
                                 kHeadDimension - 1) == kElementsPerLayerPage - 1,
           "the last key element is not the layer page's last");
-  require(splash_kv_value_element(kKvHeads - 1, kPageTokens - 1,
+  require(plouf_kv_value_element(kKvHeads - 1, kPageTokens - 1,
                                   kHeadDimension - 1) == kElementsPerLayerPage - 1,
           "the last value element is not the layer page's last");
 }
@@ -199,8 +199,8 @@ void testQuantization(uint32_t validTokens) {
     for (uint32_t head = 0; head < kKvHeads; ++head) {
       for (uint32_t dimension = 0; dimension < kHeadDimension; ++dimension) {
         uint64_t logical = logicalIndex(token, head, dimension);
-        float keyScale = page->keyScales[splash_kv_scale_element(head, token)];
-        float valueScale = page->valueScales[splash_kv_scale_element(head, token)];
+        float keyScale = page->keyScales[plouf_kv_scale_element(head, token)];
+        float valueScale = page->valueScales[plouf_kv_scale_element(head, token)];
         require(std::abs(decodedKeys[logical] - keys[logical]) <=
                     keyScale * 0.51f + 1.0e-7f,
                 "a key is off by more than half its scale");

@@ -59,26 +59,26 @@
 
 namespace {
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using namespace splash::ops;
-using splash::test::chainPath;
-using namespace splash::test;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using namespace plouf::ops;
+using plouf::test::chainPath;
+using namespace plouf::test;
 
-constexpr uint32_t kRows = SPLASH_TARGET_VERIFY_ROWS;
-constexpr uint32_t kMaxLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
+constexpr uint32_t kRows = PLOUF_TARGET_VERIFY_ROWS;
+constexpr uint32_t kMaxLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
 constexpr uint32_t kHeadDim = 128;
 // The convolution's taps; a state carries the inputs of all but the current
 // token's.
-constexpr uint32_t kTaps = SPLASH_GDN_CONVOLUTION_TAPS, kCarried = kTaps - 1;
+constexpr uint32_t kTaps = PLOUF_GDN_CONVOLUTION_TAPS, kCarried = kTaps - 1;
 constexpr uint32_t kLayers = 2;
 // The scales of the normalized q and k rows.
 constexpr double kQueryScale = 0.0078125, kKeyScale = 0.08838834765;
 // Every family's shape (Qwen3.8-Flash-Next's gate is sigmoid(z), the others'
 // silu(z)).
-const std::vector<GdnShape> kShapes = splash::test::familyGdnShapes();
+const std::vector<GdnShape> kShapes = plouf::test::familyGdnShapes();
 
 double roundBfloat(double value) {
   return bf16ToFloat(floatToBf16(static_cast<float>(value)));
@@ -121,14 +121,14 @@ double outputGate(const GdnShape &shape, double z) { return shape.sigmoidGate ? 
 // layer's recurrent state, both padded to 16 KiB; a lane's cell holds every
 // layer's decode tape after them (model::GdnStateLayout::runningCellBytes).
 struct Cell final {
-  splash::model::GdnStateLayout layout;
+  plouf::model::GdnStateLayout layout;
   uint64_t convLayerBytes = 0;
   uint64_t recurrentLayerBytes = 0;
   uint64_t convBytes = 0;
   uint64_t bytes = 0;
 
   explicit Cell(const GdnShape &shape, GdnStateFormat format = GdnStateFormat::Float32)
-      : layout{kLayers, splash::model::kGdnConvolutionTaps - 1, shape.convolutionDimension,
+      : layout{kLayers, plouf::model::kGdnConvolutionTaps - 1, shape.convolutionDimension,
                shape.valueHeads, shape.headDimension, shape.headDimension, format},
         convLayerBytes(layout.convolutionLayerBytes()),
         recurrentLayerBytes(layout.recurrentLayerBytes()),
@@ -166,7 +166,7 @@ LaneTable cellTable(std::span<const LaneCell> before, std::span<const LaneCell> 
 }
 
 // A lane's block of a decode step's rows, which the step's proposer writes on
-// the device (SplashLaneRows), and the path of its previous step's rows it
+// the device (PloufLaneRows), and the path of its previous step's rows it
 // accepted, which wait on its current cell's tape.
 struct GdnDecodeBlock final {
   uint32_t firstRow = 0;
@@ -183,11 +183,11 @@ struct StepBlocks final {
   uint32_t lanes = 0, rows = 0, cap = 0;
 
   StepBlocks(MetalBackend &backend, std::span<const GdnDecodeBlock> blocks)
-      : laneRows(sharedBuffer(backend, kMaxLanes * sizeof(SplashLaneRows))) {
+      : laneRows(sharedBuffer(backend, kMaxLanes * sizeof(PloufLaneRows))) {
     write(blocks);
   }
   void write(std::span<const GdnDecodeBlock> blocks) {
-    auto *device = static_cast<SplashLaneRows *>(laneRows.contents());
+    auto *device = static_cast<PloufLaneRows *>(laneRows.contents());
     lanes = static_cast<uint32_t>(blocks.size());
     rows = cap = 0;
     for (uint32_t lane = 0; lane < lanes; ++lane) {
@@ -196,7 +196,7 @@ struct StepBlocks final {
       rows = std::max(rows, blocks[lane].firstRow + blocks[lane].rows);
       cap = std::max(cap, blocks[lane].rows);
     }
-    cap = cap <= SPLASH_GDN_NARROW_ROWS ? SPLASH_GDN_NARROW_ROWS : kRows;
+    cap = cap <= PLOUF_GDN_NARROW_ROWS ? PLOUF_GDN_NARROW_ROWS : kRows;
   }
   GdnDecodeBuffers into(GdnDecodeBuffers buffers) const {
     buffers.pendingPaths = std::span(paths).first(lanes);
@@ -463,7 +463,7 @@ std::vector<double> normalizedHead(const Fixture &fixture, const StepInputs &ste
     squares += conv[dim] * conv[dim];
   }
   const double inverse =
-      1.0 / std::sqrt(squares / kHeadDim + SPLASH_RMS_EPSILON);
+      1.0 / std::sqrt(squares / kHeadDim + PLOUF_RMS_EPSILON);
   for (double &value : conv)
     value = roundBfloat(value * inverse) * scale;
   return conv;
@@ -651,7 +651,7 @@ void checkStep(const Fixture &fixture, const StepInputs &step, uint32_t layer, u
             floatToBf16(static_cast<float>(rows[token * kHeadDim + dim]));
         squares += double(bf16ToFloat(recurrent[dim])) * bf16ToFloat(recurrent[dim]);
       }
-      const double inverse = 1.0 / std::sqrt(squares / kHeadDim + SPLASH_RMS_EPSILON);
+      const double inverse = 1.0 / std::sqrt(squares / kHeadDim + PLOUF_RMS_EPSILON);
       const uint16_t *hidden = fixture.hiddenRow(lane, token, head);
       const std::vector<double> exact =
           rmsNorm(recurrent.data(), fixture.mixerNorm, kHeadDim);
@@ -1046,7 +1046,7 @@ void bufferExtents(MetalBackend &backend, const GdnShape &shape, LinearInput lay
            {&GdnDecodeBuffers::timeBias, uint64_t{shape.valueHeads} * 2, 2, "GDN time bias"},
            {&GdnDecodeBuffers::hidden, rows * width * 2, 2, "GDN hidden"},
            {&GdnDecodeBuffers::tree, rows * sizeof(TreeRow), sizeof(TreeRow), "GDN tree rows"},
-           {&GdnDecodeBuffers::laneRows, uint64_t{lanes} * sizeof(SplashLaneRows), 4, "GDN lane rows"}})
+           {&GdnDecodeBuffers::laneRows, uint64_t{lanes} * sizeof(PloufLaneRows), 4, "GDN lane rows"}})
     requireExtent(backend, decode.*member, bytes, element, what, [&](CommandGraph &graph, const MetalBuffer &buffer) {
       GdnDecodeBuffers changed = decode;
       changed.*member = buffer;
@@ -1345,7 +1345,7 @@ struct BlockTree final {
   }
   [[nodiscard]] TreeRow node(uint32_t row) const {
     return {.ancestors = ancestors(row),
-            .parent = static_cast<uint16_t>(row ? parent[row] : SPLASH_TREE_ROOT),
+            .parent = static_cast<uint16_t>(row ? parent[row] : PLOUF_TREE_ROOT),
             .depth = static_cast<uint16_t>(path(row).size() - 1)};
   }
   // The rows below `rows` that are no such row's parent.
@@ -1686,7 +1686,7 @@ void treeRows(MetalBackend &backend, const GdnShape &shape, bool float32, GdnSta
 // path or the chain's rows, on the 8-row kernels, leaves the same cells, tape
 // and hidden rows, bit for bit.
 void narrowKernelsFoldPathsPastTheirRows(MetalBackend &backend, const GdnShape &shape, GdnStateFormat format) {
-  constexpr uint32_t kNarrowRows = SPLASH_GDN_NARROW_ROWS;
+  constexpr uint32_t kNarrowRows = PLOUF_GDN_NARROW_ROWS;
   const std::string what = std::string("8-row fold of a 16-row path vh") + std::to_string(shape.valueHeads) + " " +
                            std::string(formatName(format));
   const bool float32 = familyNorms(shape).front();
@@ -1773,7 +1773,7 @@ void narrowKernelsFoldPathsPastTheirRows(MetalBackend &backend, const GdnShape &
 void chainHalves(MetalBackend &backend, const GdnShape &shape, bool float32) {
   const std::string what = std::string("chain halves vh") + std::to_string(shape.valueHeads) +
                            (float32 ? " f32 norm" : " bf16 norm");
-  constexpr uint32_t kHalf = SPLASH_GDN_NARROW_ROWS;
+  constexpr uint32_t kHalf = PLOUF_GDN_NARROW_ROWS;
   static_assert(2 * kHalf == kRows, "a verify block is two chains of the 8-row kernels");
   const Cell cell(shape);
   Fixture whole(backend, shape, kMaxLanes, float32), halves(backend, shape, kMaxLanes, float32);
@@ -2131,9 +2131,9 @@ void foldMatchesTheNextStep(MetalBackend &backend, const GdnShape &shape, GdnSta
       std::vector<float> values(uint64_t{valueRows} * kHeadDim);
       for (uint64_t index = 0; index < values.size(); ++index)
         values[index] = format == GdnStateFormat::BFloat16
-                            ? splash::test::codecWiden(reinterpret_cast<const uint16_t *>(stateAt)[index])
+                            ? plouf::test::codecWiden(reinterpret_cast<const uint16_t *>(stateAt)[index])
                             : reinterpret_cast<const float *>(stateAt)[index];
-      const std::vector<uint8_t> expected = splash::test::stateCodesReference(values.data(), valueRows, kHeadDim);
+      const std::vector<uint8_t> expected = plouf::test::stateCodesReference(values.data(), valueRows, kHeadDim);
       require(!std::memcmp(bytes(fold, cell.convBytes + layer * cell.layout.cachedRecurrentLayerBytes()),
                            expected.data(), expected.size()),
               where + ": the fold's codes are not the codec's of the next step's state");
@@ -2192,7 +2192,7 @@ void packedCellsKeepTheirBytes(MetalBackend &backend, const GdnShape &shape, Gdn
   Fixture packed(backend, shape, kMaxLanes, float32), apart(backend, shape, kMaxLanes, float32);
   if (format == GdnStateFormat::BFloat16) narrowCells(apart, cell);
   const uint64_t running = cell.layout.runningCellBytes(), cells = 2 * kMaxLanes * running;
-  const MetalBuffer cellBuffer = sharedBuffer(backend, cells + splash::kHostPageBytes);
+  const MetalBuffer cellBuffer = sharedBuffer(backend, cells + plouf::kHostPageBytes);
   auto *base = static_cast<uint8_t *>(cellBuffer.contents());
   std::memset(base, 0xFF, cellBuffer.sizeBytes());
   const auto laneCell = [&](uint64_t index) {
@@ -2254,7 +2254,7 @@ void packedCellsKeepTheirBytes(MetalBackend &backend, const GdnShape &shape, Gdn
       require(!std::memcmp(base + next + kept, before.data() + next + kept, running - kept),
               label + ": a step wrote past its next cell's tape rows");
     }
-    require(!std::memcmp(base + cells, before.data() + cells, splash::kHostPageBytes), where + ": a step wrote past the cells");
+    require(!std::memcmp(base + cells, before.data() + cells, plouf::kHostPageBytes), where + ": a step wrote past the cells");
     require(!std::memcmp(packed.hidden.contents(), apart.hidden.contents(), packed.hidden.sizeBytes()),
             where + ": hidden rows differ from cells of their own");
     if (step) break;
@@ -2475,7 +2475,7 @@ int main(int argc, char **argv) {
     for (const GdnShape &shape : kShapes)
       for (bool float32 : familyNorms(shape))
         for (GdnStateFormat format : {GdnStateFormat::Float32, GdnStateFormat::BFloat16})
-          for (const uint32_t blockRows : {4U, SPLASH_GDN_NARROW_ROWS, kRows})
+          for (const uint32_t blockRows : {4U, PLOUF_GDN_NARROW_ROWS, kRows})
             treeRows(backend, shape, float32, format, blockRows);
     for (const GdnShape &shape : kShapes)
       for (const GdnStateFormat format : {GdnStateFormat::Float32, GdnStateFormat::BFloat16})
@@ -2487,7 +2487,7 @@ int main(int argc, char **argv) {
         for (GdnStateFormat format : {GdnStateFormat::Float32, GdnStateFormat::BFloat16})
           for (LinearInput layout : {LinearInput::Plain, LinearInput::Table16})
             for (const uint32_t lanes : {1U, kMaxLanes})
-              for (const uint32_t cap : {SPLASH_GDN_NARROW_ROWS, kRows})
+              for (const uint32_t cap : {PLOUF_GDN_NARROW_ROWS, kRows})
                 sixteenSimdgroups(backend, shape, float32, format, layout, lanes, cap);
     std::cout << "gdn_decode_metal_test: PASS\n";
     return 0;

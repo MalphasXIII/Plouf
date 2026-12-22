@@ -1122,7 +1122,7 @@ class ImageRequestTest(HarnessTestCase):
 
     def test_an_image_request_leaves_no_charge_once_it_ends(self):
         # Qwen4's template rejects the medium effort, and none with thinking
-        # off, which Splash then renders as high and as thinking off: a
+        # off, which Plouf then renders as high and as thinking off: a
         # Messages request without thinking renders so too. Jinja keeps the
         # frames of each error it raises in reference cycles, which hold the
         # request's: with the cycle collector off, as it is between its runs,

@@ -50,7 +50,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct KvBlockCacheOptions final {
   // The target's sparse attention, whose shape gives the slots a layer the
@@ -88,7 +88,7 @@ public:
   [[nodiscard]] static constexpr uint64_t tableBytes(const kv::Layout &layout, const SparseKvShape &shape,
                                                      uint64_t targetBytes, uint32_t lanes) {
     return layout.mostOverExtents([&](uint32_t extentPages) {
-      return alignUp(mostPages(layout, extentPages, shape, targetBytes, lanes) * sizeof(SplashKvPage));
+      return alignUp(mostPages(layout, extentPages, shape, targetBytes, lanes) * sizeof(PloufKvPage));
     });
   }
 
@@ -145,12 +145,12 @@ public:
 private:
   // A cache's extents: those of the floors of `lanes` lanes,
   // shape.requiredSlots(lanes) slots a layer at
-  // 2^SPLASH_ATTENTION_LOCATION_BLOCK_BITS a page; those of a target of
+  // 2^PLOUF_ATTENTION_LOCATION_BLOCK_BITS a page; those of a target of
   // `targetBytes`; and the pages of the most it holds, its target's or the
   // floors of `lanes` lanes at once.
   [[nodiscard]] static constexpr uint32_t floorExtents(uint32_t lanes, const SparseKvShape &shape,
                                                        uint32_t extentPages) noexcept {
-    const uint64_t extentSlots = uint64_t{extentPages} << SPLASH_ATTENTION_LOCATION_BLOCK_BITS;
+    const uint64_t extentSlots = uint64_t{extentPages} << PLOUF_ATTENTION_LOCATION_BLOCK_BITS;
     return static_cast<uint32_t>((shape.requiredSlots(lanes) + extentSlots - 1) / extentSlots);
   }
   [[nodiscard]] static constexpr uint32_t targetExtents(const kv::Layout &layout, uint32_t extentPages,
@@ -170,4 +170,4 @@ private:
   std::shared_ptr<Impl> impl_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

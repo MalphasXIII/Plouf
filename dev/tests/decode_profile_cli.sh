@@ -8,7 +8,7 @@
 set -eu
 binary=$1
 configs=$2/inkling-2-mini
-work=$(mktemp -d "${TMPDIR:-/tmp}/splash-decode-profile-cli.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/plouf-decode-profile-cli.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
 # An MLX Inkling-2-Mini's record and configurations, all the profile reads of a

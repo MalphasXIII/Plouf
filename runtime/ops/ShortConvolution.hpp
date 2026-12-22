@@ -23,7 +23,7 @@
 #include <cstdint>
 #include <span>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // A convolution of `channels` channels, its taps static, or with
 // dynamicHeads heads the static taps plus each row's own taps of each head
@@ -110,7 +110,7 @@ struct ShortConvolution final {
     return uint64_t{SHORT_CONVOLUTION_STATE_ROWS} * columns * sizeof(uint16_t);
   }
   // The convolution of a command's sequences' rows as its layout holds them
-  // (`layout`, a SplashLaneRows a sequence, of `rows`), in one dispatch
+  // (`layout`, a PloufLaneRows a sequence, of `rows`), in one dispatch
   // whose grid spans the sequences' bound, through `matrices`, a table
   // (laneTable) of each sequence's state matrix before its rows and, for a
   // prompt's, after them (another buffer): sequence s's taps before its first
@@ -118,7 +118,7 @@ struct ShortConvolution final {
   // the second, each capture's state to its own buffer
   // (SHORT_CONVOLUTION_CAPTURES of them in the convolution's dispatch, the
   // rest in dispatches of their own). One table serves every convolution of
-  // a command. With `tree`, the rows' places (a SplashTreeRow a row) of
+  // a command. With `tree`, the rows' places (a PloufTreeRow a row) of
   // verify blocks of at most 32 rows, whose taps follow each row's path, and
   // `tape`, rows of the state's stride for the command's rows, into which
   // each row's input goes at the state's columns; the commit then writes the
@@ -160,7 +160,7 @@ struct ShortConvolution final {
   // The state after each lane's accepted path (`paths`, a row mask the GPU
   // wrote a lane, metal/abi/VerifyTree.h) of its verify block's rows in the
   // tape the step's convolutions wrote, as the step's layout holds them
-  // (`layout`, a SplashLaneRows a lane, of `rows`, at most 32 rows a lane),
+  // (`layout`, a PloufLaneRows a lane, of `rows`, at most 32 rows a lane),
   // of every column of the lanes' state matrices of `columns` columns, in one
   // dispatch: lane l's state before it stateIn[l], after it stateOut[l].
   static void addCommit(metal::CommandGraph &graph, metal::MetalBuffer tape,
@@ -168,7 +168,7 @@ struct ShortConvolution final {
                         metal::MetalBuffer paths, uint32_t columns, metal::MetalBuffer layout,
                         const LayoutRows &rows);
   // A decode capture's fold of one lane (`path`, its accepted path, and
-  // `layout`, its SplashLaneRows of the step's `stepRows` rows in the tape):
+  // `layout`, its PloufLaneRows of the step's `stepRows` rows in the tape):
   // the state after the path's first `pathRows` rows, from `stateIn`, the
   // state before the step, into `fold`, bit for bit the state addCommit
   // writes where the lane retained exactly those rows, by the same kernel.
@@ -178,4 +178,4 @@ struct ShortConvolution final {
                       uint32_t stepRows, uint32_t pathRows);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

@@ -15,7 +15,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 namespace {
 
@@ -621,4 +621,4 @@ void MemoryGovernor::growToTargets(double nowMilliseconds, MemoryPressure pressu
 
 void connectToGovernor(EngineConfig &config, MemoryGovernor &governor) { config.governor = &governor; }
 
-} // namespace splash::engine
+} // namespace plouf::engine

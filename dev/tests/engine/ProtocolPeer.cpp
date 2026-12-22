@@ -7,7 +7,7 @@
 #include <string_view>
 #include <variant>
 
-namespace splash::protocol::peer {
+namespace plouf::protocol::peer {
 namespace {
 
 constexpr std::string_view kMagic = "SPLH";
@@ -346,4 +346,4 @@ std::vector<EngineEvent> EventReader::feed(std::span<const uint8_t> bytes) {
   return events;
 }
 
-} // namespace splash::protocol::peer
+} // namespace plouf::protocol::peer

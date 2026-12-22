@@ -34,7 +34,7 @@
 #include <string>
 #include <vector>
 
-using namespace splash;
+using namespace plouf;
 
 int main(int argc, char **argv) {
   @autoreleasepool {

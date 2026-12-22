@@ -1,4 +1,4 @@
-// The GDN prefill scan over blocks of SPLASH_GDN_BLOCK_ROWS rows on the neural
+// The GDN prefill scan over blocks of PLOUF_GDN_BLOCK_ROWS rows on the neural
 // accelerators (metal/abi/GDN.h, common/gdn_blocks.h).
 #pragma clang fp reassociate(off)
 #include "metal/kernels/common/gdn_blocks.h"
@@ -14,7 +14,7 @@ inline void gdn_solve_blocks(device bfloat *blocks, device bfloat *last_block, d
                              device const bfloat *beta, device GDNBlockSolution *solutions, uint tokens,
                              threadgroup float4 (&products)[2][kGdnBlockRows][kGdnBlockRows / 4], uint2 group,
                              ushort simd_group, ushort lane) {
-  constexpr uint HeadDim = 128, Block = kGdnBlockRows, Elements = SPLASH_GDN_KEY_BLOCK_BYTES / 2;
+  constexpr uint HeadDim = 128, Block = kGdnBlockRows, Elements = PLOUF_GDN_KEY_BLOCK_BYTES / 2;
   constexpr uint HeadsPerKey = ValueHeads / KeyHeads;
   const uint first = group.y * Block, live = min(Block, tokens - first);
   if (simd_group == 0) {
@@ -55,7 +55,7 @@ inline void gdn_solve_blocks(device bfloat *blocks, device bfloat *last_block, d
   const uint head = group.x * HeadsPerKey + simd_group, gate = first * ValueHeads + head;
   gdn_solve_block(products, decay + gate, beta + gate, ValueHeads, live, solutions[group.y * ValueHeads + head], lane);
 }
-// Each head layout's solve (SPLASH_GDN_HEAD_LAYOUTS).
+// Each head layout's solve (PLOUF_GDN_HEAD_LAYOUTS).
 #define GDN_SOLVE_ENTRY(Suffix, KeyHeads, ValueHeads)                                                              \
   kernel void prefill_gdn_solve##Suffix(                                                                           \
       device bfloat *last_block [[buffer(0)]], device bfloat *blocks [[buffer(1)]],                                \
@@ -67,10 +67,10 @@ inline void gdn_solve_blocks(device bfloat *blocks, device bfloat *last_block, d
     gdn_solve_blocks<KeyHeads, ValueHeads>(blocks, last_block, decay, beta, solutions, params.tokens, products,    \
                                            group, simd_group, lane);                                               \
   }
-SPLASH_GDN_HEAD_LAYOUTS(GDN_SOLVE_ENTRY)
+PLOUF_GDN_HEAD_LAYOUTS(GDN_SOLVE_ENTRY)
 #undef GDN_SOLVE_ENTRY
 
-// Grid: the value heads' groups of SPLASH_GDN_BLOCK_SCAN_STATE_ROWS rows,
+// Grid: the value heads' groups of PLOUF_GDN_BLOCK_SCAN_STATE_ROWS rows,
 // over any simdgroups a threadgroup.
 #define GDN_SCAN_BLOCKS_KERNEL(Name, KeyHeads, ValueHeads, State)                                                  \
   kernel void Name(device bfloat *last_block [[buffer(0)]], device bfloat *blocks [[buffer(1)]],                   \
@@ -79,7 +79,7 @@ SPLASH_GDN_HEAD_LAYOUTS(GDN_SOLVE_ENTRY)
                    device bfloat *output [[buffer(6)]], constant GDNPrefillParams &params [[buffer(7)]],           \
                    uint group [[threadgroup_position_in_grid]], ushort simd_group [[simdgroup_index_in_threadgroup]], \
                    ushort simdgroups [[simdgroups_per_threadgroup]], ushort lane [[thread_index_in_simdgroup]]) {  \
-    constexpr uint Elements = SPLASH_GDN_KEY_BLOCK_BYTES / 2, Rows = SPLASH_GDN_BLOCK_SCAN_STATE_ROWS;             \
+    constexpr uint Elements = PLOUF_GDN_KEY_BLOCK_BYTES / 2, Rows = PLOUF_GDN_BLOCK_SCAN_STATE_ROWS;             \
     constexpr uint HeadGroups = 128 / Rows;                                                                        \
     const uint index = group * simdgroups + simd_group, value_head = index / HeadGroups;                           \
     const uint key_head = value_head / (ValueHeads / KeyHeads);                                                    \
@@ -88,11 +88,11 @@ SPLASH_GDN_HEAD_LAYOUTS(GDN_SOLVE_ENTRY)
                                        state_in, state_out, output, params.tokens, value_head,                     \
                                        index % HeadGroups * Rows, lane);                                           \
   }
-// Each head layout's scan (SPLASH_GDN_HEAD_LAYOUTS) over an fp32 state and,
+// Each head layout's scan (PLOUF_GDN_HEAD_LAYOUTS) over an fp32 state and,
 // as ..._bf16_state, a bf16 one.
 #define GDN_SCAN_BLOCKS_ENTRY(Suffix, KeyHeads, ValueHeads)                                                        \
   GDN_SCAN_BLOCKS_KERNEL(prefill_gdn_scan_blocks##Suffix, KeyHeads, ValueHeads, float)                             \
   GDN_SCAN_BLOCKS_KERNEL(prefill_gdn_scan_blocks##Suffix##_bf16_state, KeyHeads, ValueHeads, bfloat)
-SPLASH_GDN_HEAD_LAYOUTS(GDN_SCAN_BLOCKS_ENTRY)
+PLOUF_GDN_HEAD_LAYOUTS(GDN_SCAN_BLOCKS_ENTRY)
 #undef GDN_SCAN_BLOCKS_ENTRY
 #undef GDN_SCAN_BLOCKS_KERNEL

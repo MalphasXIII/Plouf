@@ -16,9 +16,9 @@
 #include <thread>
 #include <vector>
 
-using namespace splash::model;
-using splash::test::require;
-using splash::test::timeBound;
+using namespace plouf::model;
+using plouf::test::require;
+using plouf::test::timeBound;
 
 namespace {
 

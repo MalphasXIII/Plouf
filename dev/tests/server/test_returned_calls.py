@@ -759,7 +759,7 @@ class CutCallTests(unittest.TestCase):
         status, _, metrics = harness.request("GET", "/metrics")
         self.assertEqual(status, 200)
         self.assertIn(
-            'splash_tool_calls_rejected_total{reason="cut"} 1', metrics.decode()
+            'plouf_tool_calls_rejected_total{reason="cut"} 1', metrics.decode()
         )
 
 

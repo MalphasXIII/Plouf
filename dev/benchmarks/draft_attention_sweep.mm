@@ -29,17 +29,17 @@
 #include <string>
 #include <vector>
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using namespace splash::ops;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using namespace plouf::ops;
 
 namespace {
 
-constexpr uint32_t kRows = SPLASH_DRAFT_QUERY_ROWS;
-constexpr uint32_t kWindow = SPLASH_DRAFT_SLIDING_WINDOW;
-constexpr uint32_t kLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
+constexpr uint32_t kRows = PLOUF_DRAFT_QUERY_ROWS;
+constexpr uint32_t kWindow = PLOUF_DRAFT_SLIDING_WINDOW;
+constexpr uint32_t kLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
 
 std::vector<uint32_t> parseList(const std::string &text) {
   std::vector<uint32_t> values;
@@ -86,7 +86,7 @@ int main(int argc, char **argv) {
                                   "[--cache N] [--layers N] [--rounds N]");
     std::vector<uint32_t> laneCounts{1, 2, 4, 8};
     std::vector<uint32_t> splitCounts;
-    for (uint32_t splits = 1; splits <= SPLASH_DRAFT_ATTENTION_MOST_SPLITS; ++splits) splitCounts.push_back(splits);
+    for (uint32_t splits = 1; splits <= PLOUF_DRAFT_ATTENTION_MOST_SPLITS; ++splits) splitCounts.push_back(splits);
     uint32_t cache = 2 * kWindow, layers = 5, rounds = 15;
     for (int index = 2; index < argc; index += 2) {
       const std::string option = argv[index];
@@ -102,7 +102,7 @@ int main(int argc, char **argv) {
     for (const uint32_t lanes : laneCounts)
       if (!lanes || lanes > kLanes) throw std::invalid_argument("--lanes takes 1 to a batch's lanes");
     for (const uint32_t splits : splitCounts)
-      if (!splits || splits > SPLASH_DRAFT_ATTENTION_MOST_SPLITS)
+      if (!splits || splits > PLOUF_DRAFT_ATTENTION_MOST_SPLITS)
         throw std::invalid_argument("--splits takes 1 to the ring's tiles");
     if (!layers || !rounds) throw std::invalid_argument("--layers and --rounds take at least 1");
 
@@ -116,19 +116,19 @@ int main(int argc, char **argv) {
     constexpr uint32_t hidden = 2304;
     const DraftAttentionShape shape{hidden,
                                     draft_dynamic_width(hidden),
-                                    draft_qkv_width(SPLASH_DRAFT_QUERY_HEADS, SPLASH_DRAFT_KV_HEADS),
-                                    draft_attention_width(SPLASH_DRAFT_QUERY_HEADS),
-                                    SPLASH_DRAFT_QUERY_HEADS,
-                                    SPLASH_DRAFT_KV_HEADS,
-                                    SPLASH_DRAFT_HEAD_DIMENSION};
-    const uint64_t ringElements = uint64_t{SPLASH_DRAFT_KV_HEADS} * kWindow * SPLASH_DRAFT_HEAD_DIMENSION;
+                                    draft_qkv_width(PLOUF_DRAFT_QUERY_HEADS, PLOUF_DRAFT_KV_HEADS),
+                                    draft_attention_width(PLOUF_DRAFT_QUERY_HEADS),
+                                    PLOUF_DRAFT_QUERY_HEADS,
+                                    PLOUF_DRAFT_KV_HEADS,
+                                    PLOUF_DRAFT_HEAD_DIMENSION};
+    const uint64_t ringElements = uint64_t{PLOUF_DRAFT_KV_HEADS} * kWindow * PLOUF_DRAFT_HEAD_DIMENSION;
     // One ring tile past the ring, as the cycle's rings are followed by other
     // tensors: a tile read past it would not fault.
-    const uint64_t tailElements = uint64_t{SPLASH_DRAFT_ATTENTION_TILE} * SPLASH_DRAFT_HEAD_DIMENSION;
+    const uint64_t tailElements = uint64_t{PLOUF_DRAFT_ATTENTION_TILE} * PLOUF_DRAFT_HEAD_DIMENSION;
 
     for (const uint32_t lanes : laneCounts) {
       const uint64_t queryBytes =
-          DraftAttention::plan(shape, lanes, SPLASH_DRAFT_ATTENTION_MOST_SPLITS).workspace().groupedQueriesBytes;
+          DraftAttention::plan(shape, lanes, PLOUF_DRAFT_ATTENTION_MOST_SPLITS).workspace().groupedQueriesBytes;
       std::vector<Layer> stream(layers);
       for (uint32_t layer = 0; layer < layers; ++layer) {
         Layer &l = stream[layer];
@@ -140,9 +140,9 @@ int main(int argc, char **argv) {
               bfloatBuffer(backend, ringElements + tailElements, layer * 977 + lane * 7 + 2, "draft values"));
         }
         l.rings = laneTable({keys, values});
-        l.queryKeys = bfloatBuffer(backend, uint64_t{lanes} * SPLASH_DRAFT_KV_HEADS * kRows * SPLASH_DRAFT_HEAD_DIMENSION,
+        l.queryKeys = bfloatBuffer(backend, uint64_t{lanes} * PLOUF_DRAFT_KV_HEADS * kRows * PLOUF_DRAFT_HEAD_DIMENSION,
                                    layer * 13 + 3, "draft query keys");
-        l.queryValues = bfloatBuffer(backend, uint64_t{lanes} * SPLASH_DRAFT_KV_HEADS * SPLASH_DRAFT_HEAD_DIMENSION * kRows,
+        l.queryValues = bfloatBuffer(backend, uint64_t{lanes} * PLOUF_DRAFT_KV_HEADS * PLOUF_DRAFT_HEAD_DIMENSION * kRows,
                                      layer * 13 + 4, "draft query values");
       }
       const std::vector<uint32_t> cacheLengths(lanes, cache);

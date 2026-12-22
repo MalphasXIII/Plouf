@@ -14,13 +14,13 @@
 #include <cstdint>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // `size` weights holding value(0), value(1), ... in that order, stored as
 // F32 when `float32` and rounded to bf16 otherwise, of a norm of `epsilon`.
 template <class Value>
 ops::NormWeights makeNormWeights(metal::MetalBackend &backend, uint32_t size, bool float32,
-                                 Value value, double epsilon = SPLASH_RMS_EPSILON) {
+                                 Value value, double epsilon = PLOUF_RMS_EPSILON) {
   ops::NormWeights norm{{}, float32, epsilon};
   norm.buffer = sharedBuffer(backend, norm.bytes(size));
   for (uint32_t index = 0; index < size; ++index) {
@@ -66,4 +66,4 @@ inline bool roundedOnceToBf16(uint16_t got, double exact) {
       0.5 * ulpBf16(float(exact)) * (1 + 1.0 / 256);
 }
 
-} // namespace splash::test
+} // namespace plouf::test

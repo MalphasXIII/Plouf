@@ -3,7 +3,7 @@
 
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 
 ops::Projection BlockTargetFormat::fused(WeightFile &file, uint32_t outputSize, uint32_t inputSize,
                                          std::initializer_list<FusedTensor> tensors) const {
@@ -117,4 +117,4 @@ ops::BlockMoeWeights readMoeBlock(WeightFile &file, const QwenTargetDimensions &
   return ffn;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

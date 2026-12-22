@@ -15,19 +15,19 @@
 #endif
 
 // The anchor's parent.
-#define SPLASH_TREE_ROOT 0xffffu
+#define PLOUF_TREE_ROOT 0xffffu
 
 // ancestors: bit j for each row j of the block on the row's path from the
 // anchor, the row itself included; parent: its parent row in the block;
 // depth: its steps from the anchor, so its position is the block's first
 // position plus its depth.
-struct SplashTreeRow {
+struct PloufTreeRow {
   uint32_t ancestors;
   uint16_t parent;
   uint16_t depth;
 };
 
-static_assert(sizeof(SplashTreeRow) == 8,
+static_assert(sizeof(PloufTreeRow) == 8,
               "Verify tree rows are 8 bytes on both sides");
 
 // A row's K/V and its GDN tape row sit at its own row of the block (the
@@ -39,10 +39,10 @@ static_assert(sizeof(SplashTreeRow) == 8,
 // A lane's rows of a command's packed rows (ops::LaneRows): `rows` rows from
 // row `first`, as a step's proposer writes them on the device for the
 // kernels after it.
-struct SplashLaneRows {
+struct PloufLaneRows {
   uint32_t first;
   uint32_t rows;
 };
 
-static_assert(sizeof(SplashLaneRows) == 8,
+static_assert(sizeof(PloufLaneRows) == 8,
               "Lane rows are 8 bytes on both sides");

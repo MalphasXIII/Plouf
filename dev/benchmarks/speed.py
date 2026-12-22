@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Measure LLM servers' speed through their OpenAI-compatible API.
 
-    python3 dev/benchmarks/speed.py --engine splash http://127.0.0.1:8000/v1
+    python3 dev/benchmarks/speed.py --engine plouf http://127.0.0.1:8050/v1
 
-Any server that streams /v1/chat/completions serves: Splash, llama.cpp's
+Any server that streams /v1/chat/completions serves: Plouf, llama.cpp's
 llama-server, oMLX, LM Studio, Ollama and others. Python 3.9 or later, no
 packages. Two cases:
 

@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
         throw std::runtime_error("usage: write-test-clip OUTPUT [--codec h264|hevc] [--size WIDTHxHEIGHT] "
                                  "[--fps FPS] [--seconds SECONDS] [--count seconds|frames] [--turns QUARTER_TURNS] "
                                  "[--direction forward|backward]");
-      splash::test::TestClip clip;
+      plouf::test::TestClip clip;
       clip.path = argv[1];
       clip.width = 640;
       clip.height = 360;
@@ -65,7 +65,7 @@ int main(int argc, char **argv) {
       if (!clip.width || !clip.height || !clip.fps || !seconds)
         throw std::runtime_error("a clip has a size, a rate and a length");
       clip.frames = clip.fps * seconds;
-      splash::test::writeTestClip(clip);
+      plouf::test::writeTestClip(clip);
       std::printf("%s: %u frames of %u x %u at %u fps\n", clip.path.c_str(), clip.frames, clip.width, clip.height,
                   clip.fps);
       return EXIT_SUCCESS;

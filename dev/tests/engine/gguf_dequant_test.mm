@@ -15,10 +15,10 @@
 #include <vector>
 
 using namespace gguf_reference;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::test::sharedBuffer;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::test::sharedBuffer;
 
 namespace {
 

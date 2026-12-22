@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // oMLX oQh v2 declares trellis modules separately from its MLX affine ones.
 using OqhManifest = std::map<std::string, TrellisCode, std::less<>>;
@@ -56,4 +56,4 @@ private:
   std::unique_ptr<Impl> impl_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

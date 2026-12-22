@@ -27,12 +27,12 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
-using namespace splash;
+using namespace plouf;
 using engine::KvTransfer;
 using engine::WriteClass;
 using model::DiskBudget;
 using model::SlotFile;
-using splash::test::require;
+using plouf::test::require;
 
 namespace {
 
@@ -149,7 +149,7 @@ void roundTrips(const std::shared_ptr<model::SsdReaders> &readers, kv::Layout la
 // whole segment a read touches, so the restore's buffer holds the slot. A part whose record is lost, as a
 // crash between the two parts' records leaves it, leaves the other part's record alone in its file.
 void adoptedCopiesRestore(const std::shared_ptr<model::SsdReaders> &readers, kv::Layout layout) {
-  std::string name = (std::filesystem::temp_directory_path() / "splash-kv-tier-XXXXXX").string();
+  std::string name = (std::filesystem::temp_directory_path() / "plouf-kv-tier-XXXXXX").string();
   require(::mkdtemp(name.data()) != nullptr, "temporary directory could not be made");
   const std::filesystem::path directory = name;
   const kv::SlotFormat format(layout);
@@ -336,7 +336,7 @@ void aPartThatFailsFailsItsCopy(const std::shared_ptr<model::SsdReaders> &reader
                 !tier.demote(blockOf(layout, 0), tier.acquireSlot(all, cached, nullptr), all, WriteClass::Reclaim, {}),
             "a tier whose window file stopped taking writes took one");
   }
-  std::string name = (std::filesystem::temp_directory_path() / "splash-kv-tier-XXXXXX").string();
+  std::string name = (std::filesystem::temp_directory_path() / "plouf-kv-tier-XXXXXX").string();
   require(::mkdtemp(name.data()) != nullptr, "temporary directory could not be made");
   const std::filesystem::path directory = name;
   const auto open = [&] {

@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace splash::model::muse_glimmer {
+namespace plouf::model::muse_glimmer {
 
 // Layer `index`'s image, in the order its loader reads it
 // (model/MuseGlimmer.cpp), its queries' and keys' rows, and the weights of
@@ -22,4 +22,4 @@ namespace splash::model::muse_glimmer {
 // The head's image before the head itself (output.weight).
 [[nodiscard]] std::vector<gguf::Section> headSections(const MuseGlimmerLayout &layout);
 
-} // namespace splash::model::muse_glimmer
+} // namespace plouf::model::muse_glimmer

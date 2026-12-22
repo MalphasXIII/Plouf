@@ -13,7 +13,7 @@
 // its memory statistics, so this stand-in lets a test set them without a GPU.
 // It defines the backend's members: one translation unit of a test that links
 // no Metal backend includes it.
-namespace splash::metal {
+namespace plouf::metal {
 
 struct MetalBackend::Impl {};
 MetalBackend::MetalBackend(std::string, double, double)
@@ -26,9 +26,9 @@ MetalMemoryStats MetalBackend::refreshMemoryStats() const noexcept {
   return test::metalStatistics();
 }
 
-} // namespace splash::metal
+} // namespace plouf::metal
 
-namespace splash::test {
+namespace plouf::test {
 
 // The engines a test builds without a governor get one each
 // (test::ampleGovernor): a limit and a host far beyond any test's memory,
@@ -44,4 +44,4 @@ inline engine::MemoryGovernor *newAmpleGovernor() {
 }
 inline const bool kAmpleGovernorSet = (ampleGovernor = &newAmpleGovernor, true);
 
-} // namespace splash::test
+} // namespace plouf::test

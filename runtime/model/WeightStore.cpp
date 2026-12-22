@@ -14,7 +14,7 @@
 #include <tuple>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 
 namespace {
 
@@ -235,7 +235,7 @@ std::string weightManifestFingerprint(
     std::ostringstream canonical;
     // v2 names each image's loaded formats, so a build that loads a source in
     // other formats than another never shares its persistent cache.
-    canonical << "splash-packed-manifest-v2\n";
+    canonical << "plouf-packed-manifest-v2\n";
     for (const WeightFileRecord &record : sorted) {
         canonical << record.relativePath << '\t' << record.declaredBytes
                   << '\t' << record.magic << '\t' << record.layer << '\t'
@@ -262,4 +262,4 @@ std::string weightDigest(std::string_view text) {
     return weightDigest({reinterpret_cast<const uint8_t *>(text.data()), text.size()});
 }
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -60,7 +60,7 @@ DEVICE = _name(StartFailureKind.DEVICE)
 INTERNAL = _name(StartFailureKind.INTERNAL)
 # The server cannot listen at its address.
 PORT = "port"
-# An upgrade of Splash holds the installation.
+# An upgrade of Plouf holds the installation.
 UPGRADE = "upgrade"
 # The model's download or verification failed.
 INSTALL = "install"

@@ -11,7 +11,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // The pages of the extents of one form (kv::PageForm), as KvPoolSnapshot
 // counts them.
@@ -361,4 +361,4 @@ private:
   std::function<void(uint32_t page)> activity_;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

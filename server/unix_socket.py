@@ -60,7 +60,7 @@ class Claim:
 
     def bind(self, listener):
         """Bind `listener` at the path, in place of a socket there that no
-        Splash server is behind. With the lock held none is, one that still
+        Plouf server is behind. With the lock held none is, one that still
         loads its model included, so what a connection to the socket meets
         decides. Refused, nothing listens on it: it is a leftover, as a
         killed server's. Not permitted (EPERM), the server's sandbox gives it

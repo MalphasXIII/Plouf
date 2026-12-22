@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 class Events final : public engine::EngineEventSink {
 public:
@@ -377,4 +377,4 @@ inline void demoteState(engine::Cache &cache, uint64_t block) {
           "fixture state did not move to disk");
 }
 
-} // namespace splash::test
+} // namespace plouf::test

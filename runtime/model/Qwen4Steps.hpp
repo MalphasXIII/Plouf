@@ -19,7 +19,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct Qwen4ExpWeights;
 class SparseRowStore;
@@ -226,4 +226,4 @@ private:
   std::vector<uint32_t> pathRows_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -20,14 +20,14 @@
 #include <string>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
-using splash::test::entryOf;
+using namespace plouf;
+using namespace plouf::engine;
+using plouf::test::entryOf;
 
 namespace {
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 constexpr kv::Layout kvLayout{16, 4, 256};
 constexpr kv::Layout compactLayout{10, 2, 256};
@@ -105,10 +105,10 @@ void requireSpansTileExtent(const kv::PageStorage &storage, uint32_t firstPage) 
 // are, and refuses an index past the pages.
 void entriesFromFirst(const kv::PageStorage &storage, const metal::MetalBuffer &table) {
     constexpr std::array<uint32_t, 3> pages{5, 200, 255};
-    auto *entries = static_cast<SplashKvPage *>(table.contents());
+    auto *entries = static_cast<PloufKvPage *>(table.contents());
     storage.writeEntries(pages, 0, table);
-    const std::array<SplashKvPage, 3> written{entries[0], entries[1], entries[2]};
-    constexpr SplashKvPage kSentinel = ~SplashKvPage{0};
+    const std::array<PloufKvPage, 3> written{entries[0], entries[1], entries[2]};
+    constexpr PloufKvPage kSentinel = ~PloufKvPage{0};
     std::fill_n(entries, 3, kSentinel);
     storage.writeEntries(pages, 1, table);
     require(entries[0] == kSentinel && entries[1] == written[1] && entries[2] == written[2],
@@ -157,7 +157,7 @@ void commandsDeclareTheExtentsTheirTablesReach(const std::string &metallib) {
     kv::PageStorage storage(backend, governor.allocationAdmission(), kvLayout, 256, 128);
     // Extent 0 holds pages 0 to 127, extent 1 pages 128 to 255.
     KvPool pool(storage, 256);
-    const metal::MetalBuffer table = test::sharedBuffer(backend, 2 * sizeof(SplashKvPage));
+    const metal::MetalBuffer table = test::sharedBuffer(backend, 2 * sizeof(PloufKvPage));
     const metal::MetalBuffer mismatches = test::sharedBuffer(backend, sizeof(uint32_t));
     // A page an extent starts with has the extent's address as its entry,
     // which the test kernels read as one.
@@ -215,7 +215,7 @@ void requireSameSpans(std::span<const std::span<std::byte>> left, std::span<cons
 
 // A layout that can spill also has extents of Index pages, which hold only
 // the index plane. A page table reaches no K/V through an Index page
-// (SPLASH_KV_PAGE_ABSENT); an index table reaches the index plane of a page
+// (PLOUF_KV_PAGE_ABSENT); an index table reaches the index plane of a page
 // of either form, as a kernel writing through it shows, and pages of the
 // two forms copy their index to each other. HostKvExtents places both forms
 // where the storage does.
@@ -234,12 +234,12 @@ void indexPagesHoldOnlyTheirIndex(metal::MetalBackend &backend, MemoryGovernor &
                 "KV page " + std::to_string(extent + 1) + " holds only its index",
                 "an Index page had K/V spans");
 
-        metal::MetalBuffer table = test::sharedBuffer(backend, 2 * sizeof(SplashKvPage));
-        auto *entries = static_cast<SplashKvPage *>(table.contents());
+        metal::MetalBuffer table = test::sharedBuffer(backend, 2 * sizeof(PloufKvPage));
+        auto *entries = static_cast<PloufKvPage *>(table.contents());
         const std::array<uint32_t, 2> firsts{0, extent};
         storage.writeEntries(firsts, 0, table);
-        const SplashKvPage kvEntry = entries[0];
-        require(kvEntry && entries[1] == SPLASH_KV_PAGE_ABSENT, "an Index page's K/V entry is not absent");
+        const PloufKvPage kvEntry = entries[0];
+        require(kvEntry && entries[1] == PLOUF_KV_PAGE_ABSENT, "an Index page's K/V entry is not absent");
         {
             // The page table reaches the Full extent only: its kernel reads
             // nothing of the Index extent.
@@ -255,7 +255,7 @@ void indexPagesHoldOnlyTheirIndex(metal::MetalBackend &backend, MemoryGovernor &
         }
         storage.writeIndexEntries(firsts, 0, table);
         require(entries[0] == kvEntry + uint64_t{extent} * layout.kvBytesPerModelPage() && entries[1] &&
-                    !(entries[1] & SPLASH_KV_PAGE_INDEX_MASK),
+                    !(entries[1] & PLOUF_KV_PAGE_INDEX_MASK),
                 "an index entry does not reach its extent's index plane");
         const test::HostKvExtents host(
             layout, extent,
@@ -295,8 +295,8 @@ void indexPagesHoldOnlyTheirIndex(metal::MetalBackend &backend, MemoryGovernor &
                 "a cleared Index page kept its index, or its neighbour changed");
 
         // HostKvExtents over the same memory: its spans and entries are the storage's.
-        const auto tables = test::sharedBuffer(backend, 4 * sizeof(SplashKvPage));
-        std::array<SplashKvPage, 4> hostEntries{};
+        const auto tables = test::sharedBuffer(backend, 4 * sizeof(PloufKvPage));
+        std::array<PloufKvPage, 4> hostEntries{};
         const std::array<uint32_t, 4> pages{1, extent - 1, extent + 1, 2 * extent - 1};
         for (const uint32_t page : pages) {
             requireSameSpans(host.indexSpans(page), storage.indexSpans(page),
@@ -305,7 +305,7 @@ void indexPagesHoldOnlyTheirIndex(metal::MetalBackend &backend, MemoryGovernor &
                 requireSameSpans(host.layerSpans(page, 1), storage.layerSpans(page, 1),
                                  "HostKvExtents misplaces a page's K/V");
         }
-        const auto *written = static_cast<const SplashKvPage *>(tables.contents());
+        const auto *written = static_cast<const PloufKvPage *>(tables.contents());
         host.writeTable(pages, hostEntries.data());
         storage.writeEntries(pages, 0, tables);
         require(std::ranges::equal(hostEntries, std::span(written, pages.size())),
@@ -325,7 +325,7 @@ void indexPagesHoldOnlyTheirIndex(metal::MetalBackend &backend, MemoryGovernor &
             "KV pages of a layout that cannot spill are all Full",
             "a layout that cannot spill allocated Index pages");
     require(static_cast<bool>(dense.allocateExtent(0)), "a dense extent was not allocated");
-    const metal::MetalBuffer table = test::sharedBuffer(backend, sizeof(SplashKvPage));
+    const metal::MetalBuffer table = test::sharedBuffer(backend, sizeof(PloufKvPage));
     rejects([&] { dense.writeIndexEntries(std::array<uint32_t, 1>{0}, 0, table); },
             "KV pages of a layout without an index have no index entries",
             "a layout without an index wrote index entries");
@@ -333,7 +333,7 @@ void indexPagesHoldOnlyTheirIndex(metal::MetalBackend &backend, MemoryGovernor &
 
 // A windowed layout's page holds a slot for each layer no window bounds
 // (kv::Layout::pageSlots), 14 of Flint's 49: a layer sits where
-// splash_kv_offset places its slot (kv::Layout::slot), on the page of its
+// plouf_kv_offset places its slot (kv::Layout::slot), on the page of its
 // block that holds it, base page or window unit page (kv::Layout::blockPage);
 // an extent holds 14 slots' regions, a page's spans are its slots', and a
 // block's (PageStorage::blockSpans) are its layers' in their regions' order
@@ -350,7 +350,7 @@ void windowedLayersTakeTheirBlocksPages(metal::MetalBackend &backend, MemoryGove
         const auto data = static_cast<uint32_t>(layout.dataBytesPerLayerPage());
         const auto scale = static_cast<uint32_t>(layout.scaleBytesPerLayerPage());
         for (uint32_t layer = 0; layer < layout.attentionLayers; ++layer)
-            require(storage.layers()[layer].offset == splash_kv_layer(extent, data, scale, layout.slot(layer)).offset,
+            require(storage.layers()[layer].offset == plouf_kv_layer(extent, data, scale, layout.slot(layer)).offset,
                     "a windowed layout's layer is not where its slot places it");
         requireSpansTileExtent(storage, 0);
         require(storage.spans(3).size() == 14 * (layout.scaleBytesPerLayerPage() ? 4u : 2u),
@@ -367,7 +367,7 @@ void windowedLayersTakeTheirBlocksPages(metal::MetalBackend &backend, MemoryGove
         requireSameSpans(spans, expected, "a block's spans are not its layers' in their regions' order");
         rejects([&] { (void)storage.blockSpans(std::array<uint32_t, 2>{3, 9}); }, "a KV block has",
                 "a block of fewer pages was read");
-        const metal::MetalBuffer probe = test::sharedBuffer(backend, sizeof(SplashKvPage));
+        const metal::MetalBuffer probe = test::sharedBuffer(backend, sizeof(PloufKvPage));
         const test::HostKvExtents host(
             layout, extent,
             {{storage.spans(0).front().data(), entryOf(storage, 0, probe), kv::PageForm::Full}});
@@ -383,8 +383,8 @@ void windowedLayersTakeTheirBlocksPages(metal::MetalBackend &backend, MemoryGove
 // Qwen4-35B-A3B's NVFP4 pages (kv::Format::Nvfp4): per layer page 8,192 B of
 // codes of each of keys and values and 1,024 B of their scales, 18,432 B
 // beside the index's 2,048, in extents aligned to 64 pages; a layer sits where
-// splash_kv_offset places it with those bytes, and a (KV head, token)'s row of
-// each plane where the kernels' addressing (SplashKvAddressing) and the host's
+// plouf_kv_offset places it with those bytes, and a (KV head, token)'s row of
+// each plane where the kernels' addressing (PloufKvAddressing) and the host's
 // (HostKvExtents::row) put it: 128 B of codes and 16 B of scales a row.
 void nvfp4PagesHoldTheirPlanes(metal::MetalBackend &backend, MemoryGovernor &governor) {
     constexpr kv::Layout layout{10, 2, 256, kv::Format::Nvfp4, 128, true, 0, 0, kv::Reads::SelectedBlocks};
@@ -398,7 +398,7 @@ void nvfp4PagesHoldTheirPlanes(metal::MetalBackend &backend, MemoryGovernor &gov
     require(static_cast<bool>(storage.allocateExtent(0)), "an NVFP4 extent was not allocated");
     requireSpansTileExtent(storage, 0);
     for (uint32_t layer = 0; layer < layout.attentionLayers; ++layer)
-        require(storage.layers()[layer].offset == splash_kv_layer(extent, 8192, 1024, layer).offset,
+        require(storage.layers()[layer].offset == plouf_kv_layer(extent, 8192, 1024, layer).offset,
                 "an NVFP4 layer is not where its bytes place it");
     // The host's extents of the same geometry place each row where the
     // storage's planes put it, from their extents' starts.
@@ -479,8 +479,8 @@ void run(const std::string &metallib) {
             "KV extent geometry is invalid",
             "an extent of a part of an alignment unit was accepted");
 
-    metal::MetalBuffer table = test::sharedBuffer(backend, 4 * sizeof(SplashKvPage));
-    const metal::MetalBuffer probe = test::sharedBuffer(backend, sizeof(SplashKvPage));
+    metal::MetalBuffer table = test::sharedBuffer(backend, 4 * sizeof(PloufKvPage));
+    const metal::MetalBuffer probe = test::sharedBuffer(backend, sizeof(PloufKvPage));
     metal::MetalBuffer word = test::sharedBuffer(backend, sizeof(uint32_t));
     const uint64_t before = backend.memoryStats().allocatedBytes;
     kv::PageStorage storage(backend, governor.allocationAdmission(), kvLayout, 384, 128);
@@ -496,13 +496,13 @@ void run(const std::string &metallib) {
             "the first Q8 extent was not the one allocated");
     rejects([&] { (void)storage.allocateExtent(0); }, "KV extent 0 is already allocated",
             "an allocated extent was allocated again");
-    const SplashKvLayer layer = storage.layers()[15];
+    const PloufKvLayer layer = storage.layers()[15];
     require(storage.layers().size() == kvLayout.attentionLayers && layer.extent_pages == 128 &&
                 layer.offset == 15 * 128 * kvLayout.bytesPerLayerPage(),
             "a layer's region does not follow the layers before it");
 
-    const SplashKvPage runwayPage = entryOf(storage, 5, probe);
-    require(runwayPage && (runwayPage & SPLASH_KV_PAGE_INDEX_MASK) == 5,
+    const PloufKvPage runwayPage = entryOf(storage, 5, probe);
+    require(runwayPage && (runwayPage & PLOUF_KV_PAGE_INDEX_MASK) == 5,
             "a page entry does not carry the page's index in its extent");
     rejects([&] { (void)storage.spans(200); }, "KV page 200 is in an extent that is not allocated",
             "a page of an unallocated extent received host memory");
@@ -518,13 +518,13 @@ void run(const std::string &metallib) {
                 backend.memoryStats().allocatedBytes == before + 2 * extentBytes,
             "growth did not add exactly one extent");
     storage.writeEntries(std::array<uint32_t, 4>{200, 5, 255, 128}, 0, table);
-    const auto *entries = static_cast<const SplashKvPage *>(table.contents());
+    const auto *entries = static_cast<const PloufKvPage *>(table.contents());
     // Pages 200, 255 and 128 share the second extent, at indices 72, 127, 0.
     require(entries[0] == entryOf(storage, 200, probe) &&
-                (entries[0] & SPLASH_KV_PAGE_INDEX_MASK) == 72 &&
+                (entries[0] & PLOUF_KV_PAGE_INDEX_MASK) == 72 &&
                 entries[1] == runwayPage && entries[2] == entries[0] + 55 &&
-                entries[3] == entries[0] - 72 && (runwayPage & ~uint64_t{SPLASH_KV_PAGE_INDEX_MASK}) !=
-                                                     (entries[3] & ~uint64_t{SPLASH_KV_PAGE_INDEX_MASK}),
+                entries[3] == entries[0] - 72 && (runwayPage & ~uint64_t{PLOUF_KV_PAGE_INDEX_MASK}) !=
+                                                     (entries[3] & ~uint64_t{PLOUF_KV_PAGE_INDEX_MASK}),
             "a page table does not hold the entries of its pages");
 
     // A command reaches extents through its tables without retaining them:
@@ -546,7 +546,7 @@ void run(const std::string &metallib) {
     rejects([&] { storage.releaseExtent(1); }, "KV extent 1 is not allocated",
             "an unallocated extent was released again");
     require(storage.allocateExtent(1) &&
-                (entryOf(storage, 255, probe) & SPLASH_KV_PAGE_INDEX_MASK) == 127,
+                (entryOf(storage, 255, probe) & PLOUF_KV_PAGE_INDEX_MASK) == 127,
             "a released extent could not be allocated again");
     entriesFromFirst(storage, table);
     entriesFollowAReallocatedExtent(backend, storage, table);
@@ -621,7 +621,7 @@ void run(const std::string &metallib) {
         const uint32_t extent = layout.minimumExtentPages();
         kv::PageStorage bf16(backend, governor.allocationAdmission(), layout,
                              2 * extent, extent);
-        const SplashKvLayer bf16Layer = bf16.layers()[layout.attentionLayers - 1];
+        const PloufKvLayer bf16Layer = bf16.layers()[layout.attentionLayers - 1];
         require(bf16Layer.offset == (layout.attentionLayers - 1) * extent * 2 *
                                                layout.dataBytesPerLayerPage(),
                 "BF16 regions hold quantization scales or misplace a layer");

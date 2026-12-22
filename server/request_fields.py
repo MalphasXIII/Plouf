@@ -16,7 +16,7 @@ _PRIORITIES = {priority.name.lower(): priority for priority in wire.RequestPrior
 
 # The fields every generation API takes under Chat's names, as Chat takes
 # them: how a request samples (the frame's sampling fields, logit_bias, which
-# Splash does not implement and refuses unless empty, ignore_eos and seed),
+# Plouf does not implement and refuses unless empty, ignore_eos and seed),
 # and how it is scheduled and shares cache. A dialect hands Chat each one a
 # request sends, whether its own API defines it or not, so that Chat's
 # validation refuses a bad value with the same 400 on every route and no
@@ -118,6 +118,6 @@ def cache_salt(body):
     if not isinstance(salt, str) or not salt:
         raise APIError(400, "cache_salt must be a non-empty string")
     digest = hashlib.blake2b(
-        salt.encode("utf-8", "surrogatepass"), digest_size=16, person=b"splash-salt"
+        salt.encode("utf-8", "surrogatepass"), digest_size=16, person=b"plouf-salt"
     ).digest()
     return int.from_bytes(digest, "little")

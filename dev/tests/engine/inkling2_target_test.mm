@@ -90,8 +90,8 @@
 #include <deque>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
@@ -738,7 +738,7 @@ std::vector<std::vector<uint32_t>> lanePrompts(const std::vector<uint32_t> &ids)
 // uncapped.
 int runDraftRows(Loaded &loaded) {
   const model::Inkling2LoopLayout &layout = loaded.fixture.layout;
-  const uint32_t hidden = layout.hiddenSize, tokens = layout.tokens(), candidates = SPLASH_DRAFT_CANDIDATES;
+  const uint32_t hidden = layout.hiddenSize, tokens = layout.tokens(), candidates = PLOUF_DRAFT_CANDIDATES;
   const std::vector<gguf_fixtures::Tensor> tensors = gguf_fixtures::inkling2Tensors(layout, kSeed);
   const auto tensor = [&](std::string_view name) -> const gguf_fixtures::Tensor & {
     const auto found = std::ranges::find_if(tensors, [&](const gguf_fixtures::Tensor &t) { return t.name == name; });
@@ -756,7 +756,7 @@ int runDraftRows(Loaded &loaded) {
   const auto normed = [&](std::vector<float> rows, const auto &weight) {
     double squares = 0.0;
     for (const float value : rows) squares += double(value) * value;
-    const float scale = 1.0F / std::sqrt(float(squares / hidden) + SPLASH_RMS_EPSILON);
+    const float scale = 1.0F / std::sqrt(float(squares / hidden) + PLOUF_RMS_EPSILON);
     for (uint32_t i = 0; i < hidden; ++i) rows[i] = bf16(rows[i] * scale * weight(i));
     return rows;
   };
@@ -790,7 +790,7 @@ int runDraftRows(Loaded &loaded) {
   std::iota(order.begin(), order.end(), 0u);
   std::ranges::sort(order, [&](uint32_t a, uint32_t b) { return logits[a] > logits[b]; });
   require(logits[tokens] > logits[order[0]], "the first padding row does not lead the pass-through draft's logits");
-  // Splash's lattice after a prompt of 100 of the fixture's ids.
+  // Plouf's lattice after a prompt of 100 of the fixture's ids.
   const std::filesystem::path root = loaded.root.string() + "-pass-through";
   writePassThroughRoot(loaded.fixture, root, finalNorm);
   model::LoadedModel model = model::loadModel(loaded.backend, root, loaded.fixture.descriptor(captureIds(1)));
@@ -798,7 +798,7 @@ int runDraftRows(Loaded &loaded) {
   const model::RuntimeInstrumentation::DraftLattice lattice =
       harness.latticeAfter(std::span(loaded.ids).first(100));
   std::filesystem::remove_all(root);
-  const uint32_t positions = SPLASH_DRAFT_PROPOSAL_TOKENS;
+  const uint32_t positions = PLOUF_DRAFT_PROPOSAL_TOKENS;
   require(lattice.candidates.size() == positions * candidates && lattice.first.size() == candidates,
           "the draft's lattice is not a cycle's");
   // A candidate past the 16th logit only within the rounding of the 16th.
@@ -1272,7 +1272,7 @@ int main(int argc, char **argv) {
       }
       // Shader validation compiles the kernels apart, which can move a value
       // by its last bit (qwen4_kernels_test.mm).
-      if (bitwise && splash::test::shaderValidation())
+      if (bitwise && plouf::test::shaderValidation())
         throw std::runtime_error("bitwise runs without shader validation");
       Loaded loaded(argv[1], argv[2]);
       const int failures = bitwise ? runBitwise(loaded) : runComparisons(loaded);

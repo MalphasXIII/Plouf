@@ -18,7 +18,7 @@
 #include <utility>
 #include <variant>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 ops::HyperShape hyperShape(const QwenTargetGeometry &g) { return {g.hiddenSize, g.hyperConnections, g.hyperRank}; }
@@ -714,4 +714,4 @@ SparseRowStoreOptions streamedTableRows(const Qwen4ExpLayout &layout) {
   return {.prefetchRows = (kPrefillGroupChunks + 1) * stageRows, .stageRows = stageRows};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

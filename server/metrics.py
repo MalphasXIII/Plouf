@@ -25,203 +25,203 @@ def label_value(text):
 # Each gauge or counter Prometheus reads from the status, by the path of
 # keys to its value.
 PROMETHEUS_SERIES = {
-    "splash_ready": ("ready",),
-    "splash_metal_healthy": ("metal", "healthy"),
-    "splash_transport_pending": ("transport", "pending"),
-    "splash_frontend_active": ("frontend", "active"),
-    "splash_frontend_waiting": ("frontend", "waiting"),
-    "splash_requests_submitted_total": ("requests", "submitted"),
-    "splash_requests_completed_total": ("requests", "completed"),
-    "splash_requests_cancelled_total": ("requests", "cancelled"),
-    "splash_requests_timed_out_total": ("requests", "timed_out"),
-    "splash_requests_failed_total": ("requests", "failed"),
-    "splash_scheduler_queued": ("scheduler", "queued"),
-    "splash_scheduler_waiting_resources": ("scheduler", "waiting_resources"),
-    "splash_scheduler_waiting_prefix": ("scheduler", "waiting_prefix"),
-    "splash_cache_resource_suspensions_total": ("cache", "resource_suspensions"),
-    "splash_cache_priority_suspensions_total": ("cache", "priority_suspensions"),
-    "splash_cache_resource_resumptions_total": ("cache", "resource_resumptions"),
-    "splash_cache_resource_replay_tokens_total": (
+    "plouf_ready": ("ready",),
+    "plouf_metal_healthy": ("metal", "healthy"),
+    "plouf_transport_pending": ("transport", "pending"),
+    "plouf_frontend_active": ("frontend", "active"),
+    "plouf_frontend_waiting": ("frontend", "waiting"),
+    "plouf_requests_submitted_total": ("requests", "submitted"),
+    "plouf_requests_completed_total": ("requests", "completed"),
+    "plouf_requests_cancelled_total": ("requests", "cancelled"),
+    "plouf_requests_timed_out_total": ("requests", "timed_out"),
+    "plouf_requests_failed_total": ("requests", "failed"),
+    "plouf_scheduler_queued": ("scheduler", "queued"),
+    "plouf_scheduler_waiting_resources": ("scheduler", "waiting_resources"),
+    "plouf_scheduler_waiting_prefix": ("scheduler", "waiting_prefix"),
+    "plouf_cache_resource_suspensions_total": ("cache", "resource_suspensions"),
+    "plouf_cache_priority_suspensions_total": ("cache", "priority_suspensions"),
+    "plouf_cache_resource_resumptions_total": ("cache", "resource_resumptions"),
+    "plouf_cache_resource_replay_tokens_total": (
         "cache",
         "resource_replay_tokens",
     ),
-    "splash_scheduler_prefilling": ("scheduler", "prefilling"),
-    "splash_scheduler_decoding": ("scheduler", "decoding"),
-    "splash_scheduler_waiting_mask": ("scheduler", "waiting_mask"),
-    "splash_scheduler_prefill_batches_total": ("scheduler", "prefill_batches"),
-    "splash_scheduler_prefill_rows_total": ("scheduler", "prefill_rows"),
-    "splash_scheduler_decode_batches_total": ("scheduler", "decode_batches"),
-    "splash_scheduler_decode_gap_target_milliseconds": (
+    "plouf_scheduler_prefilling": ("scheduler", "prefilling"),
+    "plouf_scheduler_decoding": ("scheduler", "decoding"),
+    "plouf_scheduler_waiting_mask": ("scheduler", "waiting_mask"),
+    "plouf_scheduler_prefill_batches_total": ("scheduler", "prefill_batches"),
+    "plouf_scheduler_prefill_rows_total": ("scheduler", "prefill_rows"),
+    "plouf_scheduler_decode_batches_total": ("scheduler", "decode_batches"),
+    "plouf_scheduler_decode_gap_target_milliseconds": (
         "scheduler",
         "decode_gap_target_ms",
     ),
-    "splash_scheduler_contended_prefill_p99_milliseconds": (
+    "plouf_scheduler_contended_prefill_p99_milliseconds": (
         "scheduler",
         "contended_prefill_ms",
         "p99",
     ),
-    "splash_scheduler_contended_prefill_max_milliseconds": (
+    "plouf_scheduler_contended_prefill_max_milliseconds": (
         "scheduler",
         "contended_prefill_ms",
         "max",
     ),
-    "splash_scheduler_bound_cuts_total": ("scheduler", "bound_cuts"),
-    "splash_scheduler_index_page_conflicts_total": (
+    "plouf_scheduler_bound_cuts_total": ("scheduler", "bound_cuts"),
+    "plouf_scheduler_index_page_conflicts_total": (
         "scheduler",
         "index_page_conflicts",
     ),
-    "splash_scheduler_replans_total": ("scheduler", "replans"),
-    "splash_kv_pages_allocated": ("kv", "pages_allocated"),
-    "splash_kv_pages_active": ("kv", "pages_active"),
-    "splash_kv_extents_active": ("kv", "extents_active"),
-    "splash_kv_active_bytes": ("kv", "active_bytes"),
-    "splash_kv_pages_cache": ("kv", "pages_cache"),
-    "splash_kv_free_allocated_pages": ("kv", "pages_free"),
-    "splash_kv_allocated_bytes": ("kv", "allocated_bytes"),
-    "splash_kv_reclaimable_bytes": ("kv", "reclaimable_bytes"),
-    "splash_kv_extent_allocations_total": ("kv", "extent_allocations"),
-    "splash_kv_extent_releases_total": ("kv", "extent_releases"),
-    "splash_kv_extent_allocate_max_milliseconds": (
+    "plouf_scheduler_replans_total": ("scheduler", "replans"),
+    "plouf_kv_pages_allocated": ("kv", "pages_allocated"),
+    "plouf_kv_pages_active": ("kv", "pages_active"),
+    "plouf_kv_extents_active": ("kv", "extents_active"),
+    "plouf_kv_active_bytes": ("kv", "active_bytes"),
+    "plouf_kv_pages_cache": ("kv", "pages_cache"),
+    "plouf_kv_free_allocated_pages": ("kv", "pages_free"),
+    "plouf_kv_allocated_bytes": ("kv", "allocated_bytes"),
+    "plouf_kv_reclaimable_bytes": ("kv", "reclaimable_bytes"),
+    "plouf_kv_extent_allocations_total": ("kv", "extent_allocations"),
+    "plouf_kv_extent_releases_total": ("kv", "extent_releases"),
+    "plouf_kv_extent_allocate_max_milliseconds": (
         "kv",
         "extent_allocate_max_ms",
     ),
-    "splash_kv_extent_release_max_milliseconds": (
+    "plouf_kv_extent_release_max_milliseconds": (
         "kv",
         "extent_release_max_ms",
     ),
-    "splash_kv_extent_compactions_total": ("kv", "extent_compactions"),
-    "splash_kv_pages_moved_total": ("kv", "pages_moved"),
-    "splash_kv_extent_compact_max_milliseconds": (
+    "plouf_kv_extent_compactions_total": ("kv", "extent_compactions"),
+    "plouf_kv_pages_moved_total": ("kv", "pages_moved"),
+    "plouf_kv_extent_compact_max_milliseconds": (
         "kv",
         "extent_compact_max_ms",
     ),
-    "splash_state_entries": ("state", "entries"),
-    "splash_state_pinned": ("state", "pinned"),
-    "splash_state_in_use": ("state", "in_use"),
-    "splash_state_in_use_evictions_total": ("state", "in_use_evictions"),
-    "splash_state_bytes": ("state", "bytes"),
-    "splash_state_active_lanes": ("state", "active_lanes"),
-    "splash_state_publications_total": ("state", "publications"),
-    "splash_state_evictions_total": ("state", "evictions"),
-    "splash_disk_capacity_bytes": ("disk", "capacity_bytes"),
-    "splash_disk_limit_bytes": ("disk", "limit_bytes"),
-    "splash_disk_used_bytes": ("disk", "used_bytes"),
-    "splash_disk_volume_available_bytes": ("disk", "volume_available_bytes"),
-    "splash_disk_write_budget_bytes": ("disk", "write_budget_bytes"),
-    "splash_disk_read_bytes_total": ("disk", "read_bytes"),
-    "splash_disk_spilled_kv_read_bytes_total": ("disk", "spilled_kv_read_bytes"),
-    "splash_disk_weights_read_bytes_total": ("disk", "weights_read_bytes"),
-    "splash_disk_written_bytes_total": ("disk", "written_bytes"),
-    "splash_disk_written_last_hour_bytes": ("disk", "written_last_hour_bytes"),
-    "splash_disk_written_last_day_bytes": ("disk", "written_last_day_bytes"),
-    "splash_cache_hits_total": ("cache", "hits"),
-    "splash_cache_cold_misses_total": ("cache", "cold_misses"),
-    "splash_cache_reused_tokens_total": ("cache", "reused_tokens"),
+    "plouf_state_entries": ("state", "entries"),
+    "plouf_state_pinned": ("state", "pinned"),
+    "plouf_state_in_use": ("state", "in_use"),
+    "plouf_state_in_use_evictions_total": ("state", "in_use_evictions"),
+    "plouf_state_bytes": ("state", "bytes"),
+    "plouf_state_active_lanes": ("state", "active_lanes"),
+    "plouf_state_publications_total": ("state", "publications"),
+    "plouf_state_evictions_total": ("state", "evictions"),
+    "plouf_disk_capacity_bytes": ("disk", "capacity_bytes"),
+    "plouf_disk_limit_bytes": ("disk", "limit_bytes"),
+    "plouf_disk_used_bytes": ("disk", "used_bytes"),
+    "plouf_disk_volume_available_bytes": ("disk", "volume_available_bytes"),
+    "plouf_disk_write_budget_bytes": ("disk", "write_budget_bytes"),
+    "plouf_disk_read_bytes_total": ("disk", "read_bytes"),
+    "plouf_disk_spilled_kv_read_bytes_total": ("disk", "spilled_kv_read_bytes"),
+    "plouf_disk_weights_read_bytes_total": ("disk", "weights_read_bytes"),
+    "plouf_disk_written_bytes_total": ("disk", "written_bytes"),
+    "plouf_disk_written_last_hour_bytes": ("disk", "written_last_hour_bytes"),
+    "plouf_disk_written_last_day_bytes": ("disk", "written_last_day_bytes"),
+    "plouf_cache_hits_total": ("cache", "hits"),
+    "plouf_cache_cold_misses_total": ("cache", "cold_misses"),
+    "plouf_cache_reused_tokens_total": ("cache", "reused_tokens"),
     # The started requests' prompt tokens, and of the reused tokens those the
     # SSD cache restored: reused over prompt tokens is the token hit rate.
-    "splash_cache_prompt_tokens_total": ("cache", "prompt_tokens"),
-    "splash_cache_reused_disk_tokens_total": ("cache", "reused_disk_tokens"),
-    "splash_cache_token_hit_ratio": ("cache", "token_hit_rate"),
-    "splash_cache_deduplicated_kv_tokens_total": ("cache", "deduplicated_kv_tokens"),
-    "splash_cache_lazy_junctions_total": ("cache", "lazy_junctions"),
-    "splash_target_prefill_rows_total": (
+    "plouf_cache_prompt_tokens_total": ("cache", "prompt_tokens"),
+    "plouf_cache_reused_disk_tokens_total": ("cache", "reused_disk_tokens"),
+    "plouf_cache_token_hit_ratio": ("cache", "token_hit_rate"),
+    "plouf_cache_deduplicated_kv_tokens_total": ("cache", "deduplicated_kv_tokens"),
+    "plouf_cache_lazy_junctions_total": ("cache", "lazy_junctions"),
+    "plouf_target_prefill_rows_total": (
         "draft_context",
         "target_prefill_rows",
     ),
-    "splash_draft_context_prompt_end_rows_total": (
+    "plouf_draft_context_prompt_end_rows_total": (
         "draft_context",
         "prompt_end_rows",
     ),
-    "splash_draft_context_materialization_rows_total": (
+    "plouf_draft_context_materialization_rows_total": (
         "draft_context",
         "materialization_rows",
     ),
-    "splash_draft_context_avoided_rows_total": (
+    "plouf_draft_context_avoided_rows_total": (
         "draft_context",
         "avoided_rows",
     ),
-    "splash_draft_state_restore_skipped_total": (
+    "plouf_draft_state_restore_skipped_total": (
         "draft_context",
         "restore_skipped",
     ),
-    "splash_draft_state_resets_total": ("draft_context", "resets"),
-    "splash_constraint_mask_overlap_batches_total": (
+    "plouf_draft_state_resets_total": ("draft_context", "resets"),
+    "plouf_constraint_mask_overlap_batches_total": (
         "constraint_masks",
         "overlap_batches",
     ),
-    "splash_constraint_mask_overlap_requests_total": (
+    "plouf_constraint_mask_overlap_requests_total": (
         "constraint_masks",
         "overlap_requests",
     ),
-    "splash_constraint_mask_target_forward_gpu_milliseconds": (
+    "plouf_constraint_mask_target_forward_gpu_milliseconds": (
         "constraint_masks",
         "last_target_forward_gpu_ms",
     ),
-    "splash_constraint_mask_residual_wait_milliseconds": (
+    "plouf_constraint_mask_residual_wait_milliseconds": (
         "constraint_masks",
         "last_residual_wait_ms",
     ),
-    "splash_image_pixels_requested_total": ("images", "pixels_requested"),
-    "splash_image_encodes_total": ("images", "encodes"),
-    "splash_image_embedding_reuses_total": ("images", "embedding_reuses"),
-    "splash_image_embedding_evictions_total": ("images", "embedding_evictions"),
-    "splash_image_arena_bytes": ("images", "arena_bytes"),
-    "splash_image_cached_bytes": ("images", "cached_bytes"),
-    "splash_memory_current_bytes": ("memory_actual", "current_bytes"),
-    "splash_memory_peak_bytes": ("memory_actual", "peak_bytes"),
-    "splash_memory_denied_reservations_total": (
+    "plouf_image_pixels_requested_total": ("images", "pixels_requested"),
+    "plouf_image_encodes_total": ("images", "encodes"),
+    "plouf_image_embedding_reuses_total": ("images", "embedding_reuses"),
+    "plouf_image_embedding_evictions_total": ("images", "embedding_evictions"),
+    "plouf_image_arena_bytes": ("images", "arena_bytes"),
+    "plouf_image_cached_bytes": ("images", "cached_bytes"),
+    "plouf_memory_current_bytes": ("memory_actual", "current_bytes"),
+    "plouf_memory_peak_bytes": ("memory_actual", "peak_bytes"),
+    "plouf_memory_denied_reservations_total": (
         "memory_governor",
         "denied_reservations",
     ),
-    "splash_memory_limit_bytes": ("memory_governor", "limit_bytes"),
-    "splash_memory_headroom_bytes": ("memory_governor", "headroom_bytes"),
-    "splash_memory_owed_bytes": ("memory_governor", "owed", "bytes"),
-    "splash_memory_owed_transfers": ("memory_governor", "owed", "transfers"),
-    "splash_memory_claims_waiting": ("memory_governor", "claims", "waiting"),
-    "splash_memory_claims_bytes": ("memory_governor", "claims", "bytes"),
-    "splash_streamed_experts_chunks": ("streamed_experts", "chunks"),
-    "splash_streamed_experts_shrinks_total": ("streamed_experts", "shrinks"),
-    "splash_streamed_experts_regrows_total": ("streamed_experts", "regrows"),
-    "splash_kv_spill_converted_total": ("kv_spill", "requests", "converted"),
-    "splash_gpu_share_percent": ("gpu_share", "percent"),
-    "splash_gpu_share_paused_milliseconds_total": ("gpu_share", "paused_ms"),
-    "splash_loop_max_tick_milliseconds": ("loop", "max_tick_ms"),
-    "splash_loop_tick_host_p99_milliseconds": ("loop", "tick_host_ms", "p99"),
-    "splash_loop_tick_host_max_milliseconds": ("loop", "tick_host_ms", "max"),
-    "splash_admission_waiting_memory": ("admission", "waiting_memory"),
-    "splash_admission_waiting_concurrency": ("admission", "waiting_concurrency"),
-    "splash_admission_held_behind_refusal": ("admission", "held_behind_refusal"),
-    "splash_admission_restoring": ("admission", "restoring"),
-    "splash_admission_suspended": ("admission", "suspended"),
-    "splash_admission_oldest_wait_milliseconds": ("admission", "oldest_wait_ms"),
-    "splash_ttft_p50_milliseconds": ("metrics", "ttft_ms", "p50"),
-    "splash_ttft_p95_milliseconds": ("metrics", "ttft_ms", "p95"),
-    "splash_itl_p50_milliseconds": ("metrics", "itl_ms", "p50"),
-    "splash_itl_p95_milliseconds": ("metrics", "itl_ms", "p95"),
-    "splash_decode_gap_p50_milliseconds": ("metrics", "decode_gap_ms", "p50"),
-    "splash_decode_gap_p99_milliseconds": ("metrics", "decode_gap_ms", "p99"),
-    "splash_decode_gap_max_milliseconds": ("metrics", "decode_gap_ms", "max"),
-    "splash_decode_gaps_total": ("metrics", "decode_gap_ms", "samples"),
-    "splash_prefill_input_tokens_total": ("metrics", "prefill_input_tokens"),
-    "splash_prefill_wall_milliseconds_total": ("metrics", "prefill_wall_ms"),
-    "splash_prefill_tokens_per_second": (
+    "plouf_memory_limit_bytes": ("memory_governor", "limit_bytes"),
+    "plouf_memory_headroom_bytes": ("memory_governor", "headroom_bytes"),
+    "plouf_memory_owed_bytes": ("memory_governor", "owed", "bytes"),
+    "plouf_memory_owed_transfers": ("memory_governor", "owed", "transfers"),
+    "plouf_memory_claims_waiting": ("memory_governor", "claims", "waiting"),
+    "plouf_memory_claims_bytes": ("memory_governor", "claims", "bytes"),
+    "plouf_streamed_experts_chunks": ("streamed_experts", "chunks"),
+    "plouf_streamed_experts_shrinks_total": ("streamed_experts", "shrinks"),
+    "plouf_streamed_experts_regrows_total": ("streamed_experts", "regrows"),
+    "plouf_kv_spill_converted_total": ("kv_spill", "requests", "converted"),
+    "plouf_gpu_share_percent": ("gpu_share", "percent"),
+    "plouf_gpu_share_paused_milliseconds_total": ("gpu_share", "paused_ms"),
+    "plouf_loop_max_tick_milliseconds": ("loop", "max_tick_ms"),
+    "plouf_loop_tick_host_p99_milliseconds": ("loop", "tick_host_ms", "p99"),
+    "plouf_loop_tick_host_max_milliseconds": ("loop", "tick_host_ms", "max"),
+    "plouf_admission_waiting_memory": ("admission", "waiting_memory"),
+    "plouf_admission_waiting_concurrency": ("admission", "waiting_concurrency"),
+    "plouf_admission_held_behind_refusal": ("admission", "held_behind_refusal"),
+    "plouf_admission_restoring": ("admission", "restoring"),
+    "plouf_admission_suspended": ("admission", "suspended"),
+    "plouf_admission_oldest_wait_milliseconds": ("admission", "oldest_wait_ms"),
+    "plouf_ttft_p50_milliseconds": ("metrics", "ttft_ms", "p50"),
+    "plouf_ttft_p95_milliseconds": ("metrics", "ttft_ms", "p95"),
+    "plouf_itl_p50_milliseconds": ("metrics", "itl_ms", "p50"),
+    "plouf_itl_p95_milliseconds": ("metrics", "itl_ms", "p95"),
+    "plouf_decode_gap_p50_milliseconds": ("metrics", "decode_gap_ms", "p50"),
+    "plouf_decode_gap_p99_milliseconds": ("metrics", "decode_gap_ms", "p99"),
+    "plouf_decode_gap_max_milliseconds": ("metrics", "decode_gap_ms", "max"),
+    "plouf_decode_gaps_total": ("metrics", "decode_gap_ms", "samples"),
+    "plouf_prefill_input_tokens_total": ("metrics", "prefill_input_tokens"),
+    "plouf_prefill_wall_milliseconds_total": ("metrics", "prefill_wall_ms"),
+    "plouf_prefill_tokens_per_second": (
         "metrics",
         "prefill_tokens_per_second",
     ),
-    "splash_decode_output_tokens_total": ("metrics", "decode_output_tokens"),
-    "splash_decode_wall_milliseconds_total": ("metrics", "decode_wall_ms"),
-    "splash_decode_cycle_milliseconds_total": ("metrics", "decode_cycle_ms"),
-    "splash_decode_tokens_per_second": (
+    "plouf_decode_output_tokens_total": ("metrics", "decode_output_tokens"),
+    "plouf_decode_wall_milliseconds_total": ("metrics", "decode_wall_ms"),
+    "plouf_decode_cycle_milliseconds_total": ("metrics", "decode_cycle_ms"),
+    "plouf_decode_tokens_per_second": (
         "metrics",
         "decode_tokens_per_second",
     ),
-    "splash_drafted_tokens_total": ("metrics", "drafted_tokens"),
-    "splash_accepted_draft_tokens_total": ("metrics", "accepted_draft_tokens"),
-    "splash_draft_acceptance_ratio": ("metrics", "draft_acceptance_rate"),
-    "splash_capacity_failures_total": ("metrics", "capacity_failures"),
-    "splash_metal_failures_total": ("metrics", "metal_failures"),
-    "splash_response_store_entries": ("response_store", "entries"),
-    "splash_response_store_bytes": ("response_store", "bytes"),
+    "plouf_drafted_tokens_total": ("metrics", "drafted_tokens"),
+    "plouf_accepted_draft_tokens_total": ("metrics", "accepted_draft_tokens"),
+    "plouf_draft_acceptance_ratio": ("metrics", "draft_acceptance_rate"),
+    "plouf_capacity_failures_total": ("metrics", "capacity_failures"),
+    "plouf_metal_failures_total": ("metrics", "metal_failures"),
+    "plouf_response_store_entries": ("response_store", "entries"),
+    "plouf_response_store_bytes": ("response_store", "bytes"),
 }
 
 
@@ -240,7 +240,7 @@ def prometheus_metrics(status):
             return current
         return None
 
-    lines = ["# HELP splash_info Splash runtime metrics."]
+    lines = ["# HELP plouf_info Plouf runtime metrics."]
 
     def family(name, samples):
         """`samples` of the metric `name`, under its type: a counter where
@@ -251,44 +251,44 @@ def prometheus_metrics(status):
             lines.append(f"# TYPE {name} {kind}")
             lines.extend(samples)
 
-    family("splash_info", ['splash_info{runtime="native"} 1'])
+    family("plouf_info", ['plouf_info{runtime="native"} 1'])
     pressure = status.get("memory_pressure")
     family(
-        "splash_memory_pressure",
+        "plouf_memory_pressure",
         [
-            f'splash_memory_pressure{{state="{state}"}} {1 if pressure == state else 0}'
+            f'plouf_memory_pressure{{state="{state}"}} {1 if pressure == state else 0}'
             for state in ("normal", "warning", "critical")
         ],
     )
     thermal = status.get("thermal_state")
     family(
-        "splash_thermal_state",
+        "plouf_thermal_state",
         [
-            f'splash_thermal_state{{state="{state}"}} {1 if thermal == state else 0}'
+            f'plouf_thermal_state{{state="{state}"}} {1 if thermal == state else 0}'
             for state in ("nominal", "fair", "serious", "critical")
         ],
     )
     gated = status.get("disk", {}).get("writes_gated")
     family(
-        "splash_disk_writes_gated",
+        "plouf_disk_writes_gated",
         [
-            f'splash_disk_writes_gated{{state="{state}"}} {1 if gated == state else 0}'
+            f'plouf_disk_writes_gated{{state="{state}"}} {1 if gated == state else 0}'
             for state in ("no", "budget", "closed")
         ],
     )
     accounts = status.get("memory_governor", {}).get("accounts", ())
     labels = [f'account="{label_value(account["name"])}"' for account in accounts]
     family(
-        "splash_memory_account_bytes",
+        "plouf_memory_account_bytes",
         [
-            f'splash_memory_account_bytes{{{label},measure="{measure}"}} '
+            f'plouf_memory_account_bytes{{{label},measure="{measure}"}} '
             f"{account[measure + '_bytes']}"
             for label, account in zip(labels, accounts)
             for measure in ("floor", "current", "cap")
         ],
     )
     for measure in ("grows", "shrinks"):
-        name = f"splash_memory_account_{measure}_total"
+        name = f"plouf_memory_account_{measure}_total"
         family(
             name,
             [
@@ -299,8 +299,8 @@ def prometheus_metrics(status):
     # Starts by why their reuse stopped, and copies the SSD quota gave up by
     # kind: one labelled counter each.
     for name, path, label in (
-        ("splash_cache_reuse_ends_total", ("cache", "reuse_ends"), "reason"),
-        ("splash_disk_quota_given_up_total", ("disk", "quota_given_up"), "kind"),
+        ("plouf_cache_reuse_ends_total", ("cache", "reuse_ends"), "reason"),
+        ("plouf_disk_quota_given_up_total", ("disk", "quota_given_up"), "kind"),
     ):
         counts = status
         for key in path:
@@ -317,9 +317,9 @@ def prometheus_metrics(status):
     # (output.REJECTED_CALL_REASONS).
     rejected = status.get("tool_calls", {}).get("rejected", {})
     family(
-        "splash_tool_calls_rejected_total",
+        "plouf_tool_calls_rejected_total",
         [
-            f'splash_tool_calls_rejected_total{{reason="{label_value(reason)}"}} {count}'
+            f'plouf_tool_calls_rejected_total{{reason="{label_value(reason)}"}} {count}'
             for reason, count in rejected.items()
             if is_finite_number(count)
         ],
@@ -327,9 +327,9 @@ def prometheus_metrics(status):
     # The schema keywords best-effort answers were generated without.
     unenforced = status.get("structured_output", {}).get("keywords_not_enforced", {})
     family(
-        "splash_schema_keywords_not_enforced_total",
+        "plouf_schema_keywords_not_enforced_total",
         [
-            "splash_schema_keywords_not_enforced_total"
+            "plouf_schema_keywords_not_enforced_total"
             f'{{keyword="{label_value(keyword)}"}} {count}'
             for keyword, count in unenforced.items()
             if is_finite_number(count)
@@ -340,7 +340,7 @@ def prometheus_metrics(status):
     widths = status.get("scheduler", {}).get("decode_batches_by_width", {})
     for width, count in widths.items():
         if is_finite_number(count):
-            name = f"splash_scheduler_decode_{width}_total"
+            name = f"plouf_scheduler_decode_{width}_total"
             family(name, [f"{name} {count}"])
     for name, path in PROMETHEUS_SERIES.items():
         metric_value = value(path)

@@ -8,7 +8,7 @@
 #include <memory>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct DFlashDraftLayout;
 
@@ -61,4 +61,4 @@ inline constexpr std::string_view kDraftMaskEmbedding = "mask_embedding";
 // The bytes of every image of the draft checkpoint in directory.
 [[nodiscard]] uint64_t draftImageBytes(const std::filesystem::path &directory, const DFlashDraftLayout &layout);
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -51,7 +51,7 @@ moe_route_selection(device const float *scores, device const float *bias, device
   device const float *row_logits = Biased ? scores + ulong(row) * Slots : nullptr;
   if constexpr (Biased)
     row_scores[thread_index] = thread_index < params.route.experts
-                                   ? splash_sigmoid(row_logits[thread_index]) + bias[thread_index]
+                                   ? plouf_sigmoid(row_logits[thread_index]) + bias[thread_index]
                                    : -numeric_limits<float>::infinity();
   else
     row_scores[thread_index] =
@@ -84,7 +84,7 @@ moe_route_selection(device const float *scores, device const float *bias, device
         for (uint partial = 0; partial < Simdgroups; ++partial)
           total += scalar_partials[partial];
       selected[row_routes + route] = params.experts + thread_index;
-      routing_weights[row_routes + route] = SharedGate ? splash_sigmoid(total) : 1.0f;
+      routing_weights[row_routes + route] = SharedGate ? plouf_sigmoid(total) : 1.0f;
     }
   }
   if (simd_group != 0)
@@ -113,7 +113,7 @@ moe_route_selection(device const float *scores, device const float *bias, device
       lane_scores[best_slot] = -numeric_limits<float>::infinity();
     if (simd_lane == 0) {
       // A biased selection's winner's sigmoid weighs it; its bias only ranked it.
-      ordered[rank] = Biased ? splash_sigmoid(row_logits[winner]) : row_best;
+      ordered[rank] = Biased ? plouf_sigmoid(row_logits[winner]) : row_best;
       selected[row_routes + rank] = winner;
     }
   }
@@ -131,8 +131,8 @@ moe_route_selection(device const float *scores, device const float *bias, device
     } else {
       // A biased selection's ordered holds the sigmoids.
       for (uint other = 0; other < moe_route_top_k(params); ++other)
-        denominator += Biased ? ordered[other] : splash_sigmoid(ordered[other]);
-      routing_weights[row_routes + rank] = (Biased ? ordered[rank] : splash_sigmoid(ordered[rank])) /
+        denominator += Biased ? ordered[other] : plouf_sigmoid(ordered[other]);
+      routing_weights[row_routes + rank] = (Biased ? ordered[rank] : plouf_sigmoid(ordered[rank])) /
                                            (denominator + 1e-20f) * moe_route_scale(params);
     }
   }
@@ -164,9 +164,9 @@ inline void moe_route_select_biased(device const float *scores, device const flo
 // The router's fp32 scores (kernels/shared/gguf_float.metal) in rows of
 // Slots expert slots and, with a gated shared expert, the F32 shared-expert
 // scalar gate, each routing a compiled routing (ops::kCompiledMoeRoutings)
-// under its select suffix: the softmax one on SPLASH_MOE_EXPERT_SLOTS slots
-// or (_e512) SPLASH_MOE_WIDE_EXPERT_SLOTS, Qwen3.8-Flash-Next's 512 experts,
-// and Flint's on SPLASH_MOE_EXPERT_SLOTS, its 256.
+// under its select suffix: the softmax one on PLOUF_MOE_EXPERT_SLOTS slots
+// or (_e512) PLOUF_MOE_WIDE_EXPERT_SLOTS, Qwen3.8-Flash-Next's 512 experts,
+// and Flint's on PLOUF_MOE_EXPERT_SLOTS, its 256.
 #define MOE_ROUTE_SELECT_BODY(Slots, Router, Shared, SharedGate, input, shared_gate) \
     threadgroup float row_scores[Slots];                                       \
     threadgroup float ordered[Slots];                                          \
@@ -202,15 +202,15 @@ inline void moe_route_select_biased(device const float *scores, device const flo
       uint simd_group [[simdgroup_index_in_threadgroup]]) {                    \
     MOE_ROUTE_SELECT_BODY(Slots, Router, Shared, false, nullptr, nullptr)      \
   }
-MOE_ROUTE_SELECT_ENTRY(moe_route_select_f32, SPLASH_MOE_EXPERT_SLOTS, MoeRouter::Softmax, 1)
-MOE_ROUTE_SELECT_ENTRY(moe_route_select_f32_e512, SPLASH_MOE_WIDE_EXPERT_SLOTS, MoeRouter::Softmax, 1)
-MOE_ROUTE_SELECT_UNGATED_ENTRY(moe_route_select_f32_sigmoid_s2, SPLASH_MOE_EXPERT_SLOTS,
+MOE_ROUTE_SELECT_ENTRY(moe_route_select_f32, PLOUF_MOE_EXPERT_SLOTS, MoeRouter::Softmax, 1)
+MOE_ROUTE_SELECT_ENTRY(moe_route_select_f32_e512, PLOUF_MOE_WIDE_EXPERT_SLOTS, MoeRouter::Softmax, 1)
+MOE_ROUTE_SELECT_UNGATED_ENTRY(moe_route_select_f32_sigmoid_s2, PLOUF_MOE_EXPERT_SLOTS,
                                MoeRouter::SigmoidNormalized, 2)
 #undef MOE_ROUTE_SELECT_UNGATED_ENTRY
 #undef MOE_ROUTE_SELECT_ENTRY
 #undef MOE_ROUTE_SELECT_BODY
 
-// The biased selection on SPLASH_MOE_EXPERT_SLOTS slots.
+// The biased selection on PLOUF_MOE_EXPERT_SLOTS slots.
 kernel void moe_route_select_f32_sigmoid_biased_s0(device const float *scores [[buffer(0)]],
                                                    device const float *bias [[buffer(1)]],
                                                    device uint *selected [[buffer(2)]],
@@ -220,9 +220,9 @@ kernel void moe_route_select_f32_sigmoid_biased_s0(device const float *scores [[
                                                    uint thread_index [[thread_index_in_threadgroup]],
                                                    uint simd_lane [[thread_index_in_simdgroup]],
                                                    uint simd_group [[simdgroup_index_in_threadgroup]]) {
-  threadgroup float row_scores[SPLASH_MOE_EXPERT_SLOTS];
-  threadgroup float ordered[SPLASH_MOE_EXPERT_SLOTS];
-  moe_route_select_biased<SPLASH_MOE_EXPERT_SLOTS>(scores, bias, selected, routing_weights, p, group, thread_index,
+  threadgroup float row_scores[PLOUF_MOE_EXPERT_SLOTS];
+  threadgroup float ordered[PLOUF_MOE_EXPERT_SLOTS];
+  moe_route_select_biased<PLOUF_MOE_EXPERT_SLOTS>(scores, bias, selected, routing_weights, p, group, thread_index,
                                                    simd_lane, simd_group, row_scores, ordered);
 }
 
@@ -230,11 +230,11 @@ kernel void moe_route_select_f32_sigmoid_biased_s0(device const float *scores [[
 // past the last lane's rows, so in no lane's, which no lane verifies
 // (MoeGroupParams).
 template <uint Shared, bool Verified>
-inline bool moe_unverified_route(device const SplashLaneRows *lane_rows, constant MoeGroupParams &params,
+inline bool moe_unverified_route(device const PloufLaneRows *lane_rows, constant MoeGroupParams &params,
                                  uint route) {
   if (!Verified)
     return false;
-  const SplashLaneRows last = lane_rows[params.lanes - 1];
+  const PloufLaneRows last = lane_rows[params.lanes - 1];
   return route / (params.top_k + Shared) >= last.first + last.rows;
 }
 
@@ -253,7 +253,7 @@ template <uint Slots, uint Shared, bool Verified, bool LastOnly>
 inline void moe_group_routes_phase(
     device const uint *selected, device MoeTileDescriptor *tiles, device MoeTileCount *tile_count,
     device uint *grouped_routes, device uint *route_rows, device const uint *slots, device uint *expert_slots,
-    device const SplashLaneRows *lane_rows,
+    device const PloufLaneRows *lane_rows,
     constant MoeGroupParams &params, uint thread_index, uint simd_lane, uint simd_group,
     threadgroup atomic_uint *counts, threadgroup atomic_uint *cursors, threadgroup uint *first_rows,
     threadgroup uint4 *simd_totals) {
@@ -404,7 +404,7 @@ inline void moe_group_routes_phase(
       device uint *route_rows [[buffer(4)]],                                   \
       device const uint *slots [[buffer(5)]],                                  \
       device uint *expert_slots [[buffer(6)]],                                 \
-      device const SplashLaneRows *lane_rows [[buffer(7)]],                    \
+      device const PloufLaneRows *lane_rows [[buffer(7)]],                    \
       constant MoeGroupParams &params [[buffer(8)]],                           \
       uint thread_index [[thread_index_in_threadgroup]],                       \
       uint simd_lane [[thread_index_in_simdgroup]],                            \
@@ -413,16 +413,16 @@ inline void moe_group_routes_phase(
   }
 // Each for the shared slices of a compiled routing, under its slices suffix
 // (ops::kCompiledMoeRoutings), on the expert slots of its selection.
-MOE_GROUP_ROUTES_ENTRY(moe_group_routes, SPLASH_MOE_EXPERT_SLOTS, 1, false)
-MOE_GROUP_ROUTES_ENTRY(moe_group_routes_last, SPLASH_MOE_EXPERT_SLOTS, 1, true)
-MOE_GROUP_ROUTES_ENTRY(moe_group_routes_last_e512, SPLASH_MOE_WIDE_EXPERT_SLOTS, 1, true)
-MOE_GROUP_ROUTES_ENTRY(moe_group_routes_e512, SPLASH_MOE_WIDE_EXPERT_SLOTS, 1, false)
-MOE_GROUP_ROUTES_VERIFIED_ENTRY(moe_group_routes_verified, SPLASH_MOE_EXPERT_SLOTS, 1)
-MOE_GROUP_ROUTES_VERIFIED_ENTRY(moe_group_routes_verified_e512, SPLASH_MOE_WIDE_EXPERT_SLOTS, 1)
-MOE_GROUP_ROUTES_ENTRY(moe_group_routes_s2, SPLASH_MOE_EXPERT_SLOTS, 2, false)
-MOE_GROUP_ROUTES_VERIFIED_ENTRY(moe_group_routes_verified_s2, SPLASH_MOE_EXPERT_SLOTS, 2)
-MOE_GROUP_ROUTES_ENTRY(moe_group_routes_s0, SPLASH_MOE_EXPERT_SLOTS, 0, false)
-MOE_GROUP_ROUTES_VERIFIED_ENTRY(moe_group_routes_verified_s0, SPLASH_MOE_EXPERT_SLOTS, 0)
+MOE_GROUP_ROUTES_ENTRY(moe_group_routes, PLOUF_MOE_EXPERT_SLOTS, 1, false)
+MOE_GROUP_ROUTES_ENTRY(moe_group_routes_last, PLOUF_MOE_EXPERT_SLOTS, 1, true)
+MOE_GROUP_ROUTES_ENTRY(moe_group_routes_last_e512, PLOUF_MOE_WIDE_EXPERT_SLOTS, 1, true)
+MOE_GROUP_ROUTES_ENTRY(moe_group_routes_e512, PLOUF_MOE_WIDE_EXPERT_SLOTS, 1, false)
+MOE_GROUP_ROUTES_VERIFIED_ENTRY(moe_group_routes_verified, PLOUF_MOE_EXPERT_SLOTS, 1)
+MOE_GROUP_ROUTES_VERIFIED_ENTRY(moe_group_routes_verified_e512, PLOUF_MOE_WIDE_EXPERT_SLOTS, 1)
+MOE_GROUP_ROUTES_ENTRY(moe_group_routes_s2, PLOUF_MOE_EXPERT_SLOTS, 2, false)
+MOE_GROUP_ROUTES_VERIFIED_ENTRY(moe_group_routes_verified_s2, PLOUF_MOE_EXPERT_SLOTS, 2)
+MOE_GROUP_ROUTES_ENTRY(moe_group_routes_s0, PLOUF_MOE_EXPERT_SLOTS, 0, false)
+MOE_GROUP_ROUTES_VERIFIED_ENTRY(moe_group_routes_verified_s0, PLOUF_MOE_EXPERT_SLOTS, 0)
 #undef MOE_GROUP_ROUTES_VERIFIED_ENTRY
 #undef MOE_GROUP_ROUTES_ENTRY
 #undef MOE_GROUP_ROUTES_BODY
@@ -538,8 +538,8 @@ kernel void moe_combine_convolution(
     device const bfloat *expert_output [[buffer(0)]], device const uint *route_rows [[buffer(1)]],
     device const float *routing_weights [[buffer(2)]], device const bfloat *combine_residual [[buffer(3)]],
     device const float *taps [[buffer(4)]], device const float *residual [[buffer(5)]],
-    device bfloat *output [[buffer(6)]], device const SplashLaneRows *layout [[buffer(7)]],
-    device const SplashTreeRow *tree [[buffer(8)]], device bfloat *tape [[buffer(9)]],
+    device bfloat *output [[buffer(6)]], device const PloufLaneRows *layout [[buffer(7)]],
+    device const PloufTreeRow *tree [[buffer(8)]], device bfloat *tape [[buffer(9)]],
     constant MoeCombineConvolutionParams &params [[buffer(10)]], constant ulong *lanes [[buffer(11)]],
     uint2 group [[threadgroup_position_in_grid]], uint2 position [[thread_position_in_threadgroup]]) {
   constexpr int kStateRows = int(SHORT_CONVOLUTION_STATE_ROWS);
@@ -547,7 +547,7 @@ kernel void moe_combine_convolution(
   constant ShortConvolutionParams &p = params.convolution;
   const uint lane = group.y, row = position.y, c = group.x * MOE_COMBINE_CONVOLUTION_CHANNELS + position.x;
   if (lane >= p.sequences) return;
-  const SplashLaneRows rows = layout[lane];
+  const PloufLaneRows rows = layout[lane];
   if (ulong(rows.first) + rows.rows > p.rows) return;
   const bool live = row < rows.rows && c < p.channels;
   const uint packed = rows.first + row;
@@ -560,7 +560,7 @@ kernel void moe_combine_convolution(
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
   if (!live) return;
-  device const bfloat *state_in = splash_lane_buffer<const bfloat>(lanes, lane);
+  device const bfloat *state_in = plouf_lane_buffer<const bfloat>(lanes, lane);
   const auto at = [&](int t) -> bfloat {
     return t >= 0 ? combined[t][position.x] : state_in[ulong(kStateRows + t) * p.state_stride + column];
   };

@@ -18,7 +18,7 @@
 // holds every thread's element. `writes` is the threadgroup's, which every
 // thread reaches.
 template <uint QHeads, uint KHeads, uint HeadDim, bool Gated, bool Table, bool GatesAfterQueries = false>
-inline void splash_attention_output_row(bfloat value, device const bfloat *packed_qkv, device bfloat *hidden,
+inline void plouf_attention_output_row(bfloat value, device const bfloat *packed_qkv, device bfloat *hidden,
                                         device bfloat *table, device float *sums, ulong packed, ulong output,
                                         uint query_head, uint dimension, bool writes, threadgroup bfloat *pairs) {
   constexpr uint Width = QHeads * HeadDim;
@@ -32,7 +32,7 @@ inline void splash_attention_output_row(bfloat value, device const bfloat *packe
           GatesAfterQueries
               ? float(packed_qkv[packed * PackedStride + (QHeads + query_head) * HeadDim + dimension])
               : float(packed_qkv[packed * PackedStride + query_head * 2 * HeadDim + HeadDim + dimension]);
-      element = bfloat(float(value) * splash_sigmoid(gate));
+      element = bfloat(float(value) * plouf_sigmoid(gate));
     }
   }
   if (writes)

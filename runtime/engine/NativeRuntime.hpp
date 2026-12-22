@@ -14,7 +14,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // The clocks a native loop reads unless told others: the system clock in
 // Unix microseconds, which a request's absolute deadline is on, and the awake
@@ -208,4 +208,4 @@ private:
   std::string engineFailure_;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

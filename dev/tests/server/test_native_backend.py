@@ -831,7 +831,7 @@ class NativeBackendContractTests(unittest.TestCase):
         job = make_job()
         transport.submit(job)
         call = driven.calls[0]
-        transport.stop_reason = "Splash stopped restarting the engine"
+        transport.stop_reason = "Plouf stopped restarting the engine"
         original_close = driven.close
 
         def close_after_failure():
@@ -844,14 +844,14 @@ class NativeBackendContractTests(unittest.TestCase):
         kind, error = self.terminal(job)
         self.assertEqual(
             (kind, error.status, error.code, error.message),
-            ("error", 500, "engine_failed", "Splash stopped restarting the engine"),
+            ("error", 500, "engine_failed", "Plouf stopped restarting the engine"),
         )
 
     def test_a_request_not_yet_admitted_hears_why_the_engine_stopped(self):
         # The server closes as its engine's stop tells it to exit: a request
         # that arrives then is owed the reason too, not a retry.
         transport, _driven = self.make_transport()
-        transport.stop_reason = "Splash stopped restarting the engine"
+        transport.stop_reason = "Plouf stopped restarting the engine"
         transport.closing = True
         self.addCleanup(setattr, transport, "closing", False)
         refusal = transport.refusal()
@@ -1199,7 +1199,7 @@ class NativeBackendContractTests(unittest.TestCase):
         start = threading.Thread.start
 
         def gated_start(thread):
-            if thread.name == "splash-engine-recovery":
+            if thread.name == "plouf-engine-recovery":
                 starting.set()
                 if not release_start.wait(2.0):
                     raise TimeoutError("test did not release the worker start")

@@ -13,7 +13,7 @@ the Inkling-2-Mini oracle's golden vectors (as their README states it): each
 file's tokens, captures (bf16 [tokens, captured width]), block_anchor_position
 and, per block, logits_topk_ids/values, logits_top24_ids/values,
 selector_predecessor_ids, selector_capped, selector_margin and proposals,
-prefixed by the set graded (af4g64., the draft as Splash quantizes its
+prefixed by the set graded (af4g64., the draft as Plouf quantizes its
 projections, by default). The draft runs with bf16 activations and KV, as the
 rules assume. Rules, per block:
 - top-16 sets: an id in one list alone only within the 16th logit's

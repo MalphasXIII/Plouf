@@ -20,7 +20,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace splash::test {
+namespace plouf::test {
 
 struct TestClip final {
   // MPEG-4, or QuickTime where the name ends in .mov.
@@ -200,4 +200,4 @@ inline uint32_t clipFrameIndex(std::span<const uint8_t> rgb, uint32_t width, uin
   return index;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

@@ -14,7 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 enum class Phase : uint8_t {
   Queued,
@@ -625,4 +625,4 @@ private:
   std::array<model::FineLatencyHistogram, kUnitCauses> unitTimes_;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

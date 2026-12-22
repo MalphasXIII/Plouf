@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """fp32 reference forward of Muse Glimmer, read from a GGUF or a checkpoint.
 
-This is the executable specification Splash's Muse Glimmer target is graded
+This is the executable specification Plouf's Muse Glimmer target is graded
 against. It reads a GGUF of the ``muse-glimmer`` architecture with gguf-py,
 which also dequantizes its tensors, and runs the forward pass of the
 checkpoint's reference implementation entirely in numpy fp32, one layer and
@@ -34,7 +34,7 @@ weights:
 The rotation turns the adjacent pairs (2j, 2j + 1) of a head, the order this
 GGUF stores the rows of ``attn_q`` and ``attn_k`` in: its converter moved them
 there from the checkpoint's half-split pairs (j, j + 64), row 2j being the
-checkpoint's j and row 2j + 1 its 64 + j. Splash's target restores the
+checkpoint's j and row 2j + 1 its 64 + j. Plouf's target restores the
 checkpoint's order when it plans the GGUF's image and rotates half-split
 pairs, so the two read the file independently.
 
@@ -55,7 +55,7 @@ tower's left unread. A BF16 tensor is widened; an NVFP4 one (U8 codes, two a
 byte, the low nibble first; F8_E4M3 scales of each 16; an F32 weight_scale_2
 g) is dequantized exactly to fp32, each value ``e2m1(code) * e4m3(scale)``
 (exact in fp32) times g, rounded once. Its input_scale, the activations'
-scale of the FFN's W4A4, is not read: the model is served W4A16, as Splash
+scale of the FFN's W4A4, is not read: the model is served W4A16, as Plouf
 serves it. A fractional_q4 one (U8 codes, two a byte, the low nibble first;
 an F16 scale s and fractional zero point o of each group, 256 in its
 release) is its trained
@@ -77,7 +77,7 @@ after PEFT's base_model.model. and the text model's prefix) is read as
 use_rslora), in fp32. An adapter's rows are the checkpoint's: the update of
 q_proj and k_proj is moved to adjacent pairs where the model is a GGUF. The
 head's update lies under the multiplier and the cap, as its weight does.
-Splash applies the same update as it runs, without merging it. --lora runs
+Plouf applies the same update as it runs, without merging it. --lora runs
 the target alone: its draft keeps the head without the update.
 
     python dev/tools/muse_glimmer_reference.py MODEL.gguf|CHECKPOINT_DIR TOKENS OUT_DIR
@@ -111,7 +111,7 @@ tokens before it:
   Each draft layer's keys and values of those tokens are its own ``k_proj``
   and ``v_proj`` of that one row, the keys RMS-normed a head with ``k_norm``
   and rotated at the token's position;
-- a block is --draft-rows rows (8, the rows a Splash cycle drafts): the
+- a block is --draft-rows rows (8, the rows a Plouf cycle drafts): the
   token table's rows as stored, not normed, of the anchor and then of
   ``mask_token_id``, at the anchor's position and the ones after it;
 - a layer adds to the block's rows its attention of their
@@ -138,14 +138,14 @@ tokens before it:
 
 OUT_DIR then receives draft.json: the block's rows and, per anchor, its
 position, its token and, as ``teacher-logits --draft yes`` lays out the
-lattice of Splash's draft, the candidates (most likely first), their unary
+lattice of Plouf's draft, the candidates (most likely first), their unary
 scores and the edges [position][predecessor][candidate], and the proposals,
 the chain that takes the best-scored candidate after each one it took. With
 --draft-context FILE the target's forward does not run: the draft reads
 FILE's rows, fp32 [tokens, layers x hidden] as ``teacher-logits --captures
-yes`` writes them, in place of the reference's own, so that Splash's draft
+yes`` writes them, in place of the reference's own, so that Plouf's draft
 and this one read the same rows, and OUT_DIR receives draft.json alone. The
-draft's projections are read as stored; Splash rounds them to af4g64 when it
+draft's projections are read as stored; Plouf rounds them to af4g64 when it
 loads them. A draft this does not compute (causal blocks, a tensor that is
 not BF16, a block whose rows reach past its sliding window) is refused by
 name.

@@ -13,7 +13,7 @@
 // device lists (kernels/shared/attention_splits.metal): the same pages a split
 // for every lane, those of the least modeled time of the step's waves, taken
 // one after another here, over the parts of tiles that hold rows.
-namespace splash::test {
+namespace plouf::test {
 
 struct ListedSplits final {
   // A place of the list: split `index` of part `part` of lane `lane`.
@@ -31,7 +31,7 @@ struct ListedSplits final {
 };
 
 // `step`'s modeled time of `threadgroups` threadgroups of `per` pages each.
-inline uint64_t stepNanoseconds(const SplashAttentionTileCosts &tile, uint64_t threadgroups, uint64_t per) {
+inline uint64_t stepNanoseconds(const PloufAttentionTileCosts &tile, uint64_t threadgroups, uint64_t per) {
   const uint64_t cores = std::max(tile.cores, 1U), resident = std::max(tile.resident, 1U);
   // A wave of `live` threadgroups, each of whose pages takes longer for every
   // other threadgroup on the busiest core.
@@ -51,21 +51,21 @@ inline uint64_t stepNanoseconds(const SplashAttentionTileCosts &tile, uint64_t t
 
 // The list of `step` over the rows `layout` gives its lanes, each of which
 // holds none where they pass the lane cap or the command's.
-inline ListedSplits listedSplits(const SplashAttentionStepParams &step, std::span<const SplashLaneRows> layout) {
-  const uint32_t lanes = std::min<uint32_t>(step.lanes, SPLASH_MAXIMUM_BATCH_WIDTH);
-  const uint32_t tileParts = std::clamp<uint32_t>(step.parts, 1, SPLASH_ATTENTION_DENSE_PARTS);
-  const uint32_t partRows = SPLASH_ATTENTION_TILE_ROWS / tileParts;
-  const uint32_t most = std::min<uint32_t>(step.slots, SPLASH_ATTENTION_DISPATCH_SPLITS);
+inline ListedSplits listedSplits(const PloufAttentionStepParams &step, std::span<const PloufLaneRows> layout) {
+  const uint32_t lanes = std::min<uint32_t>(step.lanes, PLOUF_MAXIMUM_BATCH_WIDTH);
+  const uint32_t tileParts = std::clamp<uint32_t>(step.parts, 1, PLOUF_ATTENTION_DENSE_PARTS);
+  const uint32_t partRows = PLOUF_ATTENTION_TILE_ROWS / tileParts;
+  const uint32_t most = std::min<uint32_t>(step.slots, PLOUF_ATTENTION_DISPATCH_SPLITS);
   std::vector<uint32_t> parts(lanes), tiles(lanes), pages(lanes), own(lanes);
   uint32_t longest = 1, counts = 1;
   for (uint32_t lane = 0; lane < lanes; ++lane) {
     const auto [first, rows] = layout[lane];
-    const bool holds = rows <= std::min<uint32_t>(step.lane_cap, SPLASH_TARGET_VERIFY_ROWS) &&
+    const bool holds = rows <= std::min<uint32_t>(step.lane_cap, PLOUF_TARGET_VERIFY_ROWS) &&
                        uint64_t{first} + rows <= step.rows;
     parts[lane] = holds ? (rows + partRows - 1) / partRows : 0;
     tiles[lane] = (parts[lane] + tileParts - 1) / tileParts;
     pages[lane] = std::max(step.pages[lane], 1U);
-    own[lane] = std::clamp<uint32_t>(step.most_splits[lane], 1, SPLASH_ATTENTION_MAXIMUM_SPLITS);
+    own[lane] = std::clamp<uint32_t>(step.most_splits[lane], 1, PLOUF_ATTENTION_MAXIMUM_SPLITS);
     if (!parts[lane]) continue;
     longest = std::max(longest, pages[lane]);
     counts = std::max(counts, own[lane]);
@@ -93,7 +93,7 @@ inline ListedSplits listedSplits(const SplashAttentionStepParams &step, std::spa
     }
     best = step_;
   }
-  for (uint32_t split = 0; split < SPLASH_ATTENTION_MAXIMUM_SPLITS; ++split)
+  for (uint32_t split = 0; split < PLOUF_ATTENTION_MAXIMUM_SPLITS; ++split)
     for (uint32_t lane = 0; lane < lanes; ++lane)
       for (uint32_t part = 0; split < best.splits[lane] && part < parts[lane]; ++part)
         best.places.push_back({lane, part, split});
@@ -102,4 +102,4 @@ inline ListedSplits listedSplits(const SplashAttentionStepParams &step, std::spa
   return best;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Extents of extentPages pages, none allocated until the pool allocates
 // them (its runway first), as PageStorage, of bytesPerPage bytes a Full page
@@ -172,4 +172,4 @@ private:
     std::vector<std::optional<kv::PageForm>> forms_;
 };
 
-}  // namespace splash::test
+}  // namespace plouf::test

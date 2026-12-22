@@ -8,7 +8,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // The weight layers the loop's mixers adjust, in order.
@@ -50,7 +50,7 @@ public:
   [[nodiscard]] gguf::Image finish(const std::set<std::string> &unread) {
     for (const std::string &name : checkpoint_.names(""))
       if (!read_.contains(name) && !unread.contains(name))
-        throw WeightStoreError("the loop adapter holds a tensor Splash does not run: " + name);
+        throw WeightStoreError("the loop adapter holds a tensor Plouf does not run: " + name);
     return image_.finish();
   }
 
@@ -146,8 +146,8 @@ Qwen4LoopWeights readQwen4Loop(WeightFile &file, const Qwen4ExpLayout &layout) {
   Qwen4LoopWeights loop;
   // Its norms are of the epsilon their kernels compute alone
   // (ops::HyperConnection).
-  loop.exitNorm = readNorm(file, width, true, "loop-exit-norm", SPLASH_RMS_EPSILON);
-  loop.anchorNorm = readNorm(file, width, true, "loop-anchor-norm", SPLASH_RMS_EPSILON);
+  loop.exitNorm = readNorm(file, width, true, "loop-exit-norm", PLOUF_RMS_EPSILON);
+  loop.anchorNorm = readNorm(file, width, true, "loop-anchor-norm", PLOUF_RMS_EPSILON);
   ops::QuantizedSegment down = readFloatSegment(file, "loop-entry-down");
   loop.rank = down.outputSize;
   loop.entryDown = projection(std::move(down), loop.rank, 2 * width, "loop-entry-down");
@@ -155,7 +155,7 @@ Qwen4LoopWeights readQwen4Loop(WeightFile &file, const Qwen4ExpLayout &layout) {
   for (const uint32_t layer : mixerLayers(layout)) {
     Qwen4LoopMixer &mixer = loop.mixers.emplace_back();
     mixer.layer = layer;
-    mixer.norm = readNorm(file, width, true, "loop-mixer-norm", SPLASH_RMS_EPSILON);
+    mixer.norm = readNorm(file, width, true, "loop-mixer-norm", PLOUF_RMS_EPSILON);
     mixer.down = readProjection(file, loop.rank, width, "loop-mixer-down");
     mixer.up = readProjection(file, width, loop.rank, "loop-mixer-up");
   }
@@ -179,4 +179,4 @@ uint64_t qwen4LoopImageBytes(const std::filesystem::path &directory, const Qwen4
   return planImage(checkpoint, layout).bytes;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

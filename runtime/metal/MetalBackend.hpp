@@ -19,7 +19,7 @@
 @class NSError;
 #endif
 
-namespace splash::metal {
+namespace plouf::metal {
 
 enum class BufferStorage {
   Shared,
@@ -150,7 +150,7 @@ struct IndirectGrid {
 // kernel (three gates' weights, norms, scratch and outputs).
 inline constexpr size_t kInlineBufferBindings = 20;
 // Production dispatches bind at most two structs: their parameters, and a
-// dense attention's splits as its host lists them (SplashAttentionSplits).
+// dense attention's splits as its host lists them (PloufAttentionSplits).
 inline constexpr size_t kInlineBytesBindings = 2;
 // The most bytes setBytes passes, which bounds a dispatch's parameter struct
 // (CommandGraph::add) and its address table, to 512 addresses (AddressTable).
@@ -611,4 +611,4 @@ private:
   friend class BackendInstrumentation;
 };
 
-} // namespace splash::metal
+} // namespace plouf::metal

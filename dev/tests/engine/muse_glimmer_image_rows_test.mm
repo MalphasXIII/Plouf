@@ -58,12 +58,12 @@
 #include <string>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-namespace test_gguf = splash::test::gguf;
+namespace test_gguf = plouf::test::gguf;
 
 // The prompt: text, then the image's 51 tokens (a grid of 34x6 patches: a
 // whole window and a cut one), then text; the two-command run splits it
@@ -325,7 +325,7 @@ int main(int argc, char **argv) {
   }
   @autoreleasepool {
     try {
-      const test::TemporaryDirectory root("splash-muse-glimmer-image-rows");
+      const test::TemporaryDirectory root("plouf-muse-glimmer-image-rows");
       const model::ModelDescriptor descriptor = writeModel(root.path());
       require(descriptor.valid(), "the small Muse Glimmer's descriptor is not valid");
       metal::MetalBackend backend(argv[1]);

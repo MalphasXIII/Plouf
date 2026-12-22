@@ -33,7 +33,7 @@
 #include <string_view>
 #include <variant>
 
-namespace splash::model {
+namespace plouf::model {
 
 // Flint's sliding layers, a bit per layer (every layer attends): those from
 // layer 2 to 47 but every fourth from layer 5 (5, 9, ..., 45), which with
@@ -119,4 +119,4 @@ using FlintWeights = QwenTargetWeights<FlintLayout, FlintLayerWeights>;
 [[nodiscard]] const ops::BlockMoeWeights *qwenMoeBlock(const FlintLayerWeights &layer) noexcept;
 [[nodiscard]] std::optional<ops::SwiGluProjections> denseFfn(const FlintLayerWeights &layer) noexcept;
 
-} // namespace splash::model
+} // namespace plouf::model

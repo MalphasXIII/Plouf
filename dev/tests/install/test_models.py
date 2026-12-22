@@ -25,7 +25,7 @@ class InstallerTest(unittest.TestCase):
     """Selections, their links and the Hub cache pins that keep an
     installation's snapshots."""
 
-    MODEL_ID = "community/My-Splash.Model_1"
+    MODEL_ID = "community/My-Plouf.Model_1"
     REVISION = "a" * 40
 
     def setUp(self):
@@ -397,7 +397,7 @@ class InstallerTest(unittest.TestCase):
 
     def test_link_prints_the_selection_link_of_the_source_options(self):
         # make's MODEL_ROOT is this output; a relative draft folder names the
-        # installation splash serve --draft-model selects from the same folder.
+        # installation plouf serve --draft-model selects from the same folder.
         models = self.root / "models"
         draft = self.root / "draft"
         draft.mkdir()
@@ -427,7 +427,7 @@ class InstallerTest(unittest.TestCase):
             link = installer.selection_link(models.resolve(), arguments[1], **options)
             self.assertEqual(output.getvalue(), f"{link}\n")
 
-    def test_a_splash_package_is_refused_with_its_mlx_model(self):
+    def test_a_plouf_package_is_refused_with_its_mlx_model(self):
         models = self.root / "models"
         for name, replacement in installer.PACKAGE_REPLACEMENTS.items():
             with self.subTest(format=name):
@@ -448,8 +448,8 @@ class InstallerTest(unittest.TestCase):
                     )
                 self.assertEqual(result, 1)
                 self.assertIn(
-                    f"{self.MODEL_ID} is a Splash package, which Splash no longer "
-                    f"loads; serve the MLX model of its family instead: splash "
+                    f"{self.MODEL_ID} is a Plouf package, which Plouf no longer "
+                    f"loads; serve the MLX model of its family instead: plouf "
                     f"serve --model {replacement}",
                     errors.getvalue(),
                 )
@@ -488,6 +488,17 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(len(revisions), 2)
         self.assertTrue(all(revision.refs for revision in revisions))
 
+    def test_release_respects_another_applications_pin(self):
+        snapshot = self.snapshot_fixture()
+        pin = snapshot.parent.parent / "refs" / "other" / "owner" / snapshot.name
+        pin.parent.mkdir(parents=True)
+        pin.write_text(snapshot.name)
+        weight = snapshot / "model.bin"
+        weight.write_bytes(b"weights")
+        self.assertEqual(hub.release([weight], [], {"owner"}), 0)
+        self.assertEqual(weight.read_bytes(), b"weights")
+        self.assertEqual(pin.read_text(), snapshot.name)
+
     def test_an_existing_pin_needs_no_cache_write(self):
         snapshot = self.snapshot_fixture()
         destination = self.root / "models" / self.MODEL_ID
@@ -507,7 +518,7 @@ class InstallerTest(unittest.TestCase):
             side_effect=OSError(errno.ENOTSUP, "Operation not supported"),
         ):
             hub.pin(snapshot, self.MODEL_ID, destination)
-        refs = list((snapshot.parent.parent / "refs/splash").glob("*/*"))
+        refs = list((snapshot.parent.parent / "refs/plouf").glob("*/*"))
         self.assertEqual([ref.read_text() for ref in refs], [self.REVISION])
 
     def test_an_invalid_existing_pin_is_not_ignored(self):
@@ -691,7 +702,7 @@ class ScriptEntryTests(unittest.TestCase):
             "import runpy, tempfile, time\n"
             "from install import upstream\n"
             "def prepare(selection):\n"
-            "    with tempfile.TemporaryDirectory(prefix='splash-target-'):\n"
+            "    with tempfile.TemporaryDirectory(prefix='plouf-target-'):\n"
             "        print('started', flush=True)\n"
             "        time.sleep(30)\n"
             "upstream.prepare = prepare\n"

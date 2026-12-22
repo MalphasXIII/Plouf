@@ -13,22 +13,22 @@
 #include <string_view>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
-constexpr uint32_t kMaximumLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
-constexpr uint32_t kRows = SPLASH_DRAFT_QUERY_ROWS;
+constexpr uint32_t kMaximumLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
+constexpr uint32_t kRows = PLOUF_DRAFT_QUERY_ROWS;
 // A lane's RoPE rows hold its verify block's positions: its draft's rows take
 // the first kRows, and its context commit one per row it retains.
-constexpr uint32_t kRopeRows = SPLASH_TARGET_VERIFY_ROWS;
-constexpr uint32_t kWindow = SPLASH_DRAFT_SLIDING_WINDOW;
+constexpr uint32_t kRopeRows = PLOUF_TARGET_VERIFY_ROWS;
+constexpr uint32_t kWindow = PLOUF_DRAFT_SLIDING_WINDOW;
 constexpr uint32_t kThreads = metal::CommandGraph::kDefaultThreads;
-constexpr uint32_t kWindowThreads = SPLASH_DRAFT_CONTEXT_SIMDGROUPS * 32;
+constexpr uint32_t kWindowThreads = PLOUF_DRAFT_CONTEXT_SIMDGROUPS * 32;
 // Each split leaves a partial of its attention rows x (head dimensions + max
 // + sum) fp32 values behind the grouped queries.
-constexpr uint32_t kMostSplits = SPLASH_DRAFT_ATTENTION_MOST_SPLITS;
-constexpr uint64_t kPartialBytes = uint64_t{SPLASH_DRAFT_ATTENTION_ROWS} *
-                                   (SPLASH_DRAFT_HEAD_DIMENSION + 2) * sizeof(float);
+constexpr uint32_t kMostSplits = PLOUF_DRAFT_ATTENTION_MOST_SPLITS;
+constexpr uint64_t kPartialBytes = uint64_t{PLOUF_DRAFT_ATTENTION_ROWS} *
+                                   (PLOUF_DRAFT_HEAD_DIMENSION + 2) * sizeof(float);
 
 // Dispatch width of one surrounding phase per lane: one 256-thread group per
 // 256 elements and at least one group per whole-group task.
@@ -63,7 +63,7 @@ void requireContextInputs(const metal::MetalBuffer &contextKv,
                           uint64_t ropeRows, DraftAttentionShape shape) {
   requireBytes(contextKv, rows * (shape.qkvSize - shape.attentionSize) * 2, "draft context K/V");
   requireBytes(keyNorm, uint64_t{shape.headDimension} * 2, "draft key norm");
-  const uint64_t ropeBytes = ropeRows * SPLASH_DRAFT_ROPE_PAIRS * 4;
+  const uint64_t ropeBytes = ropeRows * PLOUF_DRAFT_ROPE_PAIRS * 4;
   requireBytes(ropeCos, ropeBytes, "draft RoPE cosine");
   requireBytes(ropeSin, ropeBytes, "draft RoPE sine");
 }
@@ -77,8 +77,8 @@ metal::DispatchSize windowGroups(const metal::MetalBuffer &context, const metal:
     throw std::invalid_argument("a context window holds one ring's rows");
   requireBytes(context, uint64_t{rows} * width * 2, "draft context rows");
   requireBytes(window, windowBytes, "draft context window");
-  const uint64_t tasks = uint64_t{rows} * (width / SPLASH_DRAFT_CONTEXT_GROUP);
-  return {(tasks + SPLASH_DRAFT_CONTEXT_SIMDGROUPS - 1) / SPLASH_DRAFT_CONTEXT_SIMDGROUPS, 1, 1};
+  const uint64_t tasks = uint64_t{rows} * (width / PLOUF_DRAFT_CONTEXT_GROUP);
+  return {(tasks + PLOUF_DRAFT_CONTEXT_SIMDGROUPS - 1) / PLOUF_DRAFT_CONTEXT_SIMDGROUPS, 1, 1};
 }
 
 void requireLanes(uint32_t lanes) {
@@ -89,7 +89,7 @@ void requireLanes(uint32_t lanes) {
 // A draft attention the kernels are built for (metal/abi/DraftAttention.h):
 // one of their head pairs, causal or not, over a hidden state of any whole
 // number of convolution groups.
-// The head pairs the draft kernels are compiled for (SPLASH_DRAFT_HEAD_PAIRS)
+// The head pairs the draft kernels are compiled for (PLOUF_DRAFT_HEAD_PAIRS)
 // and their kernels' name suffixes: a pair's, and its context writers', which
 // read the KV heads alone.
 struct CompiledDraftHeads final {
@@ -98,9 +98,9 @@ struct CompiledDraftHeads final {
   std::string_view suffix;
   std::string_view kvSuffix;
 };
-#define SPLASH_COMPILED_DRAFT_HEADS(q, kv, suffix, kv_suffix) CompiledDraftHeads{q, kv, #suffix, #kv_suffix},
-constexpr std::array kCompiledDraftHeads{SPLASH_DRAFT_HEAD_PAIRS(SPLASH_COMPILED_DRAFT_HEADS)};
-#undef SPLASH_COMPILED_DRAFT_HEADS
+#define PLOUF_COMPILED_DRAFT_HEADS(q, kv, suffix, kv_suffix) CompiledDraftHeads{q, kv, #suffix, #kv_suffix},
+constexpr std::array kCompiledDraftHeads{PLOUF_DRAFT_HEAD_PAIRS(PLOUF_COMPILED_DRAFT_HEADS)};
+#undef PLOUF_COMPILED_DRAFT_HEADS
 
 const CompiledDraftHeads *compiledHeads(DraftAttentionShape shape) {
   for (const CompiledDraftHeads &compiled : kCompiledDraftHeads)
@@ -109,12 +109,12 @@ const CompiledDraftHeads *compiledHeads(DraftAttentionShape shape) {
 }
 
 // Whether the kernels that compute a shape's q/k norms are compiled for
-// their epsilon: every pair's for SPLASH_RMS_EPSILON, and the first pair's
+// their epsilon: every pair's for PLOUF_RMS_EPSILON, and the first pair's
 // for 1e-5 as well (metal/abi/DraftAttention.h).
 bool normsCompiled(DraftAttentionShape shape) {
-  return shape.epsilon == SPLASH_RMS_EPSILON ||
-         (shape.epsilon == SPLASH_RMS_EPSILON_E5 && shape.queryHeads == SPLASH_DRAFT_QUERY_HEADS &&
-          shape.kvHeads == SPLASH_DRAFT_KV_HEADS);
+  return shape.epsilon == PLOUF_RMS_EPSILON ||
+         (shape.epsilon == PLOUF_RMS_EPSILON_E5 && shape.queryHeads == PLOUF_DRAFT_QUERY_HEADS &&
+          shape.kvHeads == PLOUF_DRAFT_KV_HEADS);
 }
 
 void requireCompiledShape(DraftAttentionShape shape) {
@@ -124,10 +124,10 @@ void requireCompiledShape(DraftAttentionShape shape) {
                                      draft_attention_width(shape.queryHeads),
                                      shape.queryHeads,
                                      shape.kvHeads,
-                                     SPLASH_DRAFT_HEAD_DIMENSION,
+                                     PLOUF_DRAFT_HEAD_DIMENSION,
                                      shape.causal,
                                      shape.epsilon};
-  if (!shape.hiddenSize || shape.hiddenSize % SPLASH_DRAFT_CONVOLUTION_GROUP ||
+  if (!shape.hiddenSize || shape.hiddenSize % PLOUF_DRAFT_CONVOLUTION_GROUP ||
       !compiledHeads(shape) || shape != compiled || !normsCompiled(shape))
     throw std::invalid_argument("unsupported compiled draft attention shape");
 }
@@ -189,7 +189,7 @@ void DraftAttention::addConvolution(metal::CommandGraph &graph,
   requireBytes(buffers.residual, workspace.convolutionBytes, "draft convolution residual");
   requireBytes(buffers.dynamic, uint64_t{lanes} * kRows * shape.dynamicSize * 2, "draft dynamic convolution");
   requireBytes(buffers.weights,
-               uint64_t{SPLASH_DRAFT_CONVOLUTION_STAGES} * SPLASH_DRAFT_CONVOLUTION_TAPS * shape.hiddenSize * 2,
+               uint64_t{PLOUF_DRAFT_CONVOLUTION_STAGES} * PLOUF_DRAFT_CONVOLUTION_TAPS * shape.hiddenSize * 2,
                "draft convolution weight");
   const DraftConvBatchParams params{finish, shape.hiddenSize};
   graph.add("draft_conv",
@@ -216,7 +216,7 @@ void DraftAttention::addPrepare(metal::CommandGraph &graph,
   requireBytes(buffers.queryValues, workspace.queryValuesBytes, "draft query values");
   requireBytes(buffers.queryNorm, uint64_t{shape.headDimension} * 2, "draft query norm");
   requireBytes(buffers.keyNorm, uint64_t{shape.headDimension} * 2, "draft key norm");
-  const uint64_t ropeBytes = (uint64_t{lanes - 1} * kRopeRows + kRows) * SPLASH_DRAFT_ROPE_PAIRS * 4;
+  const uint64_t ropeBytes = (uint64_t{lanes - 1} * kRopeRows + kRows) * PLOUF_DRAFT_ROPE_PAIRS * 4;
   requireBytes(buffers.ropeCos, ropeBytes, "draft RoPE cosine");
   requireBytes(buffers.ropeSin, ropeBytes, "draft RoPE sine");
   const std::string kernel = normKernelName("draft_attention_qkv", shape, buffers.queryNorm);
@@ -254,7 +254,7 @@ void DraftAttention::writeLengths(const metal::MetalBuffer &lengths, std::span<c
   requireBytes(lengths, sizeof(DraftAttentionBatchParams), "draft attention lengths");
   DraftAttentionBatchParams params{kWindow, lanes, plan.splits(), {}};
   for (uint32_t lane = 0; lane < lanes; ++lane) {
-    if (cacheLengths[lane] > SPLASH_MAXIMUM_CONTEXT_TOKENS)
+    if (cacheLengths[lane] > PLOUF_MAXIMUM_CONTEXT_TOKENS)
       throw std::invalid_argument("draft attention cache length exceeds limit");
     params.cache_length[lane] = cacheLengths[lane];
   }
@@ -272,14 +272,14 @@ void DraftAttention::addAhead(metal::CommandGraph &graph, metal::MetalBuffer ret
   if (starts.size() != lanes)
     throw std::invalid_argument("a draft's step ahead takes a start position a lane");
   requireBytes(retained, uint64_t{lanes} * sizeof(uint32_t), "draft ahead retained counts");
-  requireBytes(laneRows, uint64_t{lanes} * sizeof(SplashLaneRows), "draft ahead lane rows");
+  requireBytes(laneRows, uint64_t{lanes} * sizeof(PloufLaneRows), "draft ahead lane rows");
   requireBytes(tokens, uint64_t{lanes} * kRows * sizeof(uint32_t), "draft ahead tokens");
   requireBytes(positions, uint64_t{lanes} * kRopeRows * sizeof(uint32_t), "draft ahead positions");
   requireBytes(lengths, sizeof(DraftAttentionBatchParams), "draft attention lengths");
   DraftAheadParams params{lanes, maskToken, kWindow, plan.splits(),
                           static_cast<uint32_t>(outputTokens.sizeBytes() / sizeof(uint32_t)), {}};
   for (uint32_t lane = 0; lane < lanes; ++lane) {
-    if (starts[lane] > SPLASH_MAXIMUM_CONTEXT_TOKENS)
+    if (starts[lane] > PLOUF_MAXIMUM_CONTEXT_TOKENS)
       throw std::invalid_argument("draft attention cache length exceeds limit");
     params.position[lane] = starts[lane];
   }
@@ -341,7 +341,7 @@ void DraftAttention::addContextCommit(
 }
 
 uint64_t DraftAttention::contextWindowBytes(uint32_t width) {
-  if (!width || width % SPLASH_DRAFT_CONTEXT_GROUP)
+  if (!width || width % PLOUF_DRAFT_CONTEXT_GROUP)
     throw std::invalid_argument("draft context rows are whole 64-value groups");
   return draft_context_window_bytes(width);
 }
@@ -363,7 +363,7 @@ void DraftAttention::addWindowCommit(metal::CommandGraph &graph,
                                      uint32_t contextRows, uint32_t rows,
                                      uint32_t startPosition, uint32_t width) {
   // A grid of the rows it stores, of a lane's rows of the step.
-  if (!rows || rows > SPLASH_TARGET_VERIFY_ROWS || rows > contextRows)
+  if (!rows || rows > PLOUF_TARGET_VERIFY_ROWS || rows > contextRows)
     throw std::invalid_argument("invalid draft context window commit");
   requireBytes(context, uint64_t{contextRows} * width * 2, "draft context rows");
   const metal::DispatchSize groups = windowGroups(context, window, rows, width);
@@ -383,4 +383,4 @@ void DraftAttention::addWindowLoad(metal::CommandGraph &graph,
             DraftContextWindowParams{rows, startPosition, width}, groups, {kWindowThreads, 1, 1});
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

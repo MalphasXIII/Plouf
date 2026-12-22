@@ -1,6 +1,6 @@
-# The models Splash suggests, best first: the desktop app offers them and shell
+# The models Plouf suggests, best first: the desktop app offers them and shell
 # completion completes them. MODEL<TAB>NAME<TAB>MEMORY<TAB>SIZE<TAB>ABOUT: the
-# ID splash serve --model takes, the model's name, the smallest Mac memory in
+# ID plouf serve --model takes, the model's name, the smallest Mac memory in
 # GB the variant is meant for, its download in whole GB (the model, its vision
 # projector if it has one, and its DFlash2 draft), and a few words for choosing
 # among the models, the same for every variant of a name. The app offers, per

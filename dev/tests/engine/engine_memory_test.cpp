@@ -24,31 +24,31 @@
 #include <stdexcept>
 #include <utility>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 using benchmark::draftContextRows;
-using splash::test::cacheBlocksUnderDiskStates;
-using splash::test::capturedStates;
-using splash::test::constrainedRequest;
-using splash::test::demoteState;
-using splash::test::Events;
-using splash::test::Executor;
-using splash::test::GovernedHost;
-using splash::test::guardReleases;
-using splash::test::idle;
-using splash::test::OffloadControl;
-using splash::test::OffloadState;
-using splash::test::request;
-using splash::test::runUntilIdle;
-using splash::test::runUntilStatesHeld;
-using splash::test::Spilling;
-using splash::test::State;
-using splash::test::tickUntil;
+using plouf::test::cacheBlocksUnderDiskStates;
+using plouf::test::capturedStates;
+using plouf::test::constrainedRequest;
+using plouf::test::demoteState;
+using plouf::test::Events;
+using plouf::test::Executor;
+using plouf::test::GovernedHost;
+using plouf::test::guardReleases;
+using plouf::test::idle;
+using plouf::test::OffloadControl;
+using plouf::test::OffloadState;
+using plouf::test::request;
+using plouf::test::runUntilIdle;
+using plouf::test::runUntilStatesHeld;
+using plouf::test::Spilling;
+using plouf::test::State;
+using plouf::test::tickUntil;
 
 namespace {
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // The engine's limit reached: the rest of it holds other memory (the
 // weights), so that every allocation through `host`'s governor is refused
@@ -1893,7 +1893,7 @@ void testColdRetryRechecksImageCapacity() {
   const auto withImage = [](uint64_t id, uint32_t tokens) {
     auto value = request(id, std::vector<uint32_t>(tokens, 247));
     value.images = {{8, 16, 8, 8, 0x1111, 0x2222}};
-    value.imagePixels.assign(value.images.front().pixelBytes(splash::ops::kImagePatchPixels), 1);
+    value.imagePixels.assign(value.images.front().pixelBytes(plouf::ops::kImagePatchPixels), 1);
     return value;
   };
   engine.submit(withImage(1, 65));
@@ -1938,7 +1938,7 @@ void testADroppedLeaseAsksForTheOmittedImagesPixels() {
   guardReleases(storage, engine);
   const std::vector<uint32_t> prompt(65, 247);
   const ImageSpan image{8, 16, 8, 8, 0x1111, 0x2222};
-  const std::vector<uint8_t> pixels(image.pixelBytes(splash::ops::kImagePatchPixels), 1);
+  const std::vector<uint8_t> pixels(image.pixelBytes(plouf::ops::kImagePatchPixels), 1);
   auto withImage = [&](uint64_t id, bool omitted) {
     EngineRequest result = request(id, prompt);
     result.images = {image};
@@ -3688,7 +3688,7 @@ void testAResumeWithoutTheImagesPrefixAsksForItsPixels() {
     value.images = {{8, 16, 8, 8, 0x1111, 0x2222}};
     value.images[0].pixelsOmitted = omitted;
     if (!omitted)
-      value.imagePixels.assign(value.images[0].pixelBytes(splash::ops::kImagePatchPixels), 1);
+      value.imagePixels.assign(value.images[0].pixelBytes(plouf::ops::kImagePatchPixels), 1);
     return value;
   };
   double now = 1;
@@ -3737,7 +3737,7 @@ void testAResumeWithoutTheImagesPrefixAsksForItsPixels() {
               host.governor.ledger().claims().size() == claims,
           "a resume without its image's pixels or the prefix holding it took memory before it had them");
   require(engine.nextWakeupMilliseconds() == 100'000, "a suspended lane kept a retry while waiting for pixels");
-  engine.providePixels(2, 0, std::vector<uint8_t>(ImageSpan{8, 16, 8, 8}.pixelBytes(splash::ops::kImagePatchPixels), 1));
+  engine.providePixels(2, 0, std::vector<uint8_t>(ImageSpan{8, 16, 8, 8}.pixelBytes(plouf::ops::kImagePatchPixels), 1));
   for (const double end = now + 5000; now < end && !idle(engine); ++now)
     static_cast<void>(engine.tick(now));
   require(idle(engine) && executor.resumptions == 1 && events.completedCount == 2 && events.failures.empty(),
@@ -3764,7 +3764,7 @@ void testAResumeLettingItsPrefixGoAsksForItsPixels() {
       value.images = {{8, 16, 8, 8, 0x1111, 0x2222}};
       value.images[0].pixelsOmitted = leaveOut;
       if (!leaveOut)
-        value.imagePixels.assign(value.images[0].pixelBytes(splash::ops::kImagePatchPixels), 1);
+        value.imagePixels.assign(value.images[0].pixelBytes(plouf::ops::kImagePatchPixels), 1);
       return value;
     };
     double now = 1;
@@ -3809,7 +3809,7 @@ void testAResumeLettingItsPrefixGoAsksForItsPixels() {
             "a resume without its image's pixels that lets its prefix go took memory before it had them: omitted " +
                 std::to_string(omitted));
     engine.providePixels(
-        2, 0, std::vector<uint8_t>(ImageSpan{8, 16, 8, 8}.pixelBytes(splash::ops::kImagePatchPixels), 1));
+        2, 0, std::vector<uint8_t>(ImageSpan{8, 16, 8, 8}.pixelBytes(plouf::ops::kImagePatchPixels), 1));
     for (const double end = now + 5000; now < end && !idle(engine); ++now)
       static_cast<void>(engine.tick(now));
     require(idle(engine) && events.failedCount == 0 && events.completedCount == 2 && executor.resumptions == 1,
@@ -3840,7 +3840,7 @@ void testAResumeWhoseImageNoLongerFitsKeepsItsPrefix() {
   const auto withImage = [](uint64_t id) {
     EngineRequest value = request(id, std::vector<uint32_t>(4097, 5));
     value.images = {{8, 16, 8, 8, 0x1111, 0x2222}};
-    value.imagePixels.assign(value.images[0].pixelBytes(splash::ops::kImagePatchPixels), 1);
+    value.imagePixels.assign(value.images[0].pixelBytes(plouf::ops::kImagePatchPixels), 1);
     return value;
   };
   double now = 1;

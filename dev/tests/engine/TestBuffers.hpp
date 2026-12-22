@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A shared, unlabeled buffer of `bytes` bytes, the kind tests allocate.
 inline metal::MetalBuffer sharedBuffer(metal::MetalBackend &backend, uint64_t bytes) {
@@ -66,4 +66,4 @@ void requireExtents(metal::MetalBackend &backend, std::span<const BufferExtent> 
                   });
 }
 
-} // namespace splash::test
+} // namespace plouf::test

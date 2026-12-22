@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace splash {
+namespace plouf {
 
 // On overflow, the result is left untouched.
 [[nodiscard]] inline bool checkedAdd(uint64_t left, uint64_t right,
@@ -74,4 +74,4 @@ inline constexpr uint64_t kSlotReadAlignmentBytes = 4 * 1024;
   return (bytes + kHostPageBytes - 1) & ~(kHostPageBytes - 1);
 }
 
-} // namespace splash
+} // namespace plouf

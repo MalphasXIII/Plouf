@@ -19,13 +19,13 @@
 #include <utility>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::capturedStderr;
-using splash::test::require;
+using plouf::test::capturedStderr;
+using plouf::test::require;
 
 // The 27B's plan, or with another KV layout and a spill plan.
 EngineMemoryPlan plan(const kv::Layout &kvLayout = kv::Layout{16, 4, 256}, const KvSpillPlan &spill = {}) {

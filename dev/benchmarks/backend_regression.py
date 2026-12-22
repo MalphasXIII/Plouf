@@ -1,7 +1,7 @@
 """Compare a candidate build with a baseline build on one installed model.
 
 Run as ``python -m dev.benchmarks.backend_regression --baseline CHECKOUT
---model-root MODEL_ROOT``. Each checkout's build/ holds splash.metallib,
+--model-root MODEL_ROOT``. Each checkout's build/ holds plouf.metallib,
 engine-tests/backend-benchmark and engine-tests/weight-digests. The native
 benchmark's decode, partial, short and transcripts scenarios run in one model
 load a round, in ABBA order (baseline, candidate, candidate, baseline), on
@@ -77,7 +77,7 @@ SCENARIOS = ("decode", "partial", "short", "transcripts")
 WIDTHS = (1, 2, 3, 4)
 ACCEPTANCE_TOLERANCE = 0.02
 BENCHMARK = Path("build/engine-tests/backend-benchmark")
-METALLIB = Path("build/splash.metallib")
+METALLIB = Path("build/plouf.metallib")
 PARTIAL = ("partial_4k_cold", "partial_4k_seed", "partial_4k_hit")
 # The rows of the short scenario's cold prefills, one chunk each.
 SHORT = (480, 512, 544, 640, 672, 1024, 1536, 2016)

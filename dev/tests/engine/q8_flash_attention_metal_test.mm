@@ -26,8 +26,8 @@
 #include <string>
 #include <vector>
 
-using namespace splash::kv;
-using splash::test::HostKvExtents;
+using namespace plouf::kv;
+using plouf::test::HostKvExtents;
 
 namespace {
 
@@ -35,7 +35,7 @@ namespace {
 constexpr uint32_t kStride = kPageTokens;
 constexpr uint32_t kQueryStride = kStride;
 constexpr uint32_t kRows = kAttentionTileRows;
-static_assert(kRows == splash::ops::kNarrowLaneRows, "a lane of the narrow cap's rows is one tile");
+static_assert(kRows == plouf::ops::kNarrowLaneRows, "a lane of the narrow cap's rows is one tile");
 
 // The production GQA geometries, every family's (TestFamilies.hpp). The
 // group size selects the kernel specialization, which the plans name
@@ -43,19 +43,19 @@ static_assert(kRows == splash::ops::kNarrowLaneRows, "a lane of the narrow cap's
 // attend through block lists, bound before their parameters, and read
 // token-major values; a group of more than eight runs each tile in parts,
 // each a threadgroup of the split with partial slots of its own
-// (splash_attention_tile_part). A lane's tile is a verify step's, which the
-// sparse kernels run in SPLASH_SPARSE_PARTS parts, each a threadgroup of its
+// (plouf_attention_tile_part). A lane's tile is a verify step's, which the
+// sparse kernels run in PLOUF_SPARSE_PARTS parts, each a threadgroup of its
 // rows over the split's entries of its own list. A dense geometry also runs
 // its INT8-query entries (q8q).
 struct Shape {
   uint32_t kvHeads;
   uint32_t queryHeadsPerKvHead;
-  splash::kv::Reads reads;
+  plouf::kv::Reads reads;
   bool int8Queries = false;
   uint32_t queryHeads() const { return kvHeads * queryHeadsPerKvHead; }
   uint32_t fusedRows() const { return kRows * queryHeadsPerKvHead; }
-  bool sparse() const { return reads == splash::kv::Reads::SelectedBlocks; }
-  uint32_t parts() const { return sparse() ? 1 : SPLASH_ATTENTION_TILE_PARTS(queryHeadsPerKvHead); }
+  bool sparse() const { return reads == plouf::kv::Reads::SelectedBlocks; }
+  uint32_t parts() const { return sparse() ? 1 : PLOUF_ATTENTION_TILE_PARTS(queryHeadsPerKvHead); }
   // The partial of a fused row of the tile of KV head `head` from split
   // `split` of `slotSplits`: [KV head][part][split][part's fused row].
   uint64_t partialRow(uint32_t head, uint32_t slotSplits, uint32_t split, uint32_t row) const {
@@ -64,7 +64,7 @@ struct Shape {
   }
   Layout layout() const {
     return {.attentionLayers = 1, .kvHeads = kvHeads, .headDimension = kHeadDimension,
-            .valuesTokenMajor = splash::kv::valuesTokenMajorFor(reads), .reads = reads};
+            .valuesTokenMajor = plouf::kv::valuesTokenMajorFor(reads), .reads = reads};
   }
   // The split and reduce entries, as the plans name them.
   std::string split() const { return plan().splitPipeline(); }
@@ -72,45 +72,45 @@ struct Shape {
 
 private:
   // A plan of a lane's rows, with INT8 queries in every split or none.
-  splash::ops::AttentionPlan plan() const {
-    const std::array lane{splash::ops::PagedAttention::chunkParams(0, kRows, kStride, 1)};
-    return splash::ops::PagedAttention::plan(
-        lane, queryHeads(), layout(), splash::test::attentionRow(int8Queries ? 1U : splash::ops::kNever),
-        splash::ops::Int8Activations::On,
-        splash::ops::PagedAttention::workspace(kAttentionMaximumSplits, queryHeads(), layout()),
-        splash::ops::StepKind::Decode);
+  plouf::ops::AttentionPlan plan() const {
+    const std::array lane{plouf::ops::PagedAttention::chunkParams(0, kRows, kStride, 1)};
+    return plouf::ops::PagedAttention::plan(
+        lane, queryHeads(), layout(), plouf::test::attentionRow(int8Queries ? 1U : plouf::ops::kNever),
+        plouf::ops::Int8Activations::On,
+        plouf::ops::PagedAttention::workspace(kAttentionMaximumSplits, queryHeads(), layout()),
+        plouf::ops::StepKind::Decode);
   }
 };
 const std::vector<Shape> kShapes = [] {
   std::vector<Shape> shapes;
-  for (const splash::test::AttentionGeometry &geometry : splash::test::familyAttentionGeometries()) {
+  for (const plouf::test::AttentionGeometry &geometry : plouf::test::familyAttentionGeometries()) {
     shapes.push_back({geometry.kvHeads, geometry.queryHeads / geometry.kvHeads, geometry.reads});
-    if (geometry.reads == splash::kv::Reads::EveryPage)
+    if (geometry.reads == plouf::kv::Reads::EveryPage)
       shapes.push_back({geometry.kvHeads, geometry.queryHeads / geometry.kvHeads, geometry.reads, true});
   }
   return shapes;
 }();
 
-using splash::test::require;
+using plouf::test::require;
 
 // A decode lane's tile: 32 splits until it reads more than 16 pages a split,
 // one per 16 pages after, at most kAttentionMaximumSplits.
 uint32_t laneSplits(uint32_t history) {
-  const std::array lane{splash::ops::PagedAttention::chunkParams(history, kRows, kStride,
+  const std::array lane{plouf::ops::PagedAttention::chunkParams(history, kRows, kStride,
                                                                  (history + kRows + kPageTokens - 1) / kPageTokens)};
-  const splash::kv::Layout layout{.attentionLayers = 1, .kvHeads = 4, .headDimension = kHeadDimension};
-  return splash::ops::PagedAttention::plan(lane, 24, layout, splash::ops::kApple10Attention,
-                                           splash::ops::Int8Activations::On,
-                                           splash::ops::PagedAttention::workspace(kAttentionMaximumSplits, 24, layout),
-                                           splash::ops::StepKind::Decode)
+  const plouf::kv::Layout layout{.attentionLayers = 1, .kvHeads = 4, .headDimension = kHeadDimension};
+  return plouf::ops::PagedAttention::plan(lane, 24, layout, plouf::ops::kApple10Attention,
+                                           plouf::ops::Int8Activations::On,
+                                           plouf::ops::PagedAttention::workspace(kAttentionMaximumSplits, 24, layout),
+                                           plouf::ops::StepKind::Decode)
       .sequences()[0]
       .splits;
 }
 
 void testContract() {
   ChunkedPrefillParams finalCycle{
-      splash::kv::kMaximumLogicalTokens - 1, SPLASH_TARGET_VERIFY_ROWS, kStride,
-      (splash::kv::kMaximumPhysicalTokens + kPageTokens - 1) / kPageTokens};
+      plouf::kv::kMaximumLogicalTokens - 1, PLOUF_TARGET_VERIFY_ROWS, kStride,
+      (plouf::kv::kMaximumPhysicalTokens + kPageTokens - 1) / kPageTokens};
   require(chunkedPrefillValidationError(finalCycle).empty(),
           "the final cycle's verification rows exceeded physical KV scratch");
   require(laneSplits(0) == 32 && laneSplits(16 * 1024) == 33 && laneSplits(131072) == kAttentionMaximumSplits,
@@ -208,7 +208,7 @@ constexpr uint32_t kLayer = 1;
 // before it.
 struct Case {
   Shape shape;
-  SplashAttentionSequence params;
+  PloufAttentionSequence params;
   // Page ids, and their entries for the kernels.
   std::vector<uint32_t> pageTable;
   id<MTLBuffer> pageTableBuffer;
@@ -217,15 +217,15 @@ struct Case {
   std::unique_ptr<HostKvExtents> pool;
   id<MTLBuffer> queries;
   // QSA block masks (group of twelve only): maskWords words per row of the
-  // rows' attended blocks of SPLASH_ATTENTION_BLOCK_TOKENS tokens; none when
+  // rows' attended blocks of PLOUF_ATTENTION_BLOCK_TOKENS tokens; none when
   // maskWords is 0.
   std::vector<uint32_t> mask;
   uint32_t maskWords = 0;
-  // The rows' places as a tree (metal/abi/VerifyTree.h, SplashAttentionParams
+  // The rows' places as a tree (metal/abi/VerifyTree.h, PloufAttentionParams
   // ::trees): a row sees, of the rows, its ancestors and itself; empty for
   // rows that attend causally. Through QSA masks a tree's row sees only
   // those of them its row mask holds (ops::AttentionBlocks::rowMasks).
-  std::vector<SplashTreeRow> tree;
+  std::vector<PloufTreeRow> tree;
   std::vector<uint32_t> rowMasks;
   // The token whose patterns each slot's K/V hold and the row whose query
   // each row holds: themselves, or for a chain of a tree's path its rows'.
@@ -238,7 +238,7 @@ struct Case {
   uint32_t queryRow(uint32_t row) const { return queryRows.empty() ? row : queryRows[row]; }
   bool attends(uint32_t row, uint32_t token) const {
     if (!maskWords) return true;
-    const uint32_t block = token / SPLASH_ATTENTION_BLOCK_TOKENS;
+    const uint32_t block = token / PLOUF_ATTENTION_BLOCK_TOKENS;
     return (mask[uint64_t{row} * maskWords + block / 32] >> (block % 32)) & 1u;
   }
   bool onPath(uint32_t row, uint32_t token) const {
@@ -287,7 +287,7 @@ Case makeCase(id<MTLDevice> device, Shape shape, uint32_t committed,
   result.pool = std::make_unique<HostKvExtents>(layout, geometry.extentPages,
                                                 std::move(extents));
   result.pageTable = HostKvExtents::mixedPages(spread, pages, committed + activeRows);
-  result.pageTableBuffer = makeBuffer(device, pages * sizeof(SplashKvPage));
+  result.pageTableBuffer = makeBuffer(device, pages * sizeof(PloufKvPage));
   result.pool->writeTable(result.pageTable, result.pageTableBuffer.contents);
   result.params = {.committed_tokens = committed,
                    .row_bound = activeRows,
@@ -314,7 +314,7 @@ Case oneExtentCopy(id<MTLDevice> device, const Case &data) {
   const uint64_t dataBytes = layout.dataBytesPerLayerPage();
   const uint64_t scaleBytes = layout.scaleBytesPerLayerPage();
   for (uint32_t page = 0; page < data.pageTable.size(); ++page)
-    for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor)
+    for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor)
       std::memcpy(result.slab<std::byte>(tensor, page), data.slab<std::byte>(tensor, page),
                   tensor % 2 ? scaleBytes : dataBytes);
   std::memcpy(result.queries.contents, data.queries.contents, data.queries.length);
@@ -335,16 +335,16 @@ constexpr uint32_t kQsaJunkLists = 3;
 // The block list of the case's tile's part `part` (metal/abi/PagedAttention.h):
 // each block of its rows' history that one of them attends, with their bits.
 std::vector<uint32_t> blockList(const Case &data, uint32_t part) {
-  constexpr uint32_t kBlockTokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+  constexpr uint32_t kBlockTokens = PLOUF_ATTENTION_BLOCK_TOKENS;
   const uint32_t history = (data.params.committed_tokens + data.params.row_bound + kBlockTokens - 1) / kBlockTokens;
-  const uint32_t first = part * SPLASH_ATTENTION_LIST_ROWS,
-                 end = std::min(data.params.row_bound, first + SPLASH_ATTENTION_LIST_ROWS);
+  const uint32_t first = part * PLOUF_ATTENTION_LIST_ROWS,
+                 end = std::min(data.params.row_bound, first + PLOUF_ATTENTION_LIST_ROWS);
   std::vector<uint32_t> result;
   for (uint32_t block = 0; block < history; ++block) {
     uint32_t rows = 0;
     for (uint32_t row = first; row < end; ++row)
       rows |= uint32_t(data.attends(row, block * kBlockTokens)) << (row - first);
-    if (rows) result.push_back(block << SPLASH_ATTENTION_BLOCK_ROW_BITS | rows);
+    if (rows) result.push_back(block << PLOUF_ATTENTION_BLOCK_ROW_BITS | rows);
   }
   return result;
 }
@@ -359,21 +359,21 @@ struct BlockLists {
 };
 
 BlockLists qsaBlockLists(id<MTLDevice> device, const Case &data, uint32_t copies) {
-  std::array<std::vector<uint32_t>, SPLASH_SPARSE_PARTS> parts;
-  for (uint32_t part = 0; part < SPLASH_SPARSE_PARTS; ++part) parts[part] = blockList(data, part);
-  constexpr uint32_t kBlockTokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+  std::array<std::vector<uint32_t>, PLOUF_SPARSE_PARTS> parts;
+  for (uint32_t part = 0; part < PLOUF_SPARSE_PARTS; ++part) parts[part] = blockList(data, part);
+  constexpr uint32_t kBlockTokens = PLOUF_ATTENTION_BLOCK_TOKENS;
   const uint32_t history = (data.params.committed_tokens + data.params.row_bound + kBlockTokens - 1) / kBlockTokens;
-  const uint32_t total = copies * SPLASH_SPARSE_PARTS + 2 * kQsaJunkLists;
+  const uint32_t total = copies * PLOUF_SPARSE_PARTS + 2 * kQsaJunkLists;
   BlockLists result{makeBuffer(device, uint64_t{total} * history * 4), makeBuffer(device, total * 4), history};
   auto *entries = static_cast<uint32_t *>(result.lists.contents);
   auto *counts = static_cast<uint32_t *>(result.counts.contents);
   for (uint32_t index = 0; index < total; ++index) {
     uint32_t *out = entries + uint64_t{index} * history;
-    const bool junk = index < kQsaJunkLists || index >= kQsaJunkLists + copies * SPLASH_SPARSE_PARTS;
-    const std::vector<uint32_t> &list = parts[(index - kQsaJunkLists) % SPLASH_SPARSE_PARTS];
+    const bool junk = index < kQsaJunkLists || index >= kQsaJunkLists + copies * PLOUF_SPARSE_PARTS;
+    const std::vector<uint32_t> &list = parts[(index - kQsaJunkLists) % PLOUF_SPARSE_PARTS];
     if (junk)
       for (uint32_t block = 0; block < history; ++block)
-        out[block] = block << SPLASH_ATTENTION_BLOCK_ROW_BITS | ((1u << kRows) - 1u);
+        out[block] = block << PLOUF_ATTENTION_BLOCK_ROW_BITS | ((1u << kRows) - 1u);
     else
       std::copy(list.begin(), list.end(), out);
     counts[index] = junk ? history : uint32_t(list.size());
@@ -388,7 +388,7 @@ BlockLists qsaBlockLists(id<MTLDevice> device, const Case &data, uint32_t copies
 // Rows past kQsaTopBlocks complete blocks attend sparsely, earlier ones
 // causally.
 void setQsaMask(Case &data) {
-  constexpr uint32_t kBlockTokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+  constexpr uint32_t kBlockTokens = PLOUF_ATTENTION_BLOCK_TOKENS;
   constexpr uint32_t kPageBlocks = kPageTokens / kBlockTokens;
   const uint32_t visible = data.params.committed_tokens + data.params.row_bound;
   data.maskWords = visible / kBlockTokens / 32 + 2;
@@ -439,17 +439,17 @@ void fill(Case &data) {
     const uint64_t elements = layout.elementsPerLayerPage();
     const uint64_t scales = layout.scalesPerTensorLayerPage();
     std::copy_n(quantized->keys.begin(), elements,
-                data.slab<int8_t>(SPLASH_KV_KEYS, logicalPage));
+                data.slab<int8_t>(PLOUF_KV_KEYS, logicalPage));
     std::copy_n(quantized->keyScales.begin(), scales,
-                data.slab<float>(SPLASH_KV_KEY_SCALES, logicalPage));
-    int8_t *values = data.slab<int8_t>(SPLASH_KV_VALUES, logicalPage);
+                data.slab<float>(PLOUF_KV_KEY_SCALES, logicalPage));
+    int8_t *values = data.slab<int8_t>(PLOUF_KV_VALUES, logicalPage);
     for (uint32_t head = 0; head < shape.kvHeads; ++head)
       for (uint32_t token = 0; token < kPageTokens; ++token)
         for (uint32_t dimension = 0; dimension < kHeadDimension; ++dimension)
           values[data.pool->valueElement(head, token, dimension)] =
-              quantized->values[splash_kv_value_element(head, token, dimension)];
+              quantized->values[plouf_kv_value_element(head, token, dimension)];
     std::copy_n(quantized->valueScales.begin(), scales,
-                data.slab<float>(SPLASH_KV_VALUE_SCALES, logicalPage));
+                data.slab<float>(PLOUF_KV_VALUE_SCALES, logicalPage));
   }
 
   auto *queries = static_cast<BFloat16Bits *>(data.queries.contents);
@@ -464,10 +464,10 @@ float loadKey(const Case &data, uint32_t token, uint32_t head,
               uint32_t dimension) {
   uint32_t logicalPage = token / kPageTokens;
   uint32_t pageToken = token % kPageTokens;
-  float scale = data.slab<const float>(SPLASH_KV_KEY_SCALES, logicalPage)[
-      splash_kv_scale_element(head, pageToken)];
-  return float(data.slab<const int8_t>(SPLASH_KV_KEYS, logicalPage)[
-             splash_kv_key_element(head, pageToken, dimension)]) *
+  float scale = data.slab<const float>(PLOUF_KV_KEY_SCALES, logicalPage)[
+      plouf_kv_scale_element(head, pageToken)];
+  return float(data.slab<const int8_t>(PLOUF_KV_KEYS, logicalPage)[
+             plouf_kv_key_element(head, pageToken, dimension)]) *
          scale;
 }
 
@@ -475,9 +475,9 @@ float loadValue(const Case &data, uint32_t token, uint32_t head,
                 uint32_t dimension) {
   uint32_t logicalPage = token / kPageTokens;
   uint32_t pageToken = token % kPageTokens;
-  float scale = data.slab<const float>(SPLASH_KV_VALUE_SCALES, logicalPage)[
-      splash_kv_scale_element(head, pageToken)];
-  return float(data.slab<const int8_t>(SPLASH_KV_VALUES, logicalPage)[
+  float scale = data.slab<const float>(PLOUF_KV_VALUE_SCALES, logicalPage)[
+      plouf_kv_scale_element(head, pageToken)];
+  return float(data.slab<const int8_t>(PLOUF_KV_VALUES, logicalPage)[
              data.pool->valueElement(head, pageToken, dimension)]) *
          scale;
 }
@@ -555,7 +555,7 @@ Pipelines makePipelines(id<MTLDevice> device, id<MTLLibrary> library,
   // printed lengths are the kernels' own only when it is off. The checks
   // compare pipelines with each other, which holds either way.
   std::cout << "pipeline=" << result.splitName << " threadgroup_bytes=" << result.split.staticThreadgroupMemoryLength
-            << (splash::test::shaderValidation() ? " (instrumented by shader validation)" : "")
+            << (plouf::test::shaderValidation() ? " (instrumented by shader validation)" : "")
             << '\n';
   return result;
 }
@@ -580,7 +580,7 @@ std::vector<uint8_t> copyOf(id<MTLBuffer> buffer) {
 // places as a tree (Case::tree), none for rows that attend causally.
 struct DispatchLane {
   uint32_t rows;
-  std::vector<SplashTreeRow> tree;
+  std::vector<PloufTreeRow> tree;
 };
 
 // A dispatch of lanes `lanes`, each of the case's pages and queries after its
@@ -593,7 +593,7 @@ struct DispatchLane {
 // one tile, with a copy of its list and row masks. `invalidate` changes the
 // parameters and the list of splits (a dense dispatch's) that the kernels
 // take into ones no plan gives.
-using Invalidate = std::function<void(SplashAttentionParams &, SplashAttentionSplits &)>;
+using Invalidate = std::function<void(PloufAttentionParams &, PloufAttentionSplits &)>;
 Dispatch dispatch(id<MTLDevice> device, id<MTLCommandQueue> queue,
                   id<MTLComputePipelineState> split,
                   id<MTLComputePipelineState> reduce, const Case &data,
@@ -617,7 +617,7 @@ Dispatch dispatch(id<MTLDevice> device, id<MTLCommandQueue> queue,
   id<MTLBuffer> output = makeBuffer(device, rows * shape.queryHeads() * kHeadDimension * sizeof(BFloat16Bits));
   // The workspace production allocates for the lanes' tiles, which holds
   // every split count's slots.
-  const splash::ops::AttentionWorkspace workspace = splash::ops::PagedAttention::workspace(
+  const plouf::ops::AttentionWorkspace workspace = plouf::ops::PagedAttention::workspace(
       width * laneTiles * kAttentionMaximumSplits, shape.queryHeads(), shape.layout());
   id<MTLBuffer> partials = makeBuffer(device, workspace.partialsBytes);
   id<MTLBuffer> statistics = makeBuffer(device, workspace.statisticsBytes);
@@ -635,12 +635,12 @@ Dispatch dispatch(id<MTLDevice> device, id<MTLCommandQueue> queue,
   id<MTLBuffer> tree = partials, rowMasks = partials;
   const bool trees = !lanes.empty() && !lanes[0].tree.empty();
   if (trees) {
-    tree = makeBuffer(device, uint64_t{width} * bound * sizeof(SplashTreeRow));
+    tree = makeBuffer(device, uint64_t{width} * bound * sizeof(PloufTreeRow));
     std::memset(tree.contents, 0xFF, tree.length);
     for (uint32_t lane = 0; lane < width; ++lane) {
       require(lanes[lane].tree.size() == lanes[lane].rows, "a lane's tree is not its rows'");
       std::copy(lanes[lane].tree.begin(), lanes[lane].tree.end(),
-                static_cast<SplashTreeRow *>(tree.contents) + first[lane]);
+                static_cast<PloufTreeRow *>(tree.contents) + first[lane]);
     }
   }
   if (!data.rowMasks.empty()) {
@@ -648,25 +648,25 @@ Dispatch dispatch(id<MTLDevice> device, id<MTLCommandQueue> queue,
     for (uint32_t lane = 0; lane < width; ++lane)
       std::copy(data.rowMasks.begin(), data.rowMasks.end(), static_cast<uint32_t *>(rowMasks.contents) + first[lane]);
   }
-  SplashAttentionParams params{.sequences = width, .first_sequence = 0, .rows = uint32_t(rows),
+  PloufAttentionParams params{.sequences = width, .first_sequence = 0, .rows = uint32_t(rows),
                                .tiles = width * laneTiles, .trees = trees ? 1U : 0U, .last_rows = 0,
                                .kv = data.pool->layer(kLayer), .sequence = {}, .tile_sequence = {}};
   // Each lane's rows of the command, after the lanes before it.
-  id<MTLBuffer> layout = makeBuffer(device, width * sizeof(SplashLaneRows));
+  id<MTLBuffer> layout = makeBuffer(device, width * sizeof(PloufLaneRows));
   for (uint32_t lane = 0; lane < width; ++lane) {
-    static_cast<SplashLaneRows *>(layout.contents)[lane] = {first[lane], lanes[lane].rows};
-    SplashAttentionSequence &sequence = params.sequence[lane];
+    static_cast<PloufLaneRows *>(layout.contents)[lane] = {first[lane], lanes[lane].rows};
+    PloufAttentionSequence &sequence = params.sequence[lane];
     sequence = data.params;
     sequence.stage_row = lane * shape.kvHeads * kStride;
     sequence.first_tile = lane * laneTiles;
     std::fill_n(params.tile_sequence + sequence.first_tile, laneTiles, static_cast<uint8_t>(lane));
     sequence.first_slot = lane * laneTiles * shape.kvHeads * splits;
     sequence.block_stride = blocks.stride;
-    sequence.block_list = blocks.stride ? kQsaJunkLists + lane * SPLASH_SPARSE_PARTS : 0;
+    sequence.block_list = blocks.stride ? kQsaJunkLists + lane * PLOUF_SPARSE_PARTS : 0;
   }
   // A dense dispatch's splits bind after its parameters.
-  SplashAttentionSplits listed =
-      shape.sparse() ? SplashAttentionSplits{} : splash::ops::listSplits(params, shape.kvHeads, shape.parts());
+  PloufAttentionSplits listed =
+      shape.sparse() ? PloufAttentionSplits{} : plouf::ops::listSplits(params, shape.kvHeads, shape.parts());
   if (invalidate) invalidate(params, listed);
   id<MTLCommandBuffer> command = [queue commandBuffer];
   id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
@@ -698,7 +698,7 @@ Dispatch dispatch(id<MTLDevice> device, id<MTLCommandQueue> queue,
     [encoder useResource:extent usage:MTLResourceUsageRead];
   // The sparse split's grid is one-dimensional, each split's parts of each KV
   // head, and the dense one's the splits it lists (AttentionPlan::splitGroups).
-  [encoder dispatchThreadgroups:shape.sparse() ? MTLSizeMake(shape.kvHeads * SPLASH_SPARSE_PARTS * splits,
+  [encoder dispatchThreadgroups:shape.sparse() ? MTLSizeMake(shape.kvHeads * PLOUF_SPARSE_PARTS * splits,
                                                              width * laneTiles, 1)
                                                : MTLSizeMake(shape.kvHeads, width * laneTiles * shape.parts() * splits, 1)
           threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
@@ -748,12 +748,12 @@ void invalidParams(id<MTLDevice> device, id<MTLCommandQueue> queue, const Pipeli
   };
   for (const uint32_t splits : {0U, kAttentionMaximumSplits + 1})
     check("a lane of " + std::to_string(splits) + " splits",
-          [&](SplashAttentionParams &params, SplashAttentionSplits &listed) {
+          [&](PloufAttentionParams &params, PloufAttentionSplits &listed) {
             for (uint32_t lane = 0; lane < params.sequences; ++lane)
               (shape.sparse() ? params.sequence[lane].split_count : listed.split_count[lane]) = splits;
           });
   check("a layer of no pages",
-        [](SplashAttentionParams &params, SplashAttentionSplits &) { params.kv.extent_pages = 0; });
+        [](PloufAttentionParams &params, PloufAttentionSplits &) { params.kv.extent_pages = 0; });
 }
 
 // The BF16 quality gate measures Q8 quantization fidelity on the synthetic
@@ -924,13 +924,13 @@ void requireIdentical(const std::string &pipeline, const Case &data,
 // keys.
 void treeAgainstChains(id<MTLDevice> device, id<MTLCommandQueue> queue, const Pipelines &pipelines, Shape shape,
                        uint32_t committed, uint32_t splits, bool qualityGate) {
-  constexpr uint32_t kBlockTokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+  constexpr uint32_t kBlockTokens = PLOUF_ATTENTION_BLOCK_TOKENS;
   constexpr std::array<int, kRows> kParents{-1, 0, 1, 2, 0, 4, 1, 6};
-  std::vector<SplashTreeRow> tree;
+  std::vector<PloufTreeRow> tree;
   for (uint32_t row = 0; row < kRows; ++row) {
     const int parent = kParents[row];
-    tree.push_back(parent < 0 ? SplashTreeRow{1u, SPLASH_TREE_ROOT, 0}
-                              : SplashTreeRow{tree[parent].ancestors | 1u << row, static_cast<uint16_t>(parent),
+    tree.push_back(parent < 0 ? PloufTreeRow{1u, PLOUF_TREE_ROOT, 0}
+                              : PloufTreeRow{tree[parent].ancestors | 1u << row, static_cast<uint16_t>(parent),
                                               static_cast<uint16_t>(tree[parent].depth + 1)});
   }
   const uint32_t anchor = committed, history = anchor / kBlockTokens;
@@ -980,7 +980,7 @@ void treeAgainstChains(id<MTLDevice> device, id<MTLCommandQueue> queue, const Pi
     const uint32_t rows = static_cast<uint32_t>(path.size());
     Case chain = makeCase(device, shape, committed, rows, splits);
     for (uint32_t row = 0; row < rows; ++row)
-      chain.tree.push_back({(2u << row) - 1u, static_cast<uint16_t>(row ? row - 1 : SPLASH_TREE_ROOT),
+      chain.tree.push_back({(2u << row) - 1u, static_cast<uint16_t>(row ? row - 1 : PLOUF_TREE_ROOT),
                             static_cast<uint16_t>(row)});
     for (uint32_t slot = 0; slot < committed + rows; ++slot)
       chain.tokens.push_back(slot < anchor ? slot : anchor + path[slot - anchor]);
@@ -1019,7 +1019,7 @@ void treeAgainstChains(id<MTLDevice> device, id<MTLCommandQueue> queue, const Pi
 // at lane x 16) attends another lane's tree or a chain.
 void raggedTrees(id<MTLDevice> device, id<MTLCommandQueue> queue, const Pipelines &pipelines, Shape shape,
                  uint32_t committed, uint32_t splits, bool qualityGate) {
-  constexpr uint32_t kBound = SPLASH_TARGET_VERIFY_ROWS;
+  constexpr uint32_t kBound = PLOUF_TARGET_VERIFY_ROWS;
   // A chain with a branch off row 2 at row 8, two children a row, a chain
   // with branches off rows 1 and 4, and two children a row again.
   const std::array<std::vector<int>, 4> kParents{
@@ -1027,11 +1027,11 @@ void raggedTrees(id<MTLDevice> device, id<MTLCommandQueue> queue, const Pipeline
       std::vector<int>{-1, 0, 1, 2, 1, 4, 5, 4, 7}, std::vector<int>{-1, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5}};
   std::array<DispatchLane, 4> lanes;
   for (uint32_t lane = 0; lane < lanes.size(); ++lane) {
-    std::vector<SplashTreeRow> &tree = lanes[lane].tree;
+    std::vector<PloufTreeRow> &tree = lanes[lane].tree;
     for (uint32_t row = 0; row < kParents[lane].size(); ++row) {
       const int parent = kParents[lane][row];
-      tree.push_back(parent < 0 ? SplashTreeRow{1u, SPLASH_TREE_ROOT, 0}
-                                : SplashTreeRow{tree[parent].ancestors | 1u << row, static_cast<uint16_t>(parent),
+      tree.push_back(parent < 0 ? PloufTreeRow{1u, PLOUF_TREE_ROOT, 0}
+                                : PloufTreeRow{tree[parent].ancestors | 1u << row, static_cast<uint16_t>(parent),
                                                 static_cast<uint16_t>(tree[parent].depth + 1)});
     }
     lanes[lane].rows = uint32_t(tree.size());
@@ -1091,9 +1091,9 @@ void runCase(id<MTLDevice> device, id<MTLCommandQueue> queue,
     // Siblings at every depth past the anchor's: row r follows kParents[r].
     constexpr std::array<uint32_t, kRows> kParents{0, 0, 0, 1, 2, 3, 1, 4};
     for (uint32_t row = 0; row < activeRows; ++row) {
-      const SplashTreeRow parent = row ? data.tree[kParents[row]] : SplashTreeRow{0, SPLASH_TREE_ROOT, 0};
+      const PloufTreeRow parent = row ? data.tree[kParents[row]] : PloufTreeRow{0, PLOUF_TREE_ROOT, 0};
       data.tree.push_back({(row ? parent.ancestors : 0u) | 1u << row,
-                           static_cast<uint16_t>(row ? kParents[row] : SPLASH_TREE_ROOT),
+                           static_cast<uint16_t>(row ? kParents[row] : PLOUF_TREE_ROOT),
                            static_cast<uint16_t>(row ? parent.depth + 1 : 0)});
     }
     // Through QSA masks, row masks that leave out some of a path's rows: a
@@ -1142,10 +1142,10 @@ void checkReduce(id<MTLDevice> device, id<MTLCommandQueue> queue,
   // The merge of the partials into a poisoned output of a tile's rows, gated
   // by gates of +inf; a sparse reduce without lists binds another buffer of
   // the dispatch for their counts, of which it reads nothing.
-  id<MTLBuffer> layout = makeBuffer(device, sizeof(SplashLaneRows));
-  *static_cast<SplashLaneRows *>(layout.contents) = {0, activeRows};
+  id<MTLBuffer> layout = makeBuffer(device, sizeof(PloufLaneRows));
+  *static_cast<PloufLaneRows *>(layout.contents) = {0, activeRows};
   id<MTLBuffer> packed = identityGates(device, shape, kRows);
-  const auto reduce = [&](const SplashAttentionParams &params) {
+  const auto reduce = [&](const PloufAttentionParams &params) {
     id<MTLBuffer> output = makeBuffer(device, uint64_t{kRows} * shape.queryHeads() * d * 2);
     std::memset(output.contents, 0xa5, output.length);
     id<MTLCommandBuffer> command = [queue commandBuffer];
@@ -1162,8 +1162,8 @@ void checkReduce(id<MTLDevice> device, id<MTLCommandQueue> queue,
       [encoder setBuffer:partials offset:0 atIndex:paramsIndex++];
     [encoder setBytes:&params length:sizeof(params) atIndex:paramsIndex];
     // A dense reduce reads its sequence's splits in the dispatch's list.
-    const SplashAttentionSplits listed =
-        shape.sparse() ? SplashAttentionSplits{} : splash::ops::listSplits(params, shape.kvHeads, shape.parts());
+    const PloufAttentionSplits listed =
+        shape.sparse() ? PloufAttentionSplits{} : plouf::ops::listSplits(params, shape.kvHeads, shape.parts());
     if (!shape.sparse()) [encoder setBytes:&listed length:sizeof(listed) atIndex:paramsIndex + 1];
     [encoder dispatchThreadgroups:MTLSizeMake(shape.kvHeads, m, 1)
            threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
@@ -1210,10 +1210,10 @@ void checkReduce(id<MTLDevice> device, id<MTLCommandQueue> queue,
   };
   // A history every split takes a share of: a page each of the page loop's,
   // and of a sparse reduce without lists the least blocks a split takes.
-  const uint32_t splitTokens = shape.sparse() ? SPLASH_SPARSE_SPLIT_BLOCKS * SPLASH_ATTENTION_BLOCK_TOKENS : 32;
+  const uint32_t splitTokens = shape.sparse() ? PLOUF_SPARSE_SPLIT_BLOCKS * PLOUF_ATTENTION_BLOCK_TOKENS : 32;
   const uint32_t committed = splits * splitTokens - activeRows;
   const uint32_t pages = splits * splitTokens / 32;
-  SplashAttentionParams params{.sequences = 1, .first_sequence = 0, .rows = activeRows, .tiles = 1, .trees = 0,
+  PloufAttentionParams params{.sequences = 1, .first_sequence = 0, .rows = activeRows, .tiles = 1, .trees = 0,
                                .last_rows = 0, .kv = {1, 0}, .sequence = {}, .tile_sequence = {}};
   params.sequence[0] = {.committed_tokens = committed,
                         .row_bound = activeRows,

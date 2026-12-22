@@ -11,7 +11,7 @@
 #include <limits>
 #include <span>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct LayerRange final {
   uint32_t first = 0, end = 0;
@@ -38,7 +38,7 @@ struct CommandLimits final {
   uint32_t lanesPastChunk = 1;   // lanes whose rows may run past a chunk as the lanes fill the chunks in order: 1
                                  // with GDN state, whose prefill group has one scratch cell for the state between a
                                  // lane's parts (ExecutionLimits::prefillTokenBudget), else every lane
-  uint32_t lanes = SPLASH_DEFAULT_LANES;  // the most requests the runtime runs at once, the lanes its start chose
+  uint32_t lanes = PLOUF_DEFAULT_LANES;  // the most requests the runtime runs at once, the lanes its start chose
                                  // and its arenas hold (QwenTargetGeometry::lanes)
   uint32_t indexPageLanes = 0;   // lanes of one prefill command whose history may hold Index pages while it runs:
                                  // 1 with the readers (KvHistoryStream), 0 for K/V that does not spill
@@ -91,4 +91,4 @@ public:
                                                 uint32_t passesLeft) const = 0;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

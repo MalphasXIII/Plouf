@@ -117,8 +117,8 @@ STORE_HORIZON_S = 60
 # has the whole rate. A server from 1.9.0 on holds long prompts to
 # LONG_PROMPT_SHARE (the engine's SchedulerConfig::longPromptShare), which
 # /status does not report. CHUNK_TOKENS is the engine's prefill chunk
-# (SPLASH_PREFILL_TOKEN_BUDGET) and DEFAULT_LANES the lanes it runs unless
-# told otherwise (SPLASH_DEFAULT_LANES), which a run without a /status
+# (PLOUF_PREFILL_TOKEN_BUDGET) and DEFAULT_LANES the lanes it runs unless
+# told otherwise (PLOUF_DEFAULT_LANES), which a run without a /status
 # sample, or one whose server reports no lanes, is judged at; the serving
 # benchmark's tests hold each of these to the engine's source.
 CHUNK_TOKENS = 2048

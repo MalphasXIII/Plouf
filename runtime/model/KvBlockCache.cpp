@@ -15,10 +15,10 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
-constexpr uint32_t kPlaceBits = SPLASH_ATTENTION_LOCATION_BLOCK_BITS;
+constexpr uint32_t kPlaceBits = PLOUF_ATTENTION_LOCATION_BLOCK_BITS;
 constexpr uint32_t kPlaceMask = (1u << kPlaceBits) - 1;
 constexpr uint32_t kLanes = ExecutionLimits::maximumBatchWidth;
 
@@ -239,10 +239,10 @@ void KvBlockCache::Impl::resolve(uint32_t layer, const Resolve &resolve, KvReadS
       uint32_t *location = locations + list * resolve.stride;
       stats.entries += entries;
       for (uint32_t index = 0; index < entries; ++index) {
-        const uint32_t block = entry[index] >> SPLASH_ATTENTION_BLOCK_ROW_BITS;
+        const uint32_t block = entry[index] >> PLOUF_ATTENTION_BLOCK_ROW_BITS;
         const KvPageSource *source = sources ? &(*sources)[block >> kPlaceBits] : nullptr;
         if (!source || !source->indexed()) {
-          location[index] = SPLASH_ATTENTION_PAGED;
+          location[index] = PLOUF_ATTENTION_PAGED;
           ++stats.paged;
           continue;
         }
@@ -445,4 +445,4 @@ KvBlockCacheStats KvBlockCache::stats() const {
           .resume = impl.resume.snapshot()};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

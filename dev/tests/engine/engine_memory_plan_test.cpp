@@ -13,12 +13,12 @@
 #include <tuple>
 #include <utility>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 DeviceCapabilities device(uint64_t workingSet = 12 * kGiB) {
   DeviceCapabilities result;
@@ -1185,7 +1185,7 @@ void testAWindowedRequestGetsItsKvAndTheExpertsTheRest() {
     ModelMemoryProfile profile = windowed.profile(plan.expertBytes);
     profile.commandPages = group;
     const EngineMemoryBreakdown budget = test::requireMemoryPlan(deviceOf(kM6), profile, 12 * kGiB).breakdown();
-    const uint64_t blocks = pagesOf(context + SPLASH_SPECULATIVE_SCRATCH_TOKENS);
+    const uint64_t blocks = pagesOf(context + PLOUF_SPECULATIVE_SCRATCH_TOKENS);
     const uint64_t pages = kvBlockPages(windowed.layout, blocks, floor);
     require(budget.kvCapacityTokens >= blocks * kv::kPageTokens && budget.kvCapacityPages >= pages &&
                 budget.kvCapacityPages < pages + 2 * uint64_t{budget.kvExtentPages},
@@ -1949,7 +1949,7 @@ void testDeviceValidationMessageNamesWhatTheMacHas() {
   require(!device().validationMessage(),
           "the reference device has a validation message");
   const std::string needs =
-      "Splash needs Apple GPU family 9 or newer (M3 or later) on macOS 26.4 "
+      "Plouf needs Apple GPU family 9 or newer (M3 or later) on macOS 26.4 "
       "or newer; this Mac has ";
   DeviceCapabilities m2 = device();
   m2.deviceName = "Apple M2 Max";

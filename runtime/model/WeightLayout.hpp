@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <string_view>
 
-namespace splash::model {
+namespace plouf::model {
 
 inline constexpr uint64_t kBFloat16Bytes = 2;
 
@@ -35,4 +35,4 @@ inline constexpr std::string_view kVisionMagic = "MDFV0001";
   return header;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

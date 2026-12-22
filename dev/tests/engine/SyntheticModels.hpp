@@ -26,7 +26,7 @@
 #include <string>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A small model whose weights load and whose geometry the runtime plans:
 // four target and two draft layers of the 2048-wide hidden state a compiled
@@ -246,4 +246,4 @@ inline engine::RuntimeResourcesConfig museGlimmerConfig(const char *metallibPath
   return config;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

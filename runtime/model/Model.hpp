@@ -27,7 +27,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash {
+namespace plouf {
 namespace metal {
 class MetalBuffer;
 } // namespace metal
@@ -761,7 +761,7 @@ maskWordsPerToken(uint32_t vocabularySize) noexcept {
 // inspectModelRoot checks a DFlash2 checkpoint's config for. Cache-page and
 // attention-kernel geometry live with their operators.
 struct ExecutionLimits final {
-  static constexpr uint32_t maximumBatchWidth = SPLASH_MAXIMUM_BATCH_WIDTH;
+  static constexpr uint32_t maximumBatchWidth = PLOUF_MAXIMUM_BATCH_WIDTH;
   // The rows of a prefill chunk. A prefill command's lanes fill its chunks
   // one after another, and the runtime lets at most one lane's rows run past
   // a chunk: a prefill group has one scratch GDN cell for the state between
@@ -770,7 +770,7 @@ struct ExecutionLimits final {
   // (CommandLimits::commandRows; a chunk's where it runs no groups). The
   // rows the engine cuts, or a lane it drops, before the command runs keep
   // both: the lanes before the last still lie within the first chunk.
-  static constexpr uint32_t prefillTokenBudget = SPLASH_PREFILL_TOKEN_BUDGET;
+  static constexpr uint32_t prefillTokenBudget = PLOUF_PREFILL_TOKEN_BUDGET;
   // KV pages startup warmup runs on, from page 0: the runway the engine's KV
   // pool allocates when it is built, whose pages warmup holds while it runs
   // (engine::KvPool::RunwayHold).
@@ -778,7 +778,7 @@ struct ExecutionLimits final {
       (prefillTokenBudget + kv::kPageTokens - 1) / kv::kPageTokens;
   // The lanes a runtime runs unless its start asks for others
   // (RuntimeResourcesConfig::lanes).
-  static constexpr uint32_t defaultLanes = SPLASH_DEFAULT_LANES;
+  static constexpr uint32_t defaultLanes = PLOUF_DEFAULT_LANES;
   // The runway's block where the lanes of a decode warmup and of a step
   // measurement begin, each lane's blocks after the lane's before
   // (Runtime::warmupDecodeBatch, measureDecodeSteps), and where a decode
@@ -829,7 +829,7 @@ struct ExecutionLimits final {
   // plan stores fewer than 16 rows (one or two rows on the column tile, three
   // to eight split: a lone lane's short step, a head's short last pass), which
   // keeps bf16 activations.
-  static constexpr uint32_t maximumStepRows = SPLASH_MAXIMUM_STEP_ROWS;
+  static constexpr uint32_t maximumStepRows = PLOUF_MAXIMUM_STEP_ROWS;
   [[nodiscard]] static constexpr uint32_t stepRows(uint32_t lanes) noexcept {
     return std::min(lanes * targetVerifyRows, maximumStepRows);
   }
@@ -846,14 +846,14 @@ struct ExecutionLimits final {
     widths.push_back(lanes);
     return widths;
   }
-  static constexpr uint32_t draftQueryRows = SPLASH_DRAFT_QUERY_ROWS;
-  static constexpr uint32_t draftProposalTokens = SPLASH_DRAFT_PROPOSAL_TOKENS;
+  static constexpr uint32_t draftQueryRows = PLOUF_DRAFT_QUERY_ROWS;
+  static constexpr uint32_t draftProposalTokens = PLOUF_DRAFT_PROPOSAL_TOKENS;
   // The most rows of a lane's verify block, which every target kernel takes.
-  static constexpr uint32_t targetVerifyRows = SPLASH_TARGET_VERIFY_ROWS;
-  static constexpr uint32_t draftContextTokens = SPLASH_DRAFT_SLIDING_WINDOW;
+  static constexpr uint32_t targetVerifyRows = PLOUF_TARGET_VERIFY_ROWS;
+  static constexpr uint32_t draftContextTokens = PLOUF_DRAFT_SLIDING_WINDOW;
   // The most target layers a DFlash2 draft reads (its target_layer_ids).
   static constexpr uint32_t maximumDraftTargetLayers = 8;
-  static constexpr uint32_t speculativeScratchTokens = SPLASH_SPECULATIVE_SCRATCH_TOKENS;
+  static constexpr uint32_t speculativeScratchTokens = PLOUF_SPECULATIVE_SCRATCH_TOKENS;
   // One step emits at most its retained verify rows plus a terminal anchor
   // (a stop token or the last budgeted token) that never receives a KV row.
   static constexpr uint32_t maximumStepTokens = targetVerifyRows + 1;
@@ -876,7 +876,7 @@ static_assert(ExecutionLimits::maximumStepRows >= ExecutionLimits::maximumBatchW
 // row, and a sparse tile walks its rows' blocks together, so a lane's rows
 // keep the tiles they have alone, whatever shares its chunks.
 [[nodiscard]] constexpr uint32_t chunkPartRows(uint32_t room, uint32_t rows) noexcept {
-  return rows <= room ? rows : room / SPLASH_ATTENTION_TILE_ROWS * SPLASH_ATTENTION_TILE_ROWS;
+  return rows <= room ? rows : room / PLOUF_ATTENTION_TILE_ROWS * PLOUF_ATTENTION_TILE_ROWS;
 }
 
 // How a prefill command's lanes fill its chunks of prefillTokenBudget rows,
@@ -1296,4 +1296,4 @@ public:
 };
 
 } // namespace model
-} // namespace splash
+} // namespace plouf

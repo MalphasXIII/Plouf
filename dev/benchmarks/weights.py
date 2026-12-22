@@ -28,7 +28,7 @@ def digests(build: Path, model_root: Path, options=()) -> dict:
     engine loads from model_root, its weight-digests given options."""
     tool = Path(build) / WEIGHT_DIGESTS
     result = subprocess.run(
-        [str(tool), str(Path(build) / "splash.metallib"), str(model_root), *options],
+        [str(tool), str(Path(build) / "plouf.metallib"), str(model_root), *options],
         capture_output=True,
         text=True,
     )

@@ -10,7 +10,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 struct WriteBehindSnapshot final {
   // Points waiting to fall due, for their request to end or for the
@@ -141,4 +141,4 @@ private:
   WriteBehindSnapshot counters_;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

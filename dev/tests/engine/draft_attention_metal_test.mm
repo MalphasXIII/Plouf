@@ -35,24 +35,24 @@
 
 namespace {
 
-using splash::metal::BufferStorage;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::metal::CommandGraph;
-using namespace splash::ops;
-using splash::test::bf16ToFloat;
-using splash::test::floatToBf16;
-using splash::test::ulpBf16;
-using splash::test::mostRows;
-using splash::test::rowsEnd;
+using plouf::metal::BufferStorage;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::metal::CommandGraph;
+using namespace plouf::ops;
+using plouf::test::bf16ToFloat;
+using plouf::test::floatToBf16;
+using plouf::test::ulpBf16;
+using plouf::test::mostRows;
+using plouf::test::rowsEnd;
 
 constexpr uint32_t kRows = 8;
 // A lane's RoPE rows, its verify block's positions, of which its draft's rows
 // take the first kRows.
-constexpr uint32_t kRopeRows = SPLASH_TARGET_VERIFY_ROWS;
+constexpr uint32_t kRopeRows = PLOUF_TARGET_VERIFY_ROWS;
 
 // Lanes' rows of a step as its proposer writes them on the device
-// (SplashLaneRows), and the step of them: their rows' end and most rows.
+// (PloufLaneRows), and the step of them: their rows' end and most rows.
 MetalBuffer laneRowsBuffer(MetalBackend &backend, std::span<const LaneRows> lanes) {
   MetalBuffer buffer =
       backend.allocateBuffer(lanes.size() * sizeof(LaneRows), BufferStorage::Shared, "draft lane rows");
@@ -65,12 +65,12 @@ StepRows stepOf(std::span<const LaneRows> lanes) {
 constexpr uint32_t kGroupQueryHeads = 4;
 constexpr uint32_t kHeadDim = 128;
 constexpr uint32_t kWindow = 2048;
-constexpr uint32_t kLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
+constexpr uint32_t kLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
 // Split counts the core runs every case at: one, the old four, a count of no
 // whole share of the 16 ring tiles and the ring's tiles; and the fp32 partial
 // one split leaves per (lane, head) behind the grouped queries: 32 rows x (128
 // + max + sum).
-constexpr std::array<uint32_t, 5> kSplitCounts{1, 3, 4, 7, SPLASH_DRAFT_ATTENTION_MOST_SPLITS};
+constexpr std::array<uint32_t, 5> kSplitCounts{1, 3, 4, 7, PLOUF_DRAFT_ATTENTION_MOST_SPLITS};
 constexpr uint32_t kSplits = 4;
 constexpr uint64_t kPartialBytes = uint64_t{32} * 130 * sizeof(float);
 // A query group's rows: four query heads of one KV head, eight proposal rows
@@ -92,7 +92,7 @@ constexpr std::array kShapes{
     DraftAttentionShape{2048, 512, 2560, 2048, 16, 2, 128, true},
     DraftAttentionShape{2048, 512, 2560, 2048, 16, 2, 128, false},
     DraftAttentionShape{2048, 512, 6144, 4096, 32, 8, 128, true},
-    DraftAttentionShape{6656, 1664, 6144, 4096, 32, 8, 128, false, SPLASH_RMS_EPSILON_E5}};
+    DraftAttentionShape{6656, 1664, 6144, 4096, 32, 8, 128, false, PLOUF_RMS_EPSILON_E5}};
 
 // A shape's query groups, and the KV head whose keys and values group
 // `group`'s four query heads read.
@@ -105,11 +105,11 @@ constexpr uint64_t ringElementsOf(DraftAttentionShape shape) {
   return uint64_t{shape.kvHeads} * 2048 * kHeadDim;
 }
 
-using splash::test::checkedLanes;
-using splash::test::packedRows;
-using splash::test::rejects;
-using splash::test::require;
-using splash::test::tiled;
+using plouf::test::checkedLanes;
+using plouf::test::packedRows;
+using plouf::test::rejects;
+using plouf::test::require;
+using plouf::test::tiled;
 
 class Random final {
 public:
@@ -414,7 +414,7 @@ void aheadCase(MetalBackend &backend, uint32_t lanes, DraftAttentionShape shape,
 void hostLengths(MetalBackend &backend, DraftAttentionShape shape) {
   MetalBuffer lengths = backend.allocateBuffer(sizeof(DraftAttentionBatchParams), BufferStorage::Shared, "lengths");
   const std::vector<uint32_t> cacheLengths =
-      tiled(std::array<uint32_t, 8>{SPLASH_MAXIMUM_CONTEXT_TOKENS, 0, 2047, 2048, 6000, 1, 8191, 300}, kLanes);
+      tiled(std::array<uint32_t, 8>{PLOUF_MAXIMUM_CONTEXT_TOKENS, 0, 2047, 2048, 6000, 1, 8191, 300}, kLanes);
   const auto *params = static_cast<const DraftAttentionBatchParams *>(lengths.contents());
   for (const uint32_t lanes : checkedLanes(kLanes))
     for (const uint32_t splits : kSplitCounts) {
@@ -434,7 +434,7 @@ void hostLengths(MetalBackend &backend, DraftAttentionShape shape) {
           "invalid draft attention geometry", "fewer cache lengths than lanes were accepted");
   rejects([&] { DraftAttention::writeLengths(lengths, std::span(cacheLengths).first(4), plan); },
           "invalid draft attention geometry", "more cache lengths than lanes were accepted");
-  const std::array<uint32_t, 3> past{0, SPLASH_MAXIMUM_CONTEXT_TOKENS + 1, 0};
+  const std::array<uint32_t, 3> past{0, PLOUF_MAXIMUM_CONTEXT_TOKENS + 1, 0};
   rejects([&] { DraftAttention::writeLengths(lengths, past, plan); }, "draft attention cache length exceeds limit",
           "a cache length past the context limit was accepted");
   rejects(
@@ -469,7 +469,7 @@ void planGeometry() {
               "draft plan padded lanes or changed tensor storage");
       }
     }
-    for (const uint32_t splits : {0U, SPLASH_DRAFT_ATTENTION_MOST_SPLITS + 1})
+    for (const uint32_t splits : {0U, PLOUF_DRAFT_ATTENTION_MOST_SPLITS + 1})
       rejects([&] { (void)DraftAttention::plan(shape, 1, splits); },
               "a draft attention plan splits a ring into 1 to its tiles", "an impossible split count was accepted");
     rejects([&] { (void)DraftAttention::plan(shape, 0, kSplits); }, "invalid draft batch width",
@@ -483,9 +483,9 @@ void planGeometry() {
           "unsupported compiled draft attention shape",
           "a draft shape without a compiled kernel was accepted");
   // The q/k norms' epsilon is one their kernels are compiled for: 1e-5 for
-  // the first pair of heads alone, and no other but SPLASH_RMS_EPSILON.
+  // the first pair of heads alone, and no other but PLOUF_RMS_EPSILON.
   for (const auto &[shape, epsilon] :
-       {std::pair{kShapes[4], SPLASH_RMS_EPSILON_E5}, std::pair{kShapes[0], SPLASH_RMS_EPSILON_E8},
+       {std::pair{kShapes[4], PLOUF_RMS_EPSILON_E5}, std::pair{kShapes[0], PLOUF_RMS_EPSILON_E8},
         std::pair{kShapes[0], 1e-7}}) {
     auto other = shape;
     other.epsilon = epsilon;
@@ -609,7 +609,7 @@ void surroundingPhases(MetalBackend &backend, DraftAttentionShape shape,
           "draft prepare wrote its QKV input");
   require(graph.dispatches()[0].pipelineName ==
               std::string("draft_attention_qkv") + (shape.queryHeads == 16 ? "_q16kv2" : "") +
-                  (shape.epsilon == SPLASH_RMS_EPSILON ? "" : "_e5"),
+                  (shape.epsilon == PLOUF_RMS_EPSILON ? "" : "_e5"),
           "draft prepare runs another head pair's kernel, or another epsilon's");
   // Every query and key head RMS-normalized by the shape's epsilon (unit norm
   // weights), rounded to bf16 and rotated, and every value head copied. A
@@ -867,7 +867,7 @@ void contextWriters(MetalBackend &backend, DraftAttentionShape shape) {
 // 14, then 3, 2, 7 and 4, in turn), commit their retained rows (the first 4,
 // all 8, the 1, and 9 clamped to 6) as each lane does alone from row 0: the
 // same rings, bit for bit. A lane's RoPE rows are its verify block's,
-// SPLASH_TARGET_VERIFY_ROWS a lane, whichever rows it holds.
+// PLOUF_TARGET_VERIFY_ROWS a lane, whichever rows it holds.
 void packedContextCommit(MetalBackend &backend, DraftAttentionShape shape) {
   const uint32_t kRowWidth = shape.qkvSize - shape.attentionSize;
   constexpr uint16_t kUntouched = 0xC2C2;
@@ -1208,9 +1208,9 @@ void bufferExtents(MetalBackend &backend, DraftAttentionShape shape) {
   const uint64_t queryRows = rows * shape.attentionSize * 2, current = rows * shape.kvHeads * kHeadDim * 2;
   const uint64_t ring = ringElementsOf(shape) * 2, norm = kHeadDim * 2;
   const uint64_t ropeRow = kHeadDim / 2 * 4, contextRow = uint64_t{shape.qkvSize - shape.attentionSize} * 2;
-  using Extents = std::initializer_list<splash::test::BufferExtent>;
+  using Extents = std::initializer_list<plouf::test::BufferExtent>;
   using Buffers = std::vector<MetalBuffer>;
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, hidden, 2, "draft convolution input"},
                                        {1, rows * shape.dynamicSize * 2, 2, "draft dynamic convolution"},
                                        {2, uint64_t{4} * shape.hiddenSize * 2, 2, "draft convolution weight"},
@@ -1220,7 +1220,7 @@ void bufferExtents(MetalBackend &backend, DraftAttentionShape shape) {
                                  DraftAttention::addConvolution(graph, {b[0], b[1], b[2], b[3], b[4]}, plan,
                                                                 DraftConvolutionStage::Residual);
                                });
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, rows * shape.qkvSize * 2, 2, "draft q/k/v"},
                                        {1, queryRows, 2, "draft grouped queries"},
                                        {2, norm, 2, "draft query norm"},
@@ -1240,7 +1240,7 @@ void bufferExtents(MetalBackend &backend, DraftAttentionShape shape) {
   const auto rings = [](const Buffers &b, size_t first) {
     return laneTable({std::span(b).subspan(first, lanes), std::span(b).subspan(first + lanes, lanes)});
   };
-  std::vector<splash::test::BufferExtent> extents{
+  std::vector<plouf::test::BufferExtent> extents{
       {0, queryRows + uint64_t{lanes} * groupsOf(shape) * kSplits * kPartialBytes, 4, "draft grouped queries"},
       {1, current, 2, "draft query keys"},
       {2, current, 2, "draft query values"}};
@@ -1249,10 +1249,10 @@ void bufferExtents(MetalBackend &backend, DraftAttentionShape shape) {
     extents.push_back({3 + lanes + lane, ring, 2, "draft value ring"});
   }
   extents.push_back({3 + 2 * lanes, sizeof(DraftAttentionBatchParams), 4, "draft attention lengths"});
-  splash::test::requireExtents(backend, extents, [&](CommandGraph &graph, const Buffers &b) {
+  plouf::test::requireExtents(backend, extents, [&](CommandGraph &graph, const Buffers &b) {
     DraftAttention::addDecode(graph, {b[0], rings(b, 3), b[1], b[2]}, b[3 + 2 * lanes], plan);
   });
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, contextTokens * contextRow, 2, "draft context K/V"},
                                        {1, norm, 2, "draft key norm"},
                                        {2, contextTokens * ropeRow, 4, "draft RoPE cosine"},
@@ -1274,27 +1274,27 @@ void bufferExtents(MetalBackend &backend, DraftAttentionShape shape) {
     extents.push_back({6 + lanes + lane, ring, 2, "draft value ring"});
   }
   const std::array<uint32_t, lanes> starts{2044, 0, 4101};
-  splash::test::requireExtents(backend, extents, [&](CommandGraph &graph, const Buffers &b) {
+  plouf::test::requireExtents(backend, extents, [&](CommandGraph &graph, const Buffers &b) {
     DraftAttention::addContextCommit(graph, b[0], b[1], b[2], b[3], rings(b, 6), b[4], b[5], starts,
                                      {lanes, lanes * kRows, kRows}, shape);
   });
   const uint64_t windowBytes = DraftAttention::contextWindowBytes(shape.hiddenSize);
   const uint64_t contextRows = uint64_t{contextTokens} * shape.hiddenSize * 2;
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, contextRows, 2, "draft context rows"},
                                        {1, windowBytes, 1, "draft context window"}},
                                [&](CommandGraph &graph, const Buffers &b) {
                                  DraftAttention::addWindowStore(graph, b[0], b[1], contextTokens, 2040,
                                                                 shape.hiddenSize);
                                });
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, windowBytes, 1, "draft context window"},
                                        {1, contextRows, 2, "draft context rows"}},
                                [&](CommandGraph &graph, const Buffers &b) {
                                  DraftAttention::addWindowLoad(graph, b[0], b[1], contextTokens, 2040,
                                                                shape.hiddenSize);
                                });
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, uint64_t{kRows} * shape.hiddenSize * 2, 2, "draft context rows"},
                                        {1, windowBytes, 1, "draft context window"},
                                        {2, 4, 4, "draft retained rows"},

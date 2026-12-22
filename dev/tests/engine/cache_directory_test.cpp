@@ -24,9 +24,9 @@
 #include <utility>
 #include <vector>
 
-using splash::engine::CacheDirectory;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::engine::CacheDirectory;
+using plouf::test::rejects;
+using plouf::test::require;
 using namespace std::chrono_literals;
 
 namespace cache_syscall_test {
@@ -139,7 +139,7 @@ std::string cacheNamespace(char digit) {
 class Root final {
 public:
   Root() {
-    std::string name = (std::filesystem::temp_directory_path() / "splash-cache-root-XXXXXX").string();
+    std::string name = (std::filesystem::temp_directory_path() / "plouf-cache-root-XXXXXX").string();
     require(::mkdtemp(name.data()) != nullptr, "temporary directory could not be made");
     path_ = std::filesystem::path(name) / "prefix-cache";
   }
@@ -393,7 +393,7 @@ void testInterruptedMarks() {
   require(failed == EINTR && fault.calls == 8, "an fsync of a mark retried past its bound");
 }
 
-// A root whose parents are missing, as a first start's ~/Library/Caches/Splash
+// A root whose parents are missing, as a first start's ~/Library/Caches/Plouf
 // is, has them made; a parent that cannot be made fails the open, naming it.
 void testRootParentsAreMade() {
   Root root;

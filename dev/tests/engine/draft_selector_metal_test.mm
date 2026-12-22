@@ -69,33 +69,33 @@
 
 namespace {
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using namespace splash::ops;
-using splash::test::bf16ToFloat;
-using splash::test::chainRow;
-using splash::test::floatToBf16;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using namespace plouf::ops;
+using plouf::test::bf16ToFloat;
+using plouf::test::chainRow;
+using plouf::test::floatToBf16;
 
-constexpr uint32_t kPositions = SPLASH_DRAFT_PROPOSAL_TOKENS;
-constexpr uint32_t kCandidates = SPLASH_DRAFT_CANDIDATES;
-constexpr uint32_t kRank = SPLASH_DRAFT_SELECTOR_RANK;
-constexpr uint32_t kLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
-constexpr uint32_t kBlock = SPLASH_TARGET_VERIFY_ROWS;
-constexpr uint32_t kChain = SPLASH_TREE_CHAIN_TOKENS;
-constexpr uint32_t kAgreements = SPLASH_TREE_AGREEMENTS;
-constexpr uint32_t kChildren = SPLASH_TREE_CHILDREN;
-constexpr uint32_t kMostShards = SPLASH_DRAFT_SAMPLING_MOST_SHARDS;
+constexpr uint32_t kPositions = PLOUF_DRAFT_PROPOSAL_TOKENS;
+constexpr uint32_t kCandidates = PLOUF_DRAFT_CANDIDATES;
+constexpr uint32_t kRank = PLOUF_DRAFT_SELECTOR_RANK;
+constexpr uint32_t kLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
+constexpr uint32_t kBlock = PLOUF_TARGET_VERIFY_ROWS;
+constexpr uint32_t kChain = PLOUF_TREE_CHAIN_TOKENS;
+constexpr uint32_t kAgreements = PLOUF_TREE_AGREEMENTS;
+constexpr uint32_t kChildren = PLOUF_TREE_CHILDREN;
+constexpr uint32_t kMostShards = PLOUF_DRAFT_SAMPLING_MOST_SHARDS;
 // Every shard count a row's top-16 takes (DraftSelector::shards), and the one
 // the cases that do not vary it take.
 constexpr std::array<uint32_t, 5> kShardCounts{2, 4, 8, 16, kMostShards};
 constexpr uint32_t kShards = 8;
 
-using splash::test::checkedLanes;
-using splash::test::rejects;
-using splash::test::require;
-using splash::test::requireExtent;
+using plouf::test::checkedLanes;
+using plouf::test::rejects;
+using plouf::test::require;
+using plouf::test::requireExtent;
 
 // The lanes of a random check's trial `trial`: the checked counts in turn.
 uint32_t lanesOf(uint32_t trial) {
@@ -584,7 +584,7 @@ void requireTree(const Fixture &f, uint32_t lane, uint32_t anchor, const std::ve
     const TreeRow &got = f.tree()[first + row];
     ancestors[row] = (row ? ancestors[node.parent] : 0U) | (1U << row);
     const uint32_t token = row ? node.path.back() : anchor;
-    require(f.tokens()[first + row] == token && got.parent == (row ? node.parent : SPLASH_TREE_ROOT) &&
+    require(f.tokens()[first + row] == token && got.parent == (row ? node.parent : PLOUF_TREE_ROOT) &&
                 got.depth == node.path.size() && got.ancestors == ancestors[row],
             label + ": row " + std::to_string(row) + " differs from the reference's");
     const float q = f.scores()[2 * (first + row)], e = f.scores()[2 * (first + row) + 1];
@@ -1166,7 +1166,7 @@ struct DrawnTree final {
 DrawnTree drawTree(Random &random, uint32_t rows, uint32_t anchor) {
   DrawnTree t;
   t.tokens.push_back(anchor);
-  t.parents.push_back(SPLASH_TREE_ROOT);
+  t.parents.push_back(PLOUF_TREE_ROOT);
   t.estimates.push_back(1.0F);
   for (uint32_t row = 1; row < rows; ++row) {
     t.tokens.push_back(100 + random.next() % 900);
@@ -1324,7 +1324,7 @@ void verifyRowsLayout(MetalBackend &backend) {
     short_ += first < rows;
     for (uint32_t slot = first; slot < rows; ++slot)
       require(static_cast<const uint32_t *>(b.inputTokens.contents())[slot] == trees[0].tokens[0] &&
-                  static_cast<const uint32_t *>(b.verifySources.contents())[slot] == SPLASH_NO_TOKEN,
+                  static_cast<const uint32_t *>(b.verifySources.contents())[slot] == PLOUF_NO_TOKEN,
               label + ": row " + std::to_string(slot) + " of no lane is not lane 0's anchor without a source");
 
     // Each lane's rows in preorder.
@@ -1344,7 +1344,7 @@ void verifyRowsLayout(MetalBackend &backend) {
         placed[order[at]] = at;
       for (uint32_t at = 0; at < kept; ++at) {
         const uint32_t row = order[at];
-        const uint32_t parent = at ? placed[t.parents[row]] : SPLASH_TREE_ROOT;
+        const uint32_t parent = at ? placed[t.parents[row]] : PLOUF_TREE_ROOT;
         depth[at] = at ? depth[parent] + 1 : 0;
         ancestors[at] = (at ? ancestors[parent] : 0U) | (1U << at);
         const uint32_t slot = laneRows[lane].first + at;
@@ -1425,8 +1425,8 @@ void verifyRowsFloor(MetalBackend &backend) {
       first += held;
     }
     for (uint32_t slot = first; slot < rows; ++slot)
-      require(tokens[slot] == 100 && sources[slot] == SPLASH_NO_TOKEN && !tree[slot].ancestors &&
-                  tree[slot].parent == SPLASH_TREE_ROOT && !tree[slot].depth,
+      require(tokens[slot] == 100 && sources[slot] == PLOUF_NO_TOKEN && !tree[slot].ancestors &&
+                  tree[slot].parent == PLOUF_TREE_ROOT && !tree[slot].depth,
               label + "row " + std::to_string(slot) +
                   " of no lane is not lane 0's anchor without a source, a path or a parent");
   }
@@ -1482,10 +1482,10 @@ void lanesOfTheirOwnVocabularies(MetalBackend &backend) {
   constexpr uint32_t vocabulary = 248320;
   constexpr std::array<DraftVocabulary, 3> vocabularies{{{95744, 248000}, {148288, 248000}, {}}};
   const std::array patterns{Pattern::Peaked, Pattern::Ties, Pattern::Uniform, Pattern::Sparse};
-  for (const uint32_t lanes : {3U, 8U, uint32_t{SPLASH_MAXIMUM_BATCH_WIDTH}})
+  for (const uint32_t lanes : {3U, 8U, uint32_t{PLOUF_MAXIMUM_BATCH_WIDTH}})
     for (const uint32_t shards : {2U, kShards, kMostShards}) {
       // A batch's lanes, 0.9 GB of logits, at one shard count.
-      if (lanes == SPLASH_MAXIMUM_BATCH_WIDTH && shards != kShards) continue;
+      if (lanes == PLOUF_MAXIMUM_BATCH_WIDTH && shards != kShards) continue;
       Random random(0x766f63 + lanes * 64 + shards);
       Fixture f = makeFixture(backend, vocabulary, lanes, random, patterns, 0.1F);
       f.shards = shards;
@@ -1548,7 +1548,7 @@ void lanesOfTheirOwnVocabularies(MetalBackend &backend) {
                                   std::to_string(shards) + " shards: ";
         constexpr uint32_t ranked = kPositions * kCandidates;
         for (uint32_t i = 0; i < ranked; ++i)
-          require(own.holds(f.candidates(lane)[i]) || f.candidates(lane)[i] == SPLASH_NO_TOKEN,
+          require(own.holds(f.candidates(lane)[i]) || f.candidates(lane)[i] == PLOUF_NO_TOKEN,
                   label + "a candidate outside its vocabulary");
         require(std::equal(f.candidates(lane), f.candidates(lane) + ranked, alone.candidates(0)) &&
                     !std::memcmp(f.unary(lane), alone.unary(0), ranked * sizeof(float)),
@@ -1710,9 +1710,9 @@ void invalidRequests(MetalBackend &backend) {
   rejects([&] { laid(shared); }, "a draft's lanes each have a place of their own", "two lanes at one place were accepted");
   rejects([&] {
     DraftLogits blocks;
-    for (uint32_t block = 0; block <= SPLASH_DRAFT_TOKEN_RUNS; ++block)
+    for (uint32_t block = 0; block <= PLOUF_DRAFT_TOKEN_RUNS; ++block)
       blocks.add(std::array{Projection::RowRange{64 * block, 64}}, 64, 2, 0);
-  }, "a draft's logits hold at most SPLASH_DRAFT_TOKEN_RUNS runs", "more runs than the kernels take were accepted");
+  }, "a draft's logits hold at most PLOUF_DRAFT_TOKEN_RUNS runs", "more runs than the kernels take were accepted");
   // Shards that are no power of two from 2 to the most.
   for (const uint32_t bad : {0U, 1U, 3U, 12U, 2 * kMostShards})
     rejects([&] {
@@ -1723,7 +1723,7 @@ void invalidRequests(MetalBackend &backend) {
   // A tree deeper than a block's rows, a chain past a block's rows after its
   // anchor and more children than the kernel ranks.
   for (const DraftTreeLane &bad : {DraftTreeLane{1, kBlock, 0, 1}, DraftTreeLane{1, 3, kChain + 1, 1},
-                                   DraftTreeLane{1, 3, 0, SPLASH_TREE_CHILDREN + 1}})
+                                   DraftTreeLane{1, 3, 0, PLOUF_TREE_CHILDREN + 1}})
     rejects([&] { add(std::array{bad}); }, "invalid draft tree lane", "an impossible tree lane was accepted");
   DraftCalibration slope, intercept;
   slope.slope = NAN;

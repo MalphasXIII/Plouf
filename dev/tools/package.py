@@ -39,9 +39,9 @@ INSTALL_FILES = (
 )
 COMPLETION_FILES = (
     "models",
-    "_splash",
-    "splash.bash",
-    "splash.fish",
+    "_plouf",
+    "plouf.bash",
+    "plouf.fish",
 )
 SERVER_FILES = (
     "__init__.py",
@@ -105,17 +105,17 @@ SOURCE_FOLDERS = (
     ("server/dialects", DIALECT_FILES),
     ("server/chat-assets", CHAT_ASSET_FILES),
 )
-# Splash's license and the notices of the third-party code it ships.
-LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES")
+# Plouf's license and the notices of the third-party code it ships.
+LICENSE_FILES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES")
 # The GitHub repository releases are published from.
-REPOSITORY = "incoai/splash"
+REPOSITORY = "MalphasXIII/Plouf"
 # The engine's files in build/, and the host-step spin's library beside them
 # when the build has one: a Metal compiler that refuses its kernel leaves none
 # (Makefile, HOST_STEP_LIB), and the engine then runs awake host steps without
 # the spin.
-ENGINE_FILES = ("splash", "splash.metallib")
+ENGINE_FILES = ("plouf", "plouf.metallib")
 OPTIONAL_ENGINE_FILES = ("host-step.metallib",)
-# Imports that exercise the staged runtime's native libraries and Splash's own
+# Imports that exercise the staged runtime's native libraries and Plouf's own
 # entry modules, run from the runtime's directory.
 SMOKE_IMPORTS = (
     "import sys; sys.path.insert(0, '.'); "
@@ -127,7 +127,7 @@ SMOKE_IMPORTS = (
 def archive_name(version, macos_min):
     """The release archive's name without its suffix. It names the major macOS
     the runtime is built for (26 for 26.4), as the formula and the cask do."""
-    return f"splash-{version}-arm64-macos{macos_min.split('.')[0]}"
+    return f"plouf-{version}-arm64-macos{macos_min.split('.')[0]}"
 
 
 def digest(path):
@@ -156,7 +156,7 @@ def python_distribution():
 
 
 def stage_runtime(destination, version, checkout=None):
-    """Copy the allowlisted files Splash ships into destination and write its
+    """Copy the allowlisted files Plouf ships into destination and write its
     release.json: version and, for the command line's archive, checkout, the
     commit and state of the checkout it is built from (main)."""
     for folder, names in (*SOURCE_FOLDERS, ("engine", ENGINE_FILES)):
@@ -178,7 +178,7 @@ def build_runtime(destination, version, checkout=None):
     """Build the complete runtime in destination, an empty directory: the
     files stage_runtime copies, with checkout, and the standalone Python with
     install/requirements.txt, smoke-tested in place, and its bytecode. The
-    release archive and Splash.app (package_app.py) ship this tree as it is:
+    release archive and Plouf.app (package_app.py) ship this tree as it is:
     it holds no console script, and the runtime, which runs with
     PYTHONDONTWRITEBYTECODE=1, writes nothing into it."""
     distribution = python_distribution()
@@ -213,7 +213,7 @@ def build_runtime(destination, version, checkout=None):
     # The server's entry point as the launcher starts it, which the import
     # above does not run, and the launcher as the commands start it. -s
     # keeps the build Mac's user site-packages from standing in for the
-    # stage's pins, as PYTHONNOUSERSITE=1 and -s do when Splash runs them.
+    # stage's pins, as PYTHONNOUSERSITE=1 and -s do when Plouf runs them.
     # Not isolated: -I would ignore PYTHONPATH.
     subprocess.run(
         [str(python), "-B", "-s", "-P", "-m", "server.server", "--help"],
@@ -228,7 +228,7 @@ def build_runtime(destination, version, checkout=None):
         check=True,
     )
     # Only the interpreter stays in python/bin. The other entries are scripts
-    # Splash never runs: the distribution's (pip, pydoc, ...) and the console
+    # Plouf never runs: the distribution's (pip, pydoc, ...) and the console
     # scripts pip installs (hf, tqdm, ...), whose shebangs name this stage.
     for entry in (destination / "python/bin").iterdir():
         if not re.fullmatch(r"python3(\.\d+)?", entry.name):
@@ -279,16 +279,16 @@ def formula(version, url, checksum, macos_min):
     # The command runs the launcher as install.sh's does, with -s: the
     # bundled Python reads the user's site-packages ahead of its own
     # (launcher.serve).
-    return f"""class SplashMacOSRequirement < Requirement
+    return f"""class PloufMacOSRequirement < Requirement
   fatal true
   satisfy(build_env: false) {{ OS.mac? && MacOS.full_version >= {quote(macos_min)} }}
 
   def message
-    {quote(f"Splash requires macOS {macos_min} or newer.")}
+    {quote(f"Plouf requires macOS {macos_min} or newer.")}
   end
 end
 
-class Splash < Formula
+class Plouf < Formula
   desc "Local inference engine for Apple silicon, built around the model"
   homepage "https://github.com/{REPOSITORY}"
   url {quote(url)}
@@ -297,31 +297,31 @@ class Splash < Formula
 
   depends_on arch: :arm64
   depends_on macos: :tahoe
-  depends_on SplashMacOSRequirement
+  depends_on PloufMacOSRequirement
 
   def install
     libexec.install Dir["*"]
-    (bin/"splash").write <<~SH
+    (bin/"plouf").write <<~SH
       #!/bin/sh
       export PYTHONDONTWRITEBYTECODE=1
       exec "#{{opt_libexec}}/python/bin/python3" -s -u "#{{opt_libexec}}/install/launcher.py" "$@"
     SH
-    chmod 0755, bin/"splash"
-    zsh_completion.install_symlink libexec/"install/completions/_splash"
-    bash_completion.install_symlink libexec/"install/completions/splash.bash" => "splash"
-    fish_completion.install_symlink libexec/"install/completions/splash.fish"
+    chmod 0755, bin/"plouf"
+    zsh_completion.install_symlink libexec/"install/completions/_plouf"
+    bash_completion.install_symlink libexec/"install/completions/plouf.bash" => "plouf"
+    fish_completion.install_symlink libexec/"install/completions/plouf.fish"
   end
 
   def caveats
     <<~CAVEAT
       Serve a model:
-        splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M
+        plouf serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M
     CAVEAT
   end
 
   test do
-    assert_match version.to_s, shell_output("#{{bin}}/splash --version")
-    assert_match "serve", shell_output("#{{bin}}/splash --help")
+    assert_match version.to_s, shell_output("#{{bin}}/plouf --version")
+    assert_match "serve", shell_output("#{{bin}}/plouf --help")
   end
 end
 """
@@ -376,9 +376,7 @@ def main(argv=None):
         args.url
         or f"https://github.com/{REPOSITORY}/releases/download/{args.version}/{archive.name}"
     )
-    (dist / "splash.rb").write_text(
-        formula(args.version, url, checksum, args.macos_min)
-    )
+    (dist / "plouf.rb").write_text(formula(args.version, url, checksum, args.macos_min))
     print(
         f"Built {archive}; run make package-bottle RELEASE_VERSION={args.version} "
         "before publishing the Homebrew formula."

@@ -15,7 +15,7 @@
 // device, from what ane_ffn::Measurement times: the ANE's share of a full
 // chunk's FFN, the least chunk the split takes, and when a split that serves
 // stops for losing to the GPU alone. Nothing here touches Metal or the ANE.
-namespace splash::ops::ane_ffn {
+namespace plouf::ops::ane_ffn {
 
 // The split's per-layer milliseconds of a full chunk with the ANE taking
 // `share` of the intermediate channels (its channel units over all of
@@ -253,4 +253,4 @@ enum class Late : uint8_t { NeuralEngine, Gpu };
 // first, which the breaker reports instead.
 [[nodiscard]] bool shared(double gpuMilliseconds, double encodeMilliseconds, double aloneMilliseconds) noexcept;
 
-} // namespace splash::ops::ane_ffn
+} // namespace plouf::ops::ane_ffn

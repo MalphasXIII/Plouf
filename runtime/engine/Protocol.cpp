@@ -13,7 +13,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace splash::protocol {
+namespace plouf::protocol {
 namespace {
 
 using engine::EngineFinishReason;
@@ -1394,4 +1394,4 @@ std::optional<ProtocolIssue> FrameParser::finish() {
   return terminalIssue_;
 }
 
-} // namespace splash::protocol
+} // namespace plouf::protocol

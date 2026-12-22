@@ -6,12 +6,12 @@
 #include <cstdint>
 #include <span>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Row `row` of a chain, which follows row - 1: the tree rows of a lane whose
 // rows the tests and benchmarks lay out as a chain.
 [[nodiscard]] constexpr ops::TreeRow chainRow(uint32_t row) noexcept {
-  return {(2u << row) - 1u, static_cast<uint16_t>(row ? row - 1 : SPLASH_TREE_ROOT), static_cast<uint16_t>(row)};
+  return {(2u << row) - 1u, static_cast<uint16_t>(row ? row - 1 : PLOUF_TREE_ROOT), static_cast<uint16_t>(row)};
 }
 
 // The path of the first `rows` rows of a chain, a block's rows a row mask
@@ -35,4 +35,4 @@ namespace splash::test {
   return most;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

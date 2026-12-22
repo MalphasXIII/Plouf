@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 // A tile of rows x columns outputs on `simdgroups` simdgroups over static
@@ -149,4 +149,4 @@ void DenseLinear::add(metal::CommandGraph &graph, const DenseWeights &weights, u
     graph.alternate(whole ? name + "_bounded" : name);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

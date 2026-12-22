@@ -17,7 +17,7 @@
 #include <span>
 #include <variant>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // A "from N" threshold nothing reaches (cores, pages, rows), and a register
 // boundary every grid is below.
@@ -295,7 +295,7 @@ struct AttentionCalibration final {
   // refuses a row that gives it costs).
   std::optional<ChunkPartCosts> chunkPart;
   // The same through block lists (sparse_chunk_tile.h), a page's costs those of
-  // a step of a list, SPLASH_ATTENTION_CHUNK_LIST_STEP blocks.
+  // a step of a list, PLOUF_ATTENTION_CHUNK_LIST_STEP blocks.
   std::optional<ChunkPartCosts> chunkListPart;
   // The keys and values of a KV head, in bytes, that a chunk's pass reads
   // (AttentionPlan::passPages), or a split of a chunk of fewer parts
@@ -1088,4 +1088,4 @@ inline KernelCalibration KernelCalibration::of(const DeviceCapabilities &device)
           device.memoryBytesPerSecond};
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

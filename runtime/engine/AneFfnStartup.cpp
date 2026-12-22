@@ -12,7 +12,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 namespace ane_ffn = ops::ane_ffn;
@@ -256,7 +256,7 @@ AneFfnStart decide(const AneFfnModel &model, const AneFfnSetting &setting, Reque
   // at the same share, from kTwoStepRows, as a calibrated split does: its
   // units, or those within the limit where the Neural Engine refuses them.
   if (given) {
-    logLine("Setting up the Neural Engine FFN split (splash serve --disable-ane keeps the FFN on the GPU).");
+    logLine("Setting up the Neural Engine FFN split (plouf serve --disable-ane keeps the FFN on the GPU).");
     const auto started = AwakeClock::now();
     const ops::AneFfn::Rows rows{setting.given->minimumRows, twoSteps ? ops::AneFfn::kTwoStepRows : 0};
     uint32_t units = *given;
@@ -330,7 +330,7 @@ AneFfnFinished finishAneFfn(const AneFfnModel &model, const AneFfnStart &start, 
   if (start.outcome.kind != Kind::Pending) throw std::logic_error("the Neural Engine split was not left to set up");
   const uint32_t maxAneUnits = start.maxAneUnits;
   const std::optional<Calibration> &calibration = start.calibration;
-  logLine("Setting up the Neural Engine FFN split (splash serve --disable-ane keeps the FFN on the GPU).");
+  logLine("Setting up the Neural Engine FFN split (plouf serve --disable-ane keeps the FFN on the GPU).");
   const auto started = AwakeClock::now();
   // How it came out, which the start's context and plan keep.
   const auto finished = [&](Kind kind, std::string reason, std::unique_ptr<ops::AneFfn> split = {}) {
@@ -517,4 +517,4 @@ bool aneFfnRefused(const AneFfnModel &model, const AneFfnSetting &setting, uint3
              std::max<uint32_t>(requestedContextTokens, 1);
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

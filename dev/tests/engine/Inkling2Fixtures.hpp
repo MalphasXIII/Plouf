@@ -45,7 +45,7 @@ inline void storeFloat(std::vector<uint8_t> &bytes, uint64_t i, float value) {
   std::memcpy(bytes.data() + i * 4, &value, 4);
 }
 inline void storeBf16(std::vector<uint8_t> &bytes, uint64_t i, float value) {
-  const uint16_t bits = splash::test::floatToBf16(value);
+  const uint16_t bits = plouf::test::floatToBf16(value);
   std::memcpy(bytes.data() + i * 2, &bits, 2);
 }
 inline void scaleBlocks(Tensor &tensor, uint64_t inputs, std::mt19937 &rng) {
@@ -325,7 +325,7 @@ inline std::vector<Tensor> unslothInkling2Tensors(const model::Inkling2LoopLayou
 
 // Writes a GGUF of an inkling2_loop layout of seeded values (inkling2Tensors).
 inline void writeInkling2Gguf(const std::filesystem::path &path, const model::Inkling2LoopLayout &g, uint32_t seed) {
-  splash::test::writeFile(path, test_gguf::file(inkling2Metadata(g), inkling2Tensors(g, seed)));
+  plouf::test::writeFile(path, test_gguf::file(inkling2Metadata(g), inkling2Tensors(g, seed)));
 }
 
 } // namespace gguf_fixtures

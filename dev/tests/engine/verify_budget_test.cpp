@@ -43,12 +43,12 @@
 #include <utility>
 #include <vector>
 
-using splash::model::CostLine;
-using splash::model::ExecutionLimits;
-using splash::model::StepCosts;
-using splash::model::VerifyBudget;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::model::CostLine;
+using plouf::model::ExecutionLimits;
+using plouf::model::StepCosts;
+using plouf::model::VerifyBudget;
+using plouf::test::rejects;
+using plouf::test::require;
 
 namespace {
 
@@ -178,9 +178,9 @@ void startsAtThePrior() {
 //   rows 8 and 9 (under row 4: NaN and infinity) not probabilities;
 //   row 10 (20, under row 4, 0.25, a NaN cap) no cap.
 void treeLabelsOfAWalk() {
-  constexpr uint16_t kRoot = SPLASH_TREE_ROOT;
+  constexpr uint16_t kRoot = PLOUF_TREE_ROOT;
   const std::vector<uint32_t> tokens{10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
-  const std::vector<splash::ops::TreeRow> rows{{1, kRoot, 0}, {3, 0, 1},   {5, 0, 1},   {11, 1, 2},
+  const std::vector<plouf::ops::TreeRow> rows{{1, kRoot, 0}, {3, 0, 1},   {5, 0, 1},   {11, 1, 2},
                                                {19, 1, 2},    {37, 2, 2},  {83, 4, 3},  {211, 6, 4},
                                                {275, 4, 3},   {531, 4, 3}, {1043, 4, 3}};
   const std::vector<float> probabilities{1.0F, 0.6F, 0.3F, 0.5F, -1.0F, 0.4F, 0.7F, 0.2F, NAN, INFINITY, 0.25F};
@@ -242,7 +242,7 @@ void fitsTheLabels() {
   Generator generator;
   generator.truth = {0.85, 0.8, 0.6, 0.4, 0.4, 0.3, 0.3, 0.2};
   VerifyBudget budget;
-  const std::vector<uint32_t> counts = splash::test::checkedLanes(VerifyBudget::kLanes);
+  const std::vector<uint32_t> counts = plouf::test::checkedLanes(VerifyBudget::kLanes);
   // Enough cycles that the window drops the oldest labels; the last refits.
   for (uint32_t cycle = 0; cycle < 40 * VerifyBudget::kRefitCycles; ++cycle) {
     std::vector<VerifyBudget::Lane> lanes(counts[cycle % counts.size()]);
@@ -313,11 +313,11 @@ void invalidInputs() {
   require(budget.labels(false).empty(), "a refused cycle kept labels");
   // Trees of no row, of rows short of their tokens or scores, and of a row
   // before its parent.
-  const std::vector<splash::ops::TreeRow> two{{1, SPLASH_TREE_ROOT, 0}, {3, 0, 1}}, backwards{{1, SPLASH_TREE_ROOT, 0},
+  const std::vector<plouf::ops::TreeRow> two{{1, PLOUF_TREE_ROOT, 0}, {3, 0, 1}}, backwards{{1, PLOUF_TREE_ROOT, 0},
                                                                                           {3, 1, 1}};
   const std::vector<uint32_t> tokens{1, 2}, one{1};
   const std::vector<float> scores{1.0F, 1.0F, 0.5F, 0.5F}, caps{1.0F, 1.0F};
-  using Tree = std::tuple<std::span<const splash::ops::TreeRow>, std::span<const uint32_t>, std::span<const float>,
+  using Tree = std::tuple<std::span<const plouf::ops::TreeRow>, std::span<const uint32_t>, std::span<const float>,
                           std::span<const float>>;
   for (const auto &[rows, ids, pairs, rowCaps] :
        {Tree{}, Tree{two, one, scores, caps}, Tree{two, tokens, std::span(scores).first(3), caps},
@@ -446,7 +446,7 @@ void betweenPoints() {
            {16, false, {24, 32, 40, 56, 64, 128, 128, 192, 256}}}) {
     StepCosts costs(e.lanes, kFineClasses, ExecutionLimits::stepRows(e.lanes), e.rising, kBetween);
     std::vector<uint32_t> rows;
-    for (const splash::ops::StepRows &step : costs.steps(e.lanes)) rows.push_back(step.rows);
+    for (const plouf::ops::StepRows &step : costs.steps(e.lanes)) rows.push_back(step.rows);
     const std::string label = std::to_string(e.lanes) + (e.rising ? " lanes, rising: " : " lanes: ");
     require(rows == e.rows, label + "a start measures other steps");
     // A cost that bends in the rows, apart for the wide cap and a class's first rows, so that the line between two
@@ -493,10 +493,10 @@ void betweenPoints() {
       const auto rows = [&](const StepCosts &costs, bool whole8) {
         uint64_t sum = 0;
         for (const uint32_t width : ExecutionLimits::measuredLanes(lanes))
-          for (const splash::ops::StepRows &step : costs.steps(width))
-            sum += step.rows <= splash::ops::kMaximumRegisterRows || step.rows > splash::ops::kMaximumStagedRows
+          for (const plouf::ops::StepRows &step : costs.steps(width))
+            sum += step.rows <= plouf::ops::kMaximumRegisterRows || step.rows > plouf::ops::kMaximumStagedRows
                        ? step.rows
-                       : splash::ops::stagedTileRows(step.rows, whole8);
+                       : plouf::ops::stagedTileRows(step.rows, whole8);
         return sum;
       };
       require(20 * rows(fine, true) <= 21 * rows(coarse, false),
@@ -959,7 +959,7 @@ void unmeasuredAndBounds() {
 // most a block's rows past its anchor and its tree's depth. A lane of two
 // tokens left, one past its anchor, expects at most two whatever the rows.
 void laneChancesBound() {
-  constexpr uint32_t kBlock = SPLASH_TARGET_VERIFY_ROWS;
+  constexpr uint32_t kBlock = PLOUF_TARGET_VERIFY_ROWS;
   require(VerifyBudget::laneChances(std::vector<float>{0.9F, 0.5F, 0.2F}, std::vector<float>{0.8F, 0.6F},
                                     kBlock - 1) == std::vector<float>{0.9F, 0.8F, 0.6F, 0.5F, 0.2F},
           "a lane's chances did not merge its tree's and its lookup's");
@@ -1129,7 +1129,7 @@ void costLineChoosesItsSteps() {
         made.emplace_back(held - 1, chance);
       return made;
     };
-    const splash::ops::StepRows block = StepCosts::block(holds);
+    const plouf::ops::StepRows block = StepCosts::block(holds);
     const std::vector<std::vector<float>> none(lanes);
     CostLine costs(kLanes, kStreamedClasses);
     // Before a sample, at the seed's floor: certain chances take a draft's
@@ -1247,16 +1247,16 @@ void costLineChoosesItsSteps() {
 // need.
 void stepsOfNoCost() {
   const std::vector<uint32_t> holds{3, 16, 1, 9};
-  const splash::ops::StepRows all = StepCosts::block(holds);
+  const plouf::ops::StepRows all = StepCosts::block(holds);
   require(all.lanes == 4 && all.rows == 3 + 8 + 1 + 8 && all.laneCap == StepCosts::kNarrowCap,
           "a step of --verify-rows all took " + std::to_string(all.rows) + " rows, not a draft's block a lane held");
   for (const auto &[lanes, rows, cap, expected] :
-       {std::tuple{2U, 16U, std::optional<uint32_t>(StepCosts::kWideCap), splash::ops::StepRows{2, 16, 16}},
-        std::tuple{2U, 16U, std::optional<uint32_t>(), splash::ops::StepRows{2, 16, 8}},
-        std::tuple{2U, 40U, std::optional<uint32_t>(), splash::ops::StepRows{2, 32, 16}},
-        std::tuple{3U, 1U, std::optional<uint32_t>(), splash::ops::StepRows{3, 3, 8}},
-        std::tuple{4U, 40U, std::optional<uint32_t>(StepCosts::kNarrowCap), splash::ops::StepRows{4, 32, 8}}}) {
-    const splash::ops::StepRows got = StepCosts::forced(lanes, rows, cap);
+       {std::tuple{2U, 16U, std::optional<uint32_t>(StepCosts::kWideCap), plouf::ops::StepRows{2, 16, 16}},
+        std::tuple{2U, 16U, std::optional<uint32_t>(), plouf::ops::StepRows{2, 16, 8}},
+        std::tuple{2U, 40U, std::optional<uint32_t>(), plouf::ops::StepRows{2, 32, 16}},
+        std::tuple{3U, 1U, std::optional<uint32_t>(), plouf::ops::StepRows{3, 3, 8}},
+        std::tuple{4U, 40U, std::optional<uint32_t>(StepCosts::kNarrowCap), plouf::ops::StepRows{4, 32, 8}}}) {
+    const plouf::ops::StepRows got = StepCosts::forced(lanes, rows, cap);
     require(got.lanes == expected.lanes && got.rows == expected.rows && got.laneCap == expected.laneCap,
             "a forced step of " + std::to_string(rows) + " rows over " + std::to_string(lanes) + " lanes took " +
                 std::to_string(got.rows) + " at cap " + std::to_string(got.laneCap));
@@ -1502,7 +1502,7 @@ void pricesBetweenMeasuredWidths() {
 // k learns from the cycles of measured widths alone: neither a count between
 // two measured ones nor one past the widest teaches it.
 void stepResiduals() {
-  using splash::model::ExecutionLimits;
+  using plouf::model::ExecutionLimits;
   constexpr uint32_t kWide[] = {1, 3, 9, 17, 25, 33, 49, 65, 129, 257, 385};
   // Up to 16 of 64 lanes measured, each step of a width at 10 ms and 1 more
   // a lane: 8 lanes' steps up to 64 rows cost 18, 16 lanes' 26.

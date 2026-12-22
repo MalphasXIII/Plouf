@@ -1,4 +1,4 @@
-Splash contains the third-party material below, which keeps its own license.
+Plouf contains the third-party material below, which keeps its own license.
 The SemIf code in server/dialects/scoring.py carries its MIT notice in that file.
 
 llama.cpp (https://github.com/ggml-org/llama.cpp)
@@ -9,7 +9,7 @@ iq1s_grid_gpu, iq2xxs_grid, iq2xs_grid, iq2s_grid, iq3xxs_grid and iq3s_grid
 (ggml/src/ggml-common.h), and the GGUF decoding in
 runtime/metal/kernels/common/quant_formats.h and the GGUF kernels built on it
 follow ggml's Metal dequantize.h and mul_mm.metal. They are compiled into
-splash.metallib. The tests' CPU reference,
+plouf.metallib. The tests' CPU reference,
 dev/tests/engine/GgufFormatReference.hpp, decodes the same blocks as ggml's
 dequantize_row_* (ggml/src/ggml-quants.c).
 
@@ -40,11 +40,11 @@ oMLX (https://github.com/jundot/omlx)
 The fragment schedule of the int8-activation prefill in
 runtime/metal/kernels/prefill/gguf_prefill_int8.metal is adapted from oMLX's
 oQ A8 NAX kernel, omlx/custom_kernels/qwen35_prefill/csrc/qwen35_oq_a8_nax.metal,
-to Splash's weight planes.
+to Plouf's weight planes.
 
 Copyright 2025 oMLX contributors
 
-Licensed under the Apache License, Version 2.0, the license of Splash itself
+Licensed under the Apache License, Version 2.0, the license of Plouf itself
 (LICENSE).
 
 Looped Qwen (https://github.com/jasontitus/loopedqwen-next)
@@ -89,7 +89,7 @@ https://creativecommons.org/licenses/by/4.0/
 The phase constants and code parameters in runtime/metal/kernels/common/trellis.h
 and dev/tests/engine/OqhFixture.hpp come from sections 6.1-6.3 of the
 specification, and the tile checks in dev/tests/engine/trellis_test.mm from its
-section 6.8, adapted to C++ and Metal for Splash.
+section 6.8, adapted to C++ and Metal for Plouf.
 https://github.com/Morrowmake/fitq/blob/794c838a678cc720d5cd69ebc80cf7ae52c1b2d7/FORMAT.md
 
 HumanEvalPack (https://huggingface.co/datasets/bigcode/humanevalpack)
@@ -326,7 +326,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 SwiftTerm 1.20.0 (https://github.com/migueldeicaza/SwiftTerm)
 
-The Splash desktop app's terminal, in its drawer, is SwiftTerm, built into the
+The Plouf desktop app's terminal, in its drawer, is SwiftTerm, built into the
 app's executable.
 
 Copyright (c) 2019-2026 Miguel de Icaza (https://github.com/migueldeicaza)
@@ -355,8 +355,8 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Sparkle 2.10.1 (https://github.com/sparkle-project/Sparkle)
 
-The Splash desktop app updates itself with Sparkle.framework, which it carries
-in Splash.app/Contents/Frameworks.
+The Plouf desktop app updates itself with Sparkle.framework, which it carries
+in Plouf.app/Contents/Frameworks.
 
 Copyright (c) 2006-2013 Andy Matuschak.
 Copyright (c) 2009-2013 Elgato Systems GmbH.

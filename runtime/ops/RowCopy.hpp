@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // Rows of `stride` values of `element` (bf16, or fp32: a residual stream held
 // in fp32) from row `row` of a buffer, of which a copy reads or writes the
@@ -32,4 +32,4 @@ public:
                   uint32_t rows, uint32_t width);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

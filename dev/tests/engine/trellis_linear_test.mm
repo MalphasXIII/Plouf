@@ -24,7 +24,7 @@
 #include <vector>
 
 namespace {
-using namespace splash;
+using namespace plouf;
 using metal::CommandGraph;
 using metal::MetalBackend;
 using metal::MetalBuffer;

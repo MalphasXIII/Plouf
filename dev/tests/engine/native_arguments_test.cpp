@@ -22,11 +22,11 @@
 
 namespace {
 
-using namespace splash;
+using namespace plouf;
 using engine::NativeArguments;
 using engine::StreamedSetting;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // The directory of the model configurations (dev/tests/fixtures/model-configs).
 std::filesystem::path modelConfigs;
@@ -51,12 +51,12 @@ public:
   }
 
 private:
-  test::TemporaryDirectory directory_{"splash-native-arguments"};
+  test::TemporaryDirectory directory_{"plouf-native-arguments"};
 };
 
 // The whole command line, after the executable's name.
 NativeArguments parseCommand(const std::vector<std::string> &arguments) {
-  std::vector<const char *> argv{"splash"};
+  std::vector<const char *> argv{"plouf"};
   for (const std::string &argument : arguments)
     argv.push_back(argument.c_str());
   return engine::parseNativeArguments(static_cast<int>(argv.size()),
@@ -460,7 +460,7 @@ void testRefusals() {
                  "serve-native requires MODEL_DIRECTORY, MAX_CONTEXT and MAX_MEMORY_BYTES");
   commandRefused({"serve-native", (model.path() / "missing").string(), "auto", "auto"},
                  "MODEL_DIRECTORY must name an existing directory");
-  const test::TemporaryDirectory empty("splash-native-arguments-empty");
+  const test::TemporaryDirectory empty("plouf-native-arguments-empty");
   commandRefused({"serve-native", empty.path().string(), "auto", "auto"},
                  "MODEL_DIRECTORY must hold the model's target/ and draft/ directories");
 }

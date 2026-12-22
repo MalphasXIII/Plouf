@@ -10,7 +10,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 using metal::MetalBuffer;
@@ -920,4 +920,4 @@ void QwenStateStorage::requireCommitted(const Lane &current) {
     throw std::logic_error("Qwen lane state has decoded rows pending");
 }
 
-} // namespace splash::model
+} // namespace plouf::model

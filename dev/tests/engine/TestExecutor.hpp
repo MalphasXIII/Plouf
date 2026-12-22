@@ -26,7 +26,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 class State final : public CompositeState {
 public:
@@ -223,7 +223,7 @@ class Executor final : public model::Model {
     for (const ImageSpan &span : request.images) {
       if (span.pixelsOmitted && span.end() > request.restoredTokens)
         throw std::logic_error("an image without its pixels lies past the restored prefix");
-      held += span.carriedPixelBytes(splash::ops::kImagePatchPixels);
+      held += span.carriedPixelBytes(plouf::ops::kImagePatchPixels);
     }
     if (held != request.imagePixels.size())
       throw std::logic_error("a request's pixels are not its images'");
@@ -1318,4 +1318,4 @@ inline std::function<void(Executor &)> commandShape(uint32_t groupRows, uint32_t
   };
 }
 
-} // namespace splash::test
+} // namespace plouf::test

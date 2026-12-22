@@ -109,12 +109,12 @@ class Prompt:
     # The request's own chat_template_kwargs enable_thinking, which outranks
     # its reasoning effort (template_options); None where it sets none.
     enable_thinking: bool | None = None
-    # Its other template variables, which outrank Splash's own.
+    # Its other template variables, which outrank Plouf's own.
     template_kwargs: dict = field(default_factory=dict)
     # The reasoning effort the request sent; None where it sent none.
     sent_effort: str | None = None
     # The reasoning effort its chat_template_kwargs set, which the template
-    # renders over the others; None where they set none Splash names, or the
+    # renders over the others; None where they set none Plouf names, or the
     # template reads none (ChatTemplate.reads_effort).
     template_effort: str | None = None
     # Its response format where it constrains the answer to JSON, as the
@@ -302,7 +302,7 @@ class Frontend:
         # The name generation and scoring responses report.
         self.response_model = names[0] if announce_served_name else model
         # /v1/models order: the name responses report first, so a client
-        # configured from data[0] (splash <client>) requests the name it gets
+        # configured from data[0] (plouf <client>) requests the name it gets
         # back. Every name stays accepted.
         self.model_names = tuple(dict.fromkeys((self.response_model, model, *names)))
         # The effort the server gives every chat request in place of whatever
@@ -903,7 +903,7 @@ class Frontend:
             # it and nothing else of reasoning: it replaces the request's
             # effort, its enable_thinking, which would outrank an effort, and
             # a reasoning_effort among its template variables, which would
-            # outrank Splash's own. It follows the request's own checks, so a
+            # outrank Plouf's own. It follows the request's own checks, so a
             # malformed field is refused as without it.
             reasoning_effort, enable_thinking = self.reasoning_effort, None
             template_kwargs.pop("reasoning_effort", None)
@@ -1514,7 +1514,7 @@ class Frontend:
             stop_sequences = tuple(stop)
         else:
             raise APIError(400, "stop must be a string or up to four strings")
-        # Splash's limits on stops, for every API; errors name stop_field, the
+        # Plouf's limits on stops, for every API; errors name stop_field, the
         # API's own field.
         if len(stop_sequences) > 4:
             raise APIError(400, f"{stop_field} must be up to four strings")
@@ -1524,7 +1524,7 @@ class Frontend:
                 f"each of {stop_field} must be at most {MAX_STOP_CHARACTERS} "
                 "characters",
             )
-        # Splash does not implement logit_bias, so only an empty one (null or
+        # Plouf does not implement logit_bias, so only an empty one (null or
         # {}) is accepted; a non-empty one is refused rather than ignored.
         if body.get("logit_bias") not in (None, {}):
             raise APIError(400, "logit_bias is not supported")

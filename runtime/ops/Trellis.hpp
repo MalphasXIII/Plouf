@@ -5,7 +5,7 @@
 
 #include <string_view>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // Throws unless `segment` is an oQh tensor the GGUF tiles run (metal/abi/Trellis.h): `experts` stacked tensors of
 // whole output blocks, rotated in blocks of TRELLIS_ROTATION_MIN to TRELLIS_ROTATION_MAX inputs, K a whole number of
@@ -13,4 +13,4 @@ namespace splash::ops {
 // and row scales.
 void requireTrellis(const QuantizedSegment &segment, uint32_t experts, std::string_view label);
 
-} // namespace splash::ops
+} // namespace plouf::ops

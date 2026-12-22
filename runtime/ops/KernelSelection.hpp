@@ -12,7 +12,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // What selection reads of the quantized segments of a weight unit: one
 // projection or a gate/up pair's two.
@@ -178,4 +178,4 @@ enum class MoeChaining : uint8_t { Off, On };
                                   StepKind step, const MoeShape &shape, uint32_t routerFormat, uint32_t rows,
                                   MoeChaining chaining = MoeChaining::On) noexcept;
 
-} // namespace splash::ops
+} // namespace plouf::ops

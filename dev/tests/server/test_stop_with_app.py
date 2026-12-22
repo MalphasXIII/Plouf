@@ -1,5 +1,5 @@
 """The server stops, as SIGTERM stops it, once the app that started it has
-ended (SPLASH_APP_PID): a model the desktop app started gives its memory back
+ended (PLOUF_APP_PID): a model the desktop app started gives its memory back
 when the app crashes."""
 
 import os
@@ -66,7 +66,7 @@ class StopWithAppTest(unittest.TestCase):
         app.wait()
         self.end_after_test(app)
 
-        # main() reads SPLASH_APP_PID before it binds: the app gone, the startup
+        # main() reads PLOUF_APP_PID before it binds: the app gone, the startup
         # stops there.
         def bind(*_, **__):
             time.sleep(10)
@@ -74,7 +74,7 @@ class StopWithAppTest(unittest.TestCase):
 
         started = time.monotonic()
         with (
-            mock.patch.dict(os.environ, {"SPLASH_APP_PID": str(app.pid)}),
+            mock.patch.dict(os.environ, {"PLOUF_APP_PID": str(app.pid)}),
             mock.patch.object(api, "parse_args", return_value=main_args()),
             mock.patch.object(api, "FrontendServer", side_effect=bind),
         ):
@@ -98,7 +98,7 @@ class StopWithAppTest(unittest.TestCase):
 
         backend.close.side_effect = close
         with (
-            mock.patch.dict(os.environ, {"SPLASH_APP_PID": str(app.pid)}),
+            mock.patch.dict(os.environ, {"PLOUF_APP_PID": str(app.pid)}),
             mock.patch.object(api, "parse_args", return_value=main_args()),
             mock.patch.object(api, "FrontendServer"),
             unprepared_hold(),

@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 
 MuseGlimmerTarget::MuseGlimmerTarget(const MuseGlimmerWeights &weights, const QwenTargetGeometry &geometry,
                                      metal::MetalBackend &backend, const ops::ExecutionPlans &operators)
@@ -125,4 +125,4 @@ std::unique_ptr<QwenTarget> makeQwenTarget(const MuseGlimmerWeights &weights, co
   return std::make_unique<MuseGlimmerTarget>(weights, geometry, backend, operators);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

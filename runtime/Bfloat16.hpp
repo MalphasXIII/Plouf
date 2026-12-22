@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <optional>
 
-namespace splash {
+namespace plouf {
 
 // The bf16 bits of value when it is exactly a bf16: preparation rounds no F32
 // or F16 weight, and of the F16 values a checkpoint stores only an MLX affine
@@ -33,4 +33,4 @@ namespace splash {
   return float16 ? static_cast<float>(std::bit_cast<__fp16>(bits)) : widenBfloat16(bits);
 }
 
-} // namespace splash
+} // namespace plouf

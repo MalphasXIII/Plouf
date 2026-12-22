@@ -21,7 +21,7 @@ LOCAL_PATH_OPTIONS = (
     "--chat-template-file",
 )
 SUGGESTED = ("suggested/Model-GGUF:UD-Q4_K_M", "suggested/Model-4bit")
-LOCAL = ("community/custom-splash", "community/linked-splash")
+LOCAL = ("community/custom-plouf", "community/linked-plouf")
 GGUF = ("unsloth/Model-GGUF:Q8_0", "unsloth/Model-GGUF:UD-Q4_K_M")
 UPSTREAM = (*GGUF, "community/Model-GGUF:Q4--v2", "mlx-community/Model-4bit")
 
@@ -31,7 +31,7 @@ def bash_paths():
         "/bin/bash",
         "/opt/homebrew/bin/bash",
         "/usr/local/bin/bash",
-        os.environ.get("SPLASH_TEST_BASH", ""),
+        os.environ.get("PLOUF_TEST_BASH", ""),
     )
     return tuple(dict.fromkeys(path for path in candidates if os.access(path, os.X_OK)))
 
@@ -40,7 +40,7 @@ FISH = next(
     (
         path
         for path in (
-            os.environ.get("SPLASH_TEST_FISH", ""),
+            os.environ.get("PLOUF_TEST_FISH", ""),
             shutil.which("fish") or "",
             "/opt/homebrew/bin/fish",
             "/usr/local/bin/fish",
@@ -53,7 +53,7 @@ FISH = next(
 
 class CompletionTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="splash completion ")
+        self.temporary = tempfile.TemporaryDirectory(prefix="plouf completion ")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.home = self.root / "user home"
@@ -70,7 +70,7 @@ class CompletionTests(unittest.TestCase):
             "curl",
             "wget",
             "uv",
-            "splash",
+            "plouf",
         ):
             executable = blocked / name
             executable.write_text(
@@ -87,7 +87,7 @@ class CompletionTests(unittest.TestCase):
         }
         self.env.pop("BASH_ENV", None)
         self.env.pop("ENV", None)
-        self.env.pop("SPLASH_DATA_DIR", None)
+        self.env.pop("PLOUF_DATA_DIR", None)
         self.addCleanup(self.assert_no_runtime)
 
     def assert_no_runtime(self):
@@ -108,7 +108,7 @@ class CompletionTests(unittest.TestCase):
         )
         if release:
             (root / "release.json").write_text("{}")
-            models = self.home / "Library/Application Support/Splash/models"
+            models = self.home / "Library/Application Support/Plouf/models"
         else:
             models = root / "install/models"
         # One suggested model is installed too, and is offered once.
@@ -184,11 +184,11 @@ class CompletionTests(unittest.TestCase):
         if unbroken:
             setup += f"COMP_WORDBREAKS=${{COMP_WORDBREAKS//[{unbroken}]/}}\n"
         program = (
-            'source "$1"\nshift\n' + setup + "registration=$(complete -p splash)\n"
+            'source "$1"\nshift\n' + setup + "registration=$(complete -p plouf)\n"
             "function=${registration##* -F }\nfunction=${function%% *}\n"
             'COMP_WORDS=("$@")\nCOMP_CWORD=$((${#COMP_WORDS[@]} - 1))\n'
             'COMP_LINE="${COMP_WORDS[*]}"\nCOMP_POINT=${#COMP_LINE}\n'
-            '"$function" splash "${COMP_WORDS[COMP_CWORD]}" '
+            '"$function" plouf "${COMP_WORDS[COMP_CWORD]}" '
             '"${COMP_WORDS[COMP_CWORD-1]}"\n'
             'if ((${#COMPREPLY[@]})); then printf "%s\\0" "${COMPREPLY[@]}"; fi\n'
         )
@@ -250,7 +250,7 @@ class CompletionTests(unittest.TestCase):
                 self.assertEqual(self.run_helper(directory, "["), [])
 
     def paths_data_directory(self, value, cwd):
-        """The data directory install/paths.py takes SPLASH_DATA_DIR `value`
+        """The data directory install/paths.py takes PLOUF_DATA_DIR `value`
         for, run as the helper runs (this test's HOME, in `cwd`); None where
         paths.py refuses it."""
         result = subprocess.run(
@@ -272,7 +272,7 @@ class CompletionTests(unittest.TestCase):
         return Path(result.stdout.strip()) if result.returncode == 0 else None
 
     def test_model_helper_lists_the_models_of_the_data_directory(self):
-        # SPLASH_DATA_DIR as install/paths.py reads it, which the expected
+        # PLOUF_DATA_DIR as install/paths.py reads it, which the expected
         # listings come from: ~ and ~USER expanded, and only an absolute path.
         # A value paths.py refuses lists no model, neither one of the working
         # directory's nor of a directory the shell's own tilde forms name.
@@ -307,14 +307,14 @@ class CompletionTests(unittest.TestCase):
                 else:
                     listed = []
                 with self.subTest(release=release, data_dir=data_dir):
-                    self.env["SPLASH_DATA_DIR"] = data_dir
+                    self.env["PLOUF_DATA_DIR"] = data_dir
                     try:
                         self.assertEqual(
                             self.run_helper(directory, "community/", cwd=working),
                             listed,
                         )
                     finally:
-                        self.env.pop("SPLASH_DATA_DIR", None)
+                        self.env.pop("PLOUF_DATA_DIR", None)
         # The cases above cover what paths.py takes and what it refuses.
         self.assertEqual(
             self.paths_data_directory("~/data", working), self.home / "data"
@@ -325,61 +325,61 @@ class CompletionTests(unittest.TestCase):
         _, directory = self.layout()
         cases = (
             (
-                ["splash", ""],
+                ["plouf", ""],
                 ["serve", "claude", "codex", "opencode", "hermes", "pi"],
             ),
-            (["splash", "co"], ["codex"]),
+            (["plouf", "co"], ["codex"]),
             (
-                ["splash", "serve", "--model", ""],
+                ["plouf", "serve", "--model", ""],
                 sorted((*SUGGESTED, *LOCAL, *UPSTREAM)),
             ),
-            (["splash", "serve", "--model", "community/l"], [LOCAL[1]]),
-            (["splash", "serve", "--model=community/l"], [LOCAL[1]]),
-            (["splash", "serve", "--model", "=", "community/l"], [LOCAL[1]]),
+            (["plouf", "serve", "--model", "community/l"], [LOCAL[1]]),
+            (["plouf", "serve", "--model=community/l"], [LOCAL[1]]),
+            (["plouf", "serve", "--model", "=", "community/l"], [LOCAL[1]]),
             (
-                ["splash", "serve", "--model", "="],
+                ["plouf", "serve", "--model", "="],
                 sorted((*SUGGESTED, *LOCAL, *UPSTREAM)),
             ),
-            (["splash", "serve", "--", "--model", ""], []),
-            (["splash", "serve", "--max-context", ""], []),
+            (["plouf", "serve", "--", "--model", ""], []),
+            (["plouf", "serve", "--max-context", ""], []),
             # Bash 3.2 keeps owner/repo:VARIANT in one word, and readline
             # replaces only the text after its ':'.
-            (["splash", "serve", "--model", "unsloth/Model-GGUF:UD"], ["UD-Q4_K_M"]),
-            (["splash", "serve", "--model=unsloth/Model-GGUF:UD"], ["UD-Q4_K_M"]),
+            (["plouf", "serve", "--model", "unsloth/Model-GGUF:UD"], ["UD-Q4_K_M"]),
+            (["plouf", "serve", "--model=unsloth/Model-GGUF:UD"], ["UD-Q4_K_M"]),
             # Bash 4 and later also split the word at the ':'.
             (
-                ["splash", "serve", "--model", "unsloth/Model-GGUF", ":", "UD"],
+                ["plouf", "serve", "--model", "unsloth/Model-GGUF", ":", "UD"],
                 ["UD-Q4_K_M"],
             ),
             (
-                ["splash", "serve", "--model", "unsloth/Model-GGUF", ":"],
+                ["plouf", "serve", "--model", "unsloth/Model-GGUF", ":"],
                 ["Q8_0", "UD-Q4_K_M"],
             ),
             (
-                ["splash", "serve", "--model", "=", "unsloth/Model-GGUF", ":", "UD"],
+                ["plouf", "serve", "--model", "=", "unsloth/Model-GGUF", ":", "UD"],
                 ["UD-Q4_K_M"],
             ),
             (
-                ["splash", "serve", "--max-context", "unsloth/Model-GGUF", ":", "UD"],
+                ["plouf", "serve", "--max-context", "unsloth/Model-GGUF", ":", "UD"],
                 [],
             ),
-            (["splash", "serve", "unsloth/Model-GGUF", ":"], []),
+            (["plouf", "serve", "unsloth/Model-GGUF", ":"], []),
         )
         # Words as they are split once these characters leave COMP_WORDBREAKS.
         unbroken_cases = (
-            (["splash", "serve", "--model=community/l"], "=", [f"--model={LOCAL[1]}"]),
+            (["plouf", "serve", "--model=community/l"], "=", [f"--model={LOCAL[1]}"]),
             (
-                ["splash", "serve", "--model=unsloth/Model-GGUF", ":", "UD"],
+                ["plouf", "serve", "--model=unsloth/Model-GGUF", ":", "UD"],
                 "=",
                 ["UD-Q4_K_M"],
             ),
             (
-                ["splash", "serve", "--model", "unsloth/Model-GGUF:UD"],
+                ["plouf", "serve", "--model", "unsloth/Model-GGUF:UD"],
                 ":",
                 ["unsloth/Model-GGUF:UD-Q4_K_M"],
             ),
             (
-                ["splash", "serve", "--model=unsloth/Model-GGUF:UD"],
+                ["plouf", "serve", "--model=unsloth/Model-GGUF:UD"],
                 "=:",
                 ["--model=unsloth/Model-GGUF:UD-Q4_K_M"],
             ),
@@ -388,14 +388,14 @@ class CompletionTests(unittest.TestCase):
             for words, expected in cases:
                 with self.subTest(shell=shell, words=words):
                     self.assertEqual(
-                        self.bash_complete(shell, directory / "splash.bash", words),
+                        self.bash_complete(shell, directory / "plouf.bash", words),
                         expected,
                     )
             for words, unbroken, expected in unbroken_cases:
                 with self.subTest(shell=shell, words=words, unbroken=unbroken):
                     self.assertEqual(
                         self.bash_complete(
-                            shell, directory / "splash.bash", words, unbroken=unbroken
+                            shell, directory / "plouf.bash", words, unbroken=unbroken
                         ),
                         expected,
                     )
@@ -404,8 +404,8 @@ class CompletionTests(unittest.TestCase):
                     self.assertEqual(
                         self.bash_complete(
                             shell,
-                            directory / "splash.bash",
-                            ["splash", agent, "--model", ""],
+                            directory / "plouf.bash",
+                            ["plouf", agent, "--model", ""],
                         ),
                         [],
                     )
@@ -422,8 +422,8 @@ class CompletionTests(unittest.TestCase):
                         self.assertEqual(
                             self.bash_complete(
                                 shell,
-                                directory / "splash.bash",
-                                ["splash", "serve", *words],
+                                directory / "plouf.bash",
+                                ["plouf", "serve", *words],
                                 cwd=self.root / "local dir",
                             ),
                             ["target.gguf"],
@@ -436,8 +436,8 @@ class CompletionTests(unittest.TestCase):
                 ):
                     with self.subTest(shell=shell, typed=typed, unbroken=unbroken):
                         actual = self.shell_tab(
-                            directory / "splash.bash",
-                            f"splash serve {typed}",
+                            directory / "plouf.bash",
+                            f"plouf serve {typed}",
                             shell=shell,
                             unbroken=unbroken,
                         )
@@ -449,10 +449,10 @@ class CompletionTests(unittest.TestCase):
         for flag in LOCAL_PATH_OPTIONS:
             with self.subTest(flag=flag):
                 result = self.shell_tab(
-                    directory / "_splash", f"splash serve {flag} local\\ t"
+                    directory / "_plouf", f"plouf serve {flag} local\\ t"
                 )
                 self.assertEqual(
-                    shlex.split(result), ["splash", "serve", flag, "local target.gguf"]
+                    shlex.split(result), ["plouf", "serve", flag, "local target.gguf"]
                 )
 
     @unittest.skipUnless(FISH, "fish is not installed")
@@ -465,8 +465,8 @@ class CompletionTests(unittest.TestCase):
                 self.assertEqual(
                     self.fish_complete(
                         "source $argv[2]; complete -C $argv[1]",
-                        f"splash serve {flag} {shlex.quote(str(self.root / 'local t'))}",
-                        directory / "splash.fish",
+                        f"plouf serve {flag} {shlex.quote(str(self.root / 'local t'))}",
+                        directory / "plouf.fish",
                     ),
                     [str(target)],
                 )
@@ -482,8 +482,8 @@ class CompletionTests(unittest.TestCase):
                 self.assertEqual(
                     self.bash_complete(
                         shell,
-                        link / "install/completions/splash.bash",
-                        ["splash", "serve", "--model", "community/l"],
+                        link / "install/completions/plouf.bash",
+                        ["plouf", "serve", "--model", "community/l"],
                         upgrade=(link, new, old),
                     ),
                     [LOCAL[1]],
@@ -536,12 +536,12 @@ class CompletionTests(unittest.TestCase):
                 keys = b"\t\x18"
             else:
                 # Enter runs this test-only argv recorder, never the real launcher.
-                recorder = self.root / "splash"
+                recorder = self.root / "plouf"
                 recorder.write_text('#!/bin/sh\nprintf "%s\\n" "$@" ' + publish + "\n")
                 recorder.chmod(0o755)
                 setup = (
                     'source "$COMPLETION_SCRIPT"; '
-                    'splash() { printf "%s\\n" "$@" ' + publish + "; }; "
+                    'plouf() { printf "%s\\n" "$@" ' + publish + "; }; "
                 )
                 if unbroken:
                     setup += f"COMP_WORDBREAKS=${{COMP_WORDBREAKS//[{unbroken}]/}}; "
@@ -549,11 +549,11 @@ class CompletionTests(unittest.TestCase):
                 keys = b"\t\n"
             # Typing waits for the prompt: keys that arrive before the line
             # editor takes the terminal go through its line discipline instead.
-            os.write(master, b"PS1='[splash-test] '; " + setup.encode())
+            os.write(master, b"PS1='[plouf-test] '; " + setup.encode())
             deadline = time.monotonic() + 15
             ready = b"COMPLETION_READY\r\n"
             while ready not in output or (
-                b"[splash-test] " not in output[output.index(ready) :]
+                b"[plouf-test] " not in output[output.index(ready) :]
             ):
                 self.assertLess(
                     time.monotonic(), deadline, output.decode(errors="replace")
@@ -595,28 +595,28 @@ class CompletionTests(unittest.TestCase):
     def test_actual_zsh_tab(self):
         _, directory = self.layout()
         for line, expected in (
-            ("splash se", "splash serve "),
-            ("splash p", "splash pi "),
-            ("splash serve --model community/l", f"splash serve --model {LOCAL[1]} "),
-            ("splash serve --model=community/l", f"splash serve --model={LOCAL[1]} "),
+            ("plouf se", "plouf serve "),
+            ("plouf p", "plouf pi "),
+            ("plouf serve --model community/l", f"plouf serve --model {LOCAL[1]} "),
+            ("plouf serve --model=community/l", f"plouf serve --model={LOCAL[1]} "),
             (
-                "splash serve --model unsloth/Model-GGUF:UD",
-                f"splash serve --model {GGUF[1]} ",
+                "plouf serve --model unsloth/Model-GGUF:UD",
+                f"plouf serve --model {GGUF[1]} ",
             ),
-            ("splash claude --model community/l", "splash claude --model community/l"),
-            ("splash pi --model community/l", "splash pi --model community/l"),
+            ("plouf claude --model community/l", "plouf claude --model community/l"),
+            ("plouf pi --model community/l", "plouf pi --model community/l"),
         ):
             with self.subTest(line=line):
-                self.assertEqual(self.shell_tab(directory / "_splash", line), expected)
+                self.assertEqual(self.shell_tab(directory / "_plouf", line), expected)
 
     def test_actual_bash_tab_wordbreaks(self):
         _, directory = self.layout()
         for shell in bash_paths():
             for unbroken in ("", "=", ":"):
                 for command, option in (
-                    ("splash", "--model="),
-                    ("splash", "--model "),
-                    ("./splash", "--model="),
+                    ("plouf", "--model="),
+                    ("plouf", "--model "),
+                    ("./plouf", "--model="),
                 ):
                     for typed, model in (
                         ("community/l", LOCAL[1]),
@@ -632,7 +632,7 @@ class CompletionTests(unittest.TestCase):
                             typed=typed,
                         ):
                             actual = self.shell_tab(
-                                directory / "splash.bash",
+                                directory / "plouf.bash",
                                 f"{command} serve {option}{typed}",
                                 shell=shell,
                                 unbroken=unbroken,
@@ -653,11 +653,11 @@ class CompletionTests(unittest.TestCase):
         link.symlink_to(old, target_is_directory=True)
         self.assertEqual(
             self.shell_tab(
-                link / "install/completions/_splash",
-                "splash serve --model community/l",
+                link / "install/completions/_plouf",
+                "plouf serve --model community/l",
                 upgrade=(link, new, old),
             ),
-            f"splash serve --model {LOCAL[1]} ",
+            f"plouf serve --model {LOCAL[1]} ",
         )
 
     @unittest.skipUnless(os.access("/bin/zsh", os.X_OK), "Zsh is not installed")
@@ -665,20 +665,20 @@ class CompletionTests(unittest.TestCase):
         old, _ = self.layout("old keg", release=True)
         new = self.root / "new keg"
         shutil.copytree(old, new)
-        opt = self.root / "opt/splash"
+        opt = self.root / "opt/plouf"
         opt.parent.mkdir()
         opt.symlink_to(old, target_is_directory=True)
-        entry = self.root / "share/zsh/site-functions/_splash"
+        entry = self.root / "share/zsh/site-functions/_plouf"
         entry.parent.mkdir(parents=True)
-        entry.symlink_to(opt / "install/completions/_splash")
+        entry.symlink_to(opt / "install/completions/_plouf")
         self.assertEqual(
             self.shell_tab(
                 entry,
-                "splash serve --model=community/l",
+                "plouf serve --model=community/l",
                 upgrade=(opt, new, old),
                 autoload=True,
             ),
-            f"splash serve --model={LOCAL[1]} ",
+            f"plouf serve --model={LOCAL[1]} ",
         )
 
     @unittest.skipUnless(FISH, "fish is not installed")
@@ -687,30 +687,30 @@ class CompletionTests(unittest.TestCase):
         models = sorted((*SUGGESTED, *LOCAL, *UPSTREAM))
         cases = (
             (
-                "splash ",
+                "plouf ",
                 sorted(("serve", "claude", "codex", "opencode", "hermes", "pi")),
             ),
-            ("splash co", ["codex"]),
-            ("splash serve --model ", models),
-            ("splash serve --model community/l", [LOCAL[1]]),
-            ("splash serve --model=community/l", [f"--model={LOCAL[1]}"]),
-            ("splash serve --model unsloth/Model-GGUF:UD", [GGUF[1]]),
+            ("plouf co", ["codex"]),
+            ("plouf serve --model ", models),
+            ("plouf serve --model community/l", [LOCAL[1]]),
+            ("plouf serve --model=community/l", [f"--model={LOCAL[1]}"]),
+            ("plouf serve --model unsloth/Model-GGUF:UD", [GGUF[1]]),
             (
-                "splash serve --model=unsloth/Model-GGUF:",
+                "plouf serve --model=unsloth/Model-GGUF:",
                 [f"--model={model}" for model in GGUF],
             ),
-            ("splash serve --port 8001 --model community/l", [LOCAL[1]]),
-            ("splash serve -- --model ", []),
-            ("splash serve --max-context ", []),
+            ("plouf serve --port 8001 --model community/l", [LOCAL[1]]),
+            ("plouf serve -- --model ", []),
+            ("plouf serve --max-context ", []),
             # Neither model IDs as arguments nor option names, as in Bash.
-            ("splash serve ", []),
-            ("splash serve -", []),
+            ("plouf serve ", []),
+            ("plouf serve -", []),
             # A command only as the first word, and serve's --model only
             # after serve as the first word.
-            ("splash --version s", []),
-            ("splash opencode serve --model ", []),
+            ("plouf --version s", []),
+            ("plouf opencode serve --model ", []),
             *(
-                (f"splash {agent} --model ", [])
+                (f"plouf {agent} --model ", [])
                 for agent in ("claude", "codex", "opencode", "hermes", "pi")
             ),
         )
@@ -720,7 +720,7 @@ class CompletionTests(unittest.TestCase):
                     self.fish_complete(
                         "source $argv[2]; complete -C $argv[1]",
                         line,
-                        directory / "splash.fish",
+                        directory / "plouf.fish",
                     ),
                     expected,
                 )
@@ -734,10 +734,10 @@ class CompletionTests(unittest.TestCase):
         link.symlink_to(old, target_is_directory=True)
         self.assertEqual(
             self.fish_complete(
-                "source $argv[2]/install/completions/splash.fish; "
+                "source $argv[2]/install/completions/plouf.fish; "
                 "/bin/rm $argv[2]; /bin/ln -s $argv[3] $argv[2]; /bin/rm -rf $argv[4]; "
                 "complete -C $argv[1]",
-                "splash serve --model community/l",
+                "plouf serve --model community/l",
                 link,
                 new,
                 old,
@@ -750,20 +750,20 @@ class CompletionTests(unittest.TestCase):
         old, _ = self.layout("old keg", release=True)
         new = self.root / "new keg"
         shutil.copytree(old, new)
-        opt = self.root / "opt/splash"
+        opt = self.root / "opt/plouf"
         opt.parent.mkdir()
         opt.symlink_to(old, target_is_directory=True)
-        entry = self.root / "share/fish/vendor_completions.d/splash.fish"
+        entry = self.root / "share/fish/vendor_completions.d/plouf.fish"
         entry.parent.mkdir(parents=True)
-        entry.symlink_to(opt / "install/completions/splash.fish")
+        entry.symlink_to(opt / "install/completions/plouf.fish")
         # fish autoloads completions only for a command it finds: the blocked
-        # splash on PATH stands in for the launcher, which never runs.
+        # plouf on PATH stands in for the launcher, which never runs.
         self.assertEqual(
             self.fish_complete(
                 "set -p fish_complete_path $argv[2]; complete -C $argv[1] >/dev/null; "
                 "/bin/rm $argv[3]; /bin/ln -s $argv[4] $argv[3]; /bin/rm -rf $argv[5]; "
                 "complete -C $argv[1]",
-                "splash serve --model=community/l",
+                "plouf serve --model=community/l",
                 entry.parent,
                 opt,
                 new,

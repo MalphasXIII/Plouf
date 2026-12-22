@@ -20,7 +20,7 @@
 #include <string_view>
 #include <variant>
 
-namespace splash::model {
+namespace plouf::model {
 
 // The bytes of an F32 value in a target's images.
 inline constexpr uint64_t kFloat32Bytes = 4;
@@ -243,4 +243,4 @@ loadQwenTarget(metal::MetalBackend &backend, const Layout &layout, const QwenTar
   return weights;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

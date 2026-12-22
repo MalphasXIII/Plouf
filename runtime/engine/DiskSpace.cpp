@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 constexpr uint64_t kGiB = uint64_t{1} << 30;
@@ -192,4 +192,4 @@ void DiskSpace::apply() {
   budget_->setActiveLimitBytes(std::min(landed_.activeLimitBytes, heldCapBytes_));
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

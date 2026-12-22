@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 WriteBehind::WriteBehind(Cache &cache) : cache_(cache), copying_(cache.persistent()) {}
 
@@ -141,4 +141,4 @@ WriteBehindSnapshot WriteBehind::snapshot() const noexcept {
   return result;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

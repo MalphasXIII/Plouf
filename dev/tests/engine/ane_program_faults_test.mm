@@ -20,7 +20,7 @@
 #include <string_view>
 #include <thread>
 
-using namespace splash;
+using namespace plouf;
 using ane::Program;
 using ane::ProgramInstrumentation;
 using test::AneSum;
@@ -51,7 +51,7 @@ void contains(const std::string &message, std::string_view expected, const std::
 void construction(AneSum &sum, const std::filesystem::path &cache) {
   ProgramInstrumentation::arm({.raiseAt = "model attributes"});
   contains(thrown<std::runtime_error>([&] { Program program(sum.mil("raised"), {}, kLimits, cache); }),
-           "ANE model attributes raised SplashInjectedFault", "an exception raised reading the model's attributes");
+           "ANE model attributes raised PloufInjectedFault", "an exception raised reading the model's attributes");
   ProgramInstrumentation::arm({.changedMethod = "-[_ANEClient loadModel:options:qos:error:]"});
   contains(thrown<std::runtime_error>([&] { Program program(sum.mil("changed"), {}, kLimits, cache); }),
            "AppleNeuralEngine changed -[_ANEClient loadModel:options:qos:error:]", "a changed type encoding");
@@ -72,7 +72,7 @@ void evaluations(AneSum &sum, const std::filesystem::path &cache) {
   const auto called = std::make_shared<std::atomic<bool>>(false);
   contains(thrown<std::runtime_error>(
                [&] { sum.enqueue(raising, sum.bind(raising, "raising"), [called](bool) { *called = true; }); }),
-           "ANE evaluation raised SplashInjectedFault", "an exception raised queuing an evaluation");
+           "ANE evaluation raised PloufInjectedFault", "an exception raised queuing an evaluation");
   std::this_thread::sleep_for(kQuiet);
   check(!*called, "done was called for an enqueue() that threw");
 
@@ -110,7 +110,7 @@ int main(int argc, char **argv) {
   try {
     metal::MetalBackend backend(argv[1]);
     AneSum sum(backend);
-    const test::TemporaryDirectory cache("splash-ane-faults");
+    const test::TemporaryDirectory cache("plouf-ane-faults");
     construction(sum, cache.path());
     evaluations(sum, cache.path());
   } catch (const std::exception &error) {

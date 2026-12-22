@@ -359,7 +359,7 @@ class ServedModelNamesTests(unittest.TestCase):
             mock.patch.object(api, "ConstraintFactory"),
             mock.patch.object(api, "Frontend") as app_type,
             mock.patch.object(
-                api, "FrontendServer", return_value=mock.Mock(server_port=8000)
+                api, "FrontendServer", return_value=mock.Mock(server_port=8050)
             ),
             mock.patch.object(api.signal, "signal"),
             mock.patch.object(api, "print_status"),

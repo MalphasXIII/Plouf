@@ -12,10 +12,10 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // What tests impose on a Runtime beyond its serving API. Only the
-// instrumented build of Runtime.cpp (SPLASH_RUNTIME_INSTRUMENTATION) defines
+// instrumented build of Runtime.cpp (PLOUF_RUNTIME_INSTRUMENTATION) defines
 // these; production binaries never link it.
 class RuntimeInstrumentation final {
 public:
@@ -43,7 +43,7 @@ public:
   // Has every later prefill command's draft read `rows`, the captured rows of
   // positions 0 .. their count - 1 (capturedHiddenSize bf16 values each), in
   // place of those its target captures at those positions, so that a
-  // reference's draft and Splash's read the same rows; no rows restores the
+  // reference's draft and Plouf's read the same rows; no rows restores the
   // target's.
   static void replaceCapturedRows(Runtime &runtime, std::span<const uint16_t> rows);
   // The draft's lattice of batch lane `lane` of the last decode step of
@@ -173,8 +173,8 @@ public:
   // command left them, every entry the lane holds: its page table and, for
   // a layout with a block index, its index table (none without).
   struct LaneTables final {
-    std::span<const SplashKvPage> pages;
-    std::span<const SplashKvPage> index;
+    std::span<const PloufKvPage> pages;
+    std::span<const PloufKvPage> index;
   };
   [[nodiscard]] static LaneTables laneTables(const Runtime &runtime, uint64_t requestId);
   // The entries of the registry through which the placements of an image
@@ -183,4 +183,4 @@ public:
   [[nodiscard]] static size_t imageEntries(const Runtime &runtime);
 };
 
-} // namespace splash::model
+} // namespace plouf::model

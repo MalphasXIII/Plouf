@@ -1273,7 +1273,7 @@ class ChatTemplateFrontendTests(unittest.TestCase):
                 self.assertEqual(
                     (job.thinking, job.generation_prompt_tokens), (thinking, tokens)
                 )
-        # A switch Splash does not set, as DeepSeek's templates name it.
+        # A switch Plouf does not set, as DeepSeek's templates name it.
         switch = (
             "{% for m in messages %}<|{{ m.role }}|>{{ m.content }}{% endfor %}"
             "{% if add_generation_prompt %}<|assistant|>"
@@ -1975,7 +1975,7 @@ class CustomChatTemplateTests(unittest.TestCase):
         self.assertTrue(templates.describe().startswith("patched to render"))
 
     def test_a_custom_template_that_serves_no_request_stops_startup(self):
-        # Splash never falls back from a custom template to the tokenizer's,
+        # Plouf never falls back from a custom template to the tokenizer's,
         # and a prompt must end with the generation prompt the probe found.
         prompts = "a question, of a follow-up and of a tool result"
         for override, refusal in (

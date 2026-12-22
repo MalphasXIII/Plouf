@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 using vision::Plan;
@@ -97,7 +97,7 @@ std::map<std::string, Module> checkpointModules(const std::string &prefix, uint3
 // nominal size), and its GELU.
 void requireMetadata(const GgufFile &gguf, const ops::VisionLayout &layout) {
   vision::requireClipMetadata(gguf, "clip.vision.projector_type", kProjectorType, layout,
-                              SPLASH_MUSE_GLIMMER_VISION_NORM_EPSILON);
+                              PLOUF_MUSE_GLIMMER_VISION_NORM_EPSILON);
   if (gguf.metadata().unsignedValue("clip.vision.image_size") !=
       uint64_t{layout.positionGridSide} * layout.patchSize * layout.spatialMerge)
     throw WeightStoreError("vision metadata mismatch: clip.vision.image_size");
@@ -204,4 +204,4 @@ ops::VisionWeights readMuseGlimmerVision(WeightFile &file, const ops::VisionLayo
   return result;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

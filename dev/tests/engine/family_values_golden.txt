@@ -1,5 +1,5 @@
 # What the start options and the engine's memory and caches take from each
-# family Splash serves (model::kFamilies), as
+# family Plouf serves (model::kFamilies), as
 # dev/tests/engine/family_values_test.cpp writes it, family by family in
 # kFamilies' order, each with the draft dev/tests/fixtures/model-configs
 # describes for it:

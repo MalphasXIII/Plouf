@@ -7,7 +7,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 uint64_t mix(uint64_t hash, uint64_t value) noexcept {
@@ -1820,4 +1820,4 @@ void KvCache::erasePoisonedLeaf(uint64_t blockId) noexcept {
   }
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

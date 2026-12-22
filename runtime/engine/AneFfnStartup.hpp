@@ -11,9 +11,9 @@
 #include <string>
 #include <string_view>
 
-namespace splash::engine {
+namespace plouf::engine {
 
-// Whether the prefill FFN's Neural Engine split may run (splash serve
+// Whether the prefill FFN's Neural Engine split may run (plouf serve
 // --disable-ane turns it off), and the split a dev tool runs instead of
 // calibrating one.
 struct AneFfnSetting final {
@@ -26,7 +26,7 @@ struct AneFfnSetting final {
   bool enabled = true;
   std::optional<Given> given;
   // Whether the start leaves this Mac's record of the split unread and
-  // calibrates as a start without one does (splash serve --recalibrate-ane):
+  // calibrates as a start without one does (plouf serve --recalibrate-ane):
   // the record it then keeps counts refusals from none.
   bool recalibrate = false;
 
@@ -196,4 +196,4 @@ struct AneFfnFinished final {
                                  uint32_t requestedContextTokens,
                                  const std::function<EngineMemoryPlanResult(uint64_t aneFfnBytes)> &planMemory);
 
-} // namespace splash::engine
+} // namespace plouf::engine

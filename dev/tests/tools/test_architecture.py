@@ -493,7 +493,7 @@ class ArchitectureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
-            for directory in ("server", "install", "app/Sources/Splash", "app/.build"):
+            for directory in ("server", "install", "app/Sources/Plouf", "app/.build"):
                 (root / directory).mkdir(parents=True)
             (root / ".gitignore").write_text("app/.build/\n")
             (root / "runtime").mkdir()
@@ -504,7 +504,7 @@ class ArchitectureTests(unittest.TestCase):
                 "# runtime/Supervision.hpp owns the stop budget.\n"
                 'LOCKS = "build/runtime"\n'
             )
-            (root / "app/Sources/Splash/Runtime.swift").write_text(
+            (root / "app/Sources/Plouf/Runtime.swift").write_text(
                 "// runtime/Supervision.hpp `kStop`\n"
                 'let locks = root.appending(path: "build/runtime")\n'
             )
@@ -537,7 +537,7 @@ class ArchitectureTests(unittest.TestCase):
                         "engine",
                     ),
                     (
-                        "app/Sources/Splash/Bridge.h",
+                        "app/Sources/Plouf/Bridge.h",
                         '#include "model/Model.hpp"\n',
                         "model interface",
                         "model/Model.hpp",

@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace splash::test {
+namespace plouf::test {
 
 // `value` as a document of its own, through its writeJson.
 template <class T> [[nodiscard]] std::string jsonOf(const T &value) {
@@ -13,4 +13,4 @@ template <class T> [[nodiscard]] std::string jsonOf(const T &value) {
   return writer.str();
 }
 
-} // namespace splash::test
+} // namespace plouf::test

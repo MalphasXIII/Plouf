@@ -67,8 +67,8 @@ def reference_pixel_values(image):
     return tokens.reshape(rows * columns, 40, 40, 3), (1, rows, columns)
 
 
-def splash_pixel_values(prepared):
-    """Splash's prepared pixels as the encoder normalizes them (x / 127.5 - 1,
+def plouf_pixel_values(prepared):
+    """Plouf's prepared pixels as the encoder normalizes them (x / 127.5 - 1,
     shared/inkling_vision.metal), its padding past the image's own pixels -1,
     cut into the reference's token patches."""
     height, width = prepared.grid_height * 20, prepared.grid_width * 20
@@ -86,8 +86,8 @@ class InklingPreparationTest(unittest.TestCase):
     def check_against_reference(self, image, payload=None):
         prepared = images.prepare_inkling(payload or encoded(image), images.MAX_PIXELS)
         expected, grid = reference_pixel_values(image)
-        actual, splash_grid = splash_pixel_values(prepared)
-        self.assertEqual(splash_grid, grid)
+        actual, plouf_grid = plouf_pixel_values(prepared)
+        self.assertEqual(plouf_grid, grid)
         self.assertEqual(prepared.tokens, grid[1] * grid[2])
         self.assertEqual(
             (prepared.grid_height, prepared.grid_width), (2 * grid[1], 2 * grid[2])

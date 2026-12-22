@@ -71,23 +71,23 @@ extern "C" int fcntl(int descriptor, int command, ...) {
   return next(descriptor, command, argument);
 }
 
-using splash::AwakeClock;
-using splash::kHostPageBytes;
-using splash::model::DiskBudget;
-using splash::model::SlotFile;
-using splash::model::SlotRecord;
-using splash::model::slotFileDamage;
-using splash::model::SsdReaders;
+using plouf::AwakeClock;
+using plouf::kHostPageBytes;
+using plouf::model::DiskBudget;
+using plouf::model::SlotFile;
+using plouf::model::SlotRecord;
+using plouf::model::slotFileDamage;
+using plouf::model::SsdReaders;
 
 // A slot is its payload rounded up to whole host pages, as uncached IO wants.
 static_assert(SlotFile::slotBytesFor(1) == kHostPageBytes &&
               SlotFile::slotBytesFor(kHostPageBytes) == kHostPageBytes &&
               SlotFile::slotBytesFor(kHostPageBytes + 1) == 2 * kHostPageBytes);
 
-using splash::test::capturedStderr;
-using splash::test::dataBytes;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::capturedStderr;
+using plouf::test::dataBytes;
+using plouf::test::rejects;
+using plouf::test::require;
 
 static void testFailedWriteStopsWriting() {
   const pid_t child = fork();
@@ -158,13 +158,13 @@ static void testScatteredSpans() {
       bytes.subspan(33, 999'983)};
   std::vector<std::byte> expected;
   for (auto span : spans) expected.insert(expected.end(), span.begin(), span.end());
-  require(splash::alignUp(expected.size()) < size, "the scattered spans fill the slot");
-  require(file.write(slot, spans, {})->wait() && budget->writtenBytes() == splash::alignUp(expected.size()),
+  require(plouf::alignUp(expected.size()) < size, "the scattered spans fill the slot");
+  require(file.write(slot, spans, {})->wait() && budget->writtenBytes() == plouf::alignUp(expected.size()),
           "a scattered write failed or did not store exactly the pages of its spans");
 
   // The pages the write stored through one unaligned span: the spans in
   // order and zeros to the end of the last page. A read past them fails.
-  std::vector<std::byte> whole(splash::alignUp(expected.size()) + 1, std::byte{0xff});
+  std::vector<std::byte> whole(plouf::alignUp(expected.size()) + 1, std::byte{0xff});
   require(file.read(slot, {std::span(whole).subspan(1)}, {})->wait() &&
               std::equal(expected.begin(), expected.end(), whole.begin() + 1) &&
               std::all_of(whole.begin() + 1 + static_cast<std::ptrdiff_t>(expected.size()), whole.end(),
@@ -179,7 +179,7 @@ static void testScatteredSpans() {
   std::vector<std::byte> head(3 * 4096 + 3), tail((1 << 20) + 5);
   const uint64_t readBefore = budget->readBytes();
   require(file.read(slot, {std::span(head).subspan(3), std::span(tail).subspan(5)}, {})->wait() &&
-              budget->readBytes() - readBefore == splash::alignUp(expected.size()),
+              budget->readBytes() - readBefore == plouf::alignUp(expected.size()),
           "a partial read failed or did not take exactly the chunks it needs");
   require(std::all_of(head.begin(), head.begin() + 3, [](std::byte b) { return b == std::byte{0}; }) &&
               std::all_of(tail.begin(), tail.begin() + 5, [](std::byte b) { return b == std::byte{0}; }) &&
@@ -194,7 +194,7 @@ static void testScatteredSpans() {
 using Shape = std::vector<std::pair<size_t, bool>>;
 static std::vector<std::span<std::byte>> placeSpans(std::vector<std::byte> &storage,
                                                     const Shape &shape) {
-  const auto room = [](size_t bytes) { return splash::alignUp(bytes + 1); };
+  const auto room = [](size_t bytes) { return plouf::alignUp(bytes + 1); };
   size_t total = kHostPageBytes;
   for (const auto &[bytes, aligned] : shape) total += room(bytes);
   storage.assign(total, std::byte{0});
@@ -241,7 +241,7 @@ static void testAlignedRunsMoveDirectly() {
     }
     const uint64_t writtenBefore = budget->writtenBytes();
     require(file.write(slot, {sources.begin(), sources.end()}, {})->wait() &&
-                budget->writtenBytes() - writtenBefore == splash::alignUp(expected.size()),
+                budget->writtenBytes() - writtenBefore == plouf::alignUp(expected.size()),
             "a write of aligned runs failed or did not store its pages exactly once");
 
     // The whole payload into one unaligned span, all of it through the buffer.
@@ -330,7 +330,7 @@ static void testPunchedSlotIsReusable() {
 class Directory final {
 public:
   Directory() {
-    std::string name = (std::filesystem::temp_directory_path() / "splash-slots-XXXXXX").string();
+    std::string name = (std::filesystem::temp_directory_path() / "plouf-slots-XXXXXX").string();
     require(::mkdtemp(name.data()) != nullptr, "temporary directory could not be made");
     path_ = name;
   }
@@ -547,10 +547,10 @@ static void testAnAdoptedSlotsFirstBytesNeedTheSegmentsRoom() {
   Directory directory;
   const std::vector<std::byte> payload(size, std::byte{7});
   const auto firstBytes = [&](SlotFile &file, const SlotFile::Slot &slot, size_t room) {
-    auto *bytes = static_cast<std::byte *>(::operator new(room, std::align_val_t{splash::kSlotReadAlignmentBytes}));
+    auto *bytes = static_cast<std::byte *>(::operator new(room, std::align_val_t{plouf::kSlotReadAlignmentBytes}));
     const auto read = file.readAt(slot, 0, prefix, {bytes, room});
     const bool whole = read && read->size() == prefix && (*read)[prefix - 1] == std::byte{7};
-    ::operator delete(bytes, std::align_val_t{splash::kSlotReadAlignmentBytes});
+    ::operator delete(bytes, std::align_val_t{plouf::kSlotReadAlignmentBytes});
     return whole;
   };
   {
@@ -559,7 +559,7 @@ static void testAnAdoptedSlotsFirstBytesNeedTheSegmentsRoom() {
     auto slot = file.acquire(size);
     require(file.write(slot, {payload}, {})->wait(), "persistent write failed");
     file.label(slot, labelOf(1));
-    require(firstBytes(file, *slot, prefix + splash::kSlotReadAlignmentBytes),
+    require(firstBytes(file, *slot, prefix + plouf::kSlotReadAlignmentBytes),
             "the process that wrote the slot did not read its first bytes into a buffer of their size");
     require(file.synchronize({})->wait(), "a persistent file did not synchronize");
     file.seal();
@@ -568,7 +568,7 @@ static void testAnAdoptedSlotsFirstBytesNeedTheSegmentsRoom() {
   require(file.records().size() == 1, "the written slot's record did not come back");
   auto slot = file.adopt(file.records()[0]);
   file.finishAdoption();
-  require(!firstBytes(file, *slot, prefix + splash::kSlotReadAlignmentBytes) && firstBytes(file, *slot, size),
+  require(!firstBytes(file, *slot, prefix + plouf::kSlotReadAlignmentBytes) && firstBytes(file, *slot, size),
           "an adopted slot's first bytes were read without its segment's room, or not with it");
 }
 
@@ -1209,7 +1209,7 @@ class AlignedBytes final {
 public:
   explicit AlignedBytes(size_t size) : size_(size) {
     void *memory = nullptr;
-    require(::posix_memalign(&memory, splash::kSlotReadAlignmentBytes, size) == 0,
+    require(::posix_memalign(&memory, plouf::kSlotReadAlignmentBytes, size) == 0,
             "aligned memory could not be allocated");
     memory_.reset(static_cast<std::byte *>(memory));
   }
@@ -1243,7 +1243,7 @@ template <class Value> static void put(std::vector<std::byte> &bytes, size_t off
 // range or misaligned requests.
 static void testReadAtReadsAlignedUnits() {
   constexpr size_t size = 4 * kHostPageBytes;
-  constexpr uint64_t unit = splash::kSlotReadAlignmentBytes;
+  constexpr uint64_t unit = plouf::kSlotReadAlignmentBytes;
   auto budget = std::make_shared<DiskBudget>(4 * size);
   SlotFile file(size, budget), other(size, budget);
   auto slot = file.acquire(size), unwritten = file.acquire(size), foreign = other.acquire(size);
@@ -1334,18 +1334,18 @@ static void testOneSegmentKeepsVersionOneRecords() {
       file.seal();
     }
     std::vector<std::byte> expected(4096 + 64);
-    std::memcpy(expected.data(), "SPLASHSF", 8);
+    std::memcpy(expected.data(), "PLOUFSF", 8);
     put(expected, 8, uint32_t{1});
     put(expected, 12, uint32_t{sizeof(uint64_t)});
     put(expected, 16, uint64_t{size});
     put(expected, 24, uint32_t{3});
     std::memcpy(expected.data() + 32, "tag", 3);
-    put(expected, 28, splash::model::crc32c(std::span(expected).first(35)));
+    put(expected, 28, plouf::model::crc32c(std::span(expected).first(35)));
     put(expected, 4096, uint32_t{0x53524543});
-    put(expected, 4100, splash::model::crc32c(payload));
+    put(expected, 4100, plouf::model::crc32c(payload));
     put(expected, 4104, uint64_t{payload.size()});
     put(expected, 4112, uint64_t{9});
-    put(expected, 4120, splash::model::crc32c(std::span(expected).subspan(4096, 24)));
+    put(expected, 4120, plouf::model::crc32c(std::span(expected).subspan(4096, 24)));
     require(contentsOf(directory.records()) == expected, "a file of one segment did not keep version 1 records");
   }
 }
@@ -1370,11 +1370,11 @@ static void testSegmentedRecords() {
   fill(options, payload.size());
   std::vector<uint32_t> checksums;
   for (uint64_t start = 0; const uint64_t bytes : segments) {
-    checksums.push_back(splash::model::crc32c(std::span(payload).subspan(start, bytes)));
+    checksums.push_back(plouf::model::crc32c(std::span(payload).subspan(start, bytes)));
     start += bytes;
   }
   std::vector<std::byte> expected(4096 + 64);
-  std::memcpy(expected.data(), "SPLASHSF", 8);
+  std::memcpy(expected.data(), "PLOUFSF", 8);
   put(expected, 8, uint32_t{2});
   put(expected, 12, uint32_t{sizeof(uint64_t)});
   put(expected, 16, uint64_t{size});
@@ -1384,13 +1384,13 @@ static void testSegmentedRecords() {
     put(expected, 35 + 16 * run, bytes);
     put(expected, 43 + 16 * run++, count);
   }
-  put(expected, 28, splash::model::crc32c(std::span(expected).first(67)));
+  put(expected, 28, plouf::model::crc32c(std::span(expected).first(67)));
   put(expected, 4096, uint32_t{0x53524543});
   put(expected, 4100, checksums.front());
   put(expected, 4104, uint64_t{payload.size()});
   std::memcpy(expected.data() + 4112, checksums.data() + 1, 16);
   put(expected, 4128, uint64_t{4});
-  put(expected, 4136, splash::model::crc32c(std::span(expected).subspan(4096, 40)));
+  put(expected, 4136, plouf::model::crc32c(std::span(expected).subspan(4096, 40)));
   require(contentsOf(directory.records()) == expected,
           "a file of several segments did not keep version 2 records naming them");
   {
@@ -1425,7 +1425,7 @@ static void testSegmentedRecords() {
 // cover it.
 static void testAdoptedReadsCheckTheirSegments() {
   constexpr size_t size = 2 * kHostPageBytes;
-  constexpr uint64_t unit = splash::kSlotReadAlignmentBytes;
+  constexpr uint64_t unit = plouf::kSlotReadAlignmentBytes;
   const SlotFile::Options options{.segments = {8192, 4160, 4160, 4160, 4160}};
   const std::vector<std::byte> payload = patterned(24832, 9);
   Directory directory;

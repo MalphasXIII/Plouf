@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // How a family's checkpoints plan (SafetensorsTargetLoader): its images, from
 // a checkpoint with what streams, and whether they hold its norms as F32, its
@@ -107,4 +107,4 @@ private:
   bool float32Norms_ = false;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

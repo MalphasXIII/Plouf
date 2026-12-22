@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace splash {
+namespace plouf {
 
 // The server reads this stderr from a pipe, line by line, and writes each
 // line to its console. A pipe that fills keeps a write whole beside another
@@ -67,4 +67,4 @@ template <typename... Parts> void logWarning(const Parts &...parts) noexcept {
   logLine("Warning · ", parts...);
 }
 
-} // namespace splash
+} // namespace plouf

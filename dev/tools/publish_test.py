@@ -17,7 +17,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
     parser.add_argument("--macos-min", required=True, help="minimum macOS, e.g. 26.4")
-    parser.add_argument("--repo", required=True, help="e.g. owner/splash-releases")
+    parser.add_argument("--repo", required=True, help="e.g. owner/plouf-releases")
     parser.add_argument(
         "--no-latest",
         action="store_true",
@@ -53,14 +53,14 @@ def main(argv=None):
         )
         print(f"latest -> {args.version}")
     # Without `latest` naming it, the installer is told the version.
-    pinned = f" SPLASH_VERSION={args.version}" if args.no_latest else ""
+    pinned = f" PLOUF_VERSION={args.version}" if args.no_latest else ""
     print(
-        "testers set SPLASH_TOKEN to the supplied read token, then run:\n"
-        "export SPLASH_TOKEN\n"
+        "testers set PLOUF_TOKEN to the supplied read token, then run:\n"
+        "export PLOUF_TOKEN\n"
         "curl -qfsSL --config - "
         f"https://huggingface.co/{args.repo}/resolve/main/install.sh <<EOF"
-        f" | SPLASH_REPO={args.repo}{pinned} sh\n"
-        'header = "Authorization: Bearer $SPLASH_TOKEN"\n'
+        f" | PLOUF_REPO={args.repo}{pinned} sh\n"
+        'header = "Authorization: Bearer $PLOUF_TOKEN"\n'
         "EOF"
     )
 

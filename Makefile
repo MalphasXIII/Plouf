@@ -17,7 +17,7 @@ ANNOUNCE_INSTALL_WAIT = /usr/bin/lockf -s -k -t 0 "$(INSTALL_LOCK)" true \
 REQUIREMENTS := install/requirements.txt
 PYTHON_CANDIDATES ?= python3.13 python3 python3.12 python3.14
 BUILD_ID_PYTHON ?= python3
-SPLASH_MAKEFILE := $(abspath $(firstword $(MAKEFILE_LIST)))
+PLOUF_MAKEFILE := $(abspath $(firstword $(MAKEFILE_LIST)))
 MODEL ?=
 # MODEL with the installer's source options selects one installation
 # (docs/models.md, Upstream model loading); every model target passes them.
@@ -39,7 +39,7 @@ MODEL_ROOT = $(if $(MODEL),$(shell $(MODEL_INSTALL) link))
 MODEL_RESULTS = build/release/$(subst :,--,$(subst /,--,$(MODEL)))
 
 BUILD := build
-TARGET := $(BUILD)/splash
+TARGET := $(BUILD)/plouf
 METAL_BUILD := $(BUILD)/metal
 # Production kernels are grouped by execution phase under
 # runtime/metal/kernels/{prefill,decode,shared}; every .metal file there is
@@ -66,7 +66,7 @@ PROD_METALFLAGS := -std=metal4.0 -O3 -Wall -Wextra -Werror -Iruntime \
 ENGINE_CXXFLAGS := -std=c++20 -O3 -Wall -Wextra -Werror -Iruntime \
 	$(MACOS_TARGET_FLAG)
 ENGINE_OBJCXXFLAGS := $(ENGINE_CXXFLAGS) -fobjc-arc
-LIB := $(BUILD)/splash.metallib
+LIB := $(BUILD)/plouf.metallib
 # The spin of awake host steps reaches a memory scope through Metal's internals
 # (#pragma METAL internals), which a later Metal compiler may refuse. It builds
 # beside the metallib, and a compiler that refuses it only warns: the engine
@@ -79,7 +79,7 @@ HOST_STEP_LIB := $(BUILD)/host-step.metallib
 
 all: $(TARGET)
 
-# The installer checks a model's configuration with the engine (build/splash
+# The installer checks a model's configuration with the engine (build/plouf
 # model-check) before it downloads any weight. It takes the models' own lock
 # for what it writes; the download holds up no other setup of the
 # environment.
@@ -88,7 +88,7 @@ install: model-selection platform-check install-environment $(TARGET)
 
 model-selection:
 	@test -n "$(MODEL)" || { \
-		echo "error: set MODEL to a model ID as splash serve --model takes it (OWNER/REPO[:VARIANT])" >&2; \
+		echo "error: set MODEL to a model ID as plouf serve --model takes it (OWNER/REPO[:VARIANT])" >&2; \
 		exit 1; \
 	}
 	@case "$(LANGUAGE_ONLY)" in ""|0|1) ;; *) \
@@ -98,7 +98,7 @@ model-selection:
 
 platform-check:
 	@test "$(SYSTEM_NAME)" = Darwin && test "$(SYSTEM_ARCH)" = arm64 || { \
-		echo "error: Splash requires an Apple Silicon Mac" >&2; \
+		echo "error: Plouf requires an Apple Silicon Mac" >&2; \
 		exit 1; \
 	}
 	@command -v "$(XCRUN)" >/dev/null 2>&1 || { \
@@ -115,7 +115,7 @@ platform-check:
 install-environment:
 	@$(ANNOUNCE_INSTALL_WAIT)
 	@/usr/bin/lockf -k "$(INSTALL_LOCK)" $(MAKE) --no-print-directory \
-		-f "$(SPLASH_MAKEFILE)" _install-environment
+		-f "$(PLOUF_MAKEFILE)" _install-environment
 
 # The environment is created from the interpreter under the candidate's
 # installation prefix (sys.base_prefix). A symlinked launcher, such as uv's,
@@ -179,7 +179,7 @@ install-requirements = \
 
 preflight: model-selection
 	@test -x $(PYTHON) || { \
-		echo "error: Splash is not installed; run 'make install MODEL=$(MODEL)' first" >&2; \
+		echo "error: Plouf is not installed; run 'make install MODEL=$(MODEL)' first" >&2; \
 		exit 1; \
 	}
 	@$(MODEL_INSTALL) verify
@@ -205,7 +205,7 @@ $(HOST_STEP_LIB): $(HOST_STEP_SOURCE) | $(BUILD)
 		echo "warning: Metal did not build $@; awake host steps will run as plain ones" >&2; }
 
 ENGINE_BUILD := $(BUILD)/engine
-ENGINE_LIBRARY := $(ENGINE_BUILD)/libsplash.a
+ENGINE_LIBRARY := $(ENGINE_BUILD)/libplouf.a
 ENGINE_LINKFLAGS := -framework Foundation -framework Metal -framework IOKit \
 	-framework IOSurface -framework AVFoundation -framework CoreMedia \
 	-framework CoreVideo
@@ -422,17 +422,17 @@ $(ENGINE_METAL_RUNTIME_OBJECT): runtime/metal/MetalBackend.mm
 $(ENGINE_INSTRUMENTED_METAL_OBJECT): runtime/metal/MetalBackend.mm
 	@mkdir -p $(dir $@)
 	$(RUN_CONFIGURED) $(CXX) $(ENGINE_OBJCXXFLAGS) $(ENGINE_DEPFLAGS) \
-		-DSPLASH_BACKEND_INSTRUMENTATION=1 -c $< -o $@
+		-DPLOUF_BACKEND_INSTRUMENTATION=1 -c $< -o $@
 
 $(ENGINE_INSTRUMENTED_ANE_OBJECT): runtime/ane/Program.mm
 	@mkdir -p $(dir $@)
 	$(RUN_CONFIGURED) $(CXX) $(ENGINE_OBJCXXFLAGS) $(ENGINE_DEPFLAGS) \
-		-DSPLASH_ANE_INSTRUMENTATION=1 -c $< -o $@
+		-DPLOUF_ANE_INSTRUMENTATION=1 -c $< -o $@
 
 $(ENGINE_INSTRUMENTED_RUNTIME_OBJECT): runtime/model/Runtime.cpp
 	@mkdir -p $(dir $@)
 	$(RUN_CONFIGURED) $(CXX) $(ENGINE_CXXFLAGS) $(ENGINE_DEPFLAGS) \
-		-DSPLASH_RUNTIME_INSTRUMENTATION=1 -c $< -o $@
+		-DPLOUF_RUNTIME_INSTRUMENTATION=1 -c $< -o $@
 
 $(ENGINE_MAIN_OBJECT): runtime/main.mm $(BUILD_ID_HEADER)
 	@mkdir -p $(dir $@)

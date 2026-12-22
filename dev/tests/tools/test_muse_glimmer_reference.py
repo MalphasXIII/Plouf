@@ -1029,7 +1029,7 @@ DRAFT_MASK = 31
 DRAFT_THETA = 40.0
 DRAFT_EPS = 0.03
 DRAFT_WINDOW = 32
-# Blocks after a short context and after a longer one, of the rows a Splash
+# Blocks after a short context and after a longer one, of the rows a Plouf
 # cycle drafts.
 DRAFT_ANCHORS = (2, 7, 11)
 DRAFT_ROWS = 8

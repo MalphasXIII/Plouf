@@ -54,28 +54,28 @@ def main(argv=None):
     actions.add_parser("check", parents=[release])
     args = parser.parse_args(argv)
     dist = args.dist.resolve()
-    formula_file = dist / "splash.rb"
+    formula_file = dist / "plouf.rb"
     if not formula_file.is_file():
         parser.error(f"missing {formula_file}; run make package first")
     # Keep the temporary formula's trust entry out of the user's configuration.
-    with tempfile.TemporaryDirectory(prefix="splash-brew-") as config_home:
+    with tempfile.TemporaryDirectory(prefix="plouf-brew-") as config_home:
         run(parser, args, dist, formula_file, partial(run_brew, config_home))
 
 
 def run(parser, args, dist, formula_file, brew):
     cellar = Path(brew("--cellar", capture=True).strip())
     prefix = Path(brew("--prefix", capture=True).strip())
-    if (cellar / "splash").exists() or os.path.lexists(prefix / "bin/splash"):
+    if (cellar / "plouf").exists() or os.path.lexists(prefix / "bin/plouf"):
         parser.error(
-            "Splash is already installed; use a release machine without an existing installation"
+            "Plouf is already installed; use a release machine without an existing installation"
         )
 
-    tap = f"splash-check/package-{uuid.uuid4().hex[:8]}"
-    name = f"{tap}/splash"
+    tap = f"plouf-check/package-{uuid.uuid4().hex[:8]}"
+    name = f"{tap}/plouf"
     brew("tap-new", "--no-git", tap)
     try:
         tap_formula = (
-            Path(brew("--repository", tap, capture=True).strip()) / "Formula/splash.rb"
+            Path(brew("--repository", tap, capture=True).strip()) / "Formula/plouf.rb"
         )
         shutil.copyfile(formula_file, tap_formula)
         if "trust" in brew("commands", "--quiet", capture=True).split():
@@ -143,7 +143,7 @@ def run(parser, args, dist, formula_file, brew):
             # brew test sets up a developer build environment. Validate the
             # user's entry point directly so this check needs no toolchain.
             help_text = subprocess.check_output(
-                [prefix / "bin/splash", "--help"], text=True
+                [prefix / "bin/plouf", "--help"], text=True
             )
             if "serve" not in help_text:
                 raise RuntimeError("installed launcher did not list serve")
@@ -153,7 +153,7 @@ def run(parser, args, dist, formula_file, brew):
     finally:
         # The preflight above ensures these can only be our installation.
         try:
-            if (cellar / "splash").exists():
+            if (cellar / "plouf").exists():
                 brew("uninstall", "--formula", name)
         finally:
             brew("untap", tap)

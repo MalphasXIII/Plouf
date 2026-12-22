@@ -15,11 +15,11 @@
 
 namespace {
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 bool close(double left, double right) { return std::abs(left - right) < 1e-9; }
 

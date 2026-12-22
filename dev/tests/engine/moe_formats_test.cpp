@@ -15,7 +15,7 @@
 #include <vector>
 
 // The buffer views' members the sources use: these blocks' planes are none.
-namespace splash::metal {
+namespace plouf::metal {
 struct MetalBuffer::Impl {};
 MetalBuffer::MetalBuffer() = default;
 MetalBuffer::~MetalBuffer() = default;
@@ -24,10 +24,10 @@ MetalBuffer &MetalBuffer::operator=(const MetalBuffer &) = default;
 MetalBuffer::MetalBuffer(MetalBuffer &&) noexcept = default;
 MetalBuffer &MetalBuffer::operator=(MetalBuffer &&) noexcept = default;
 MetalBuffer::operator bool() const noexcept { return static_cast<bool>(impl_); }
-} // namespace splash::metal
+} // namespace plouf::metal
 
-using namespace splash;
-using splash::test::require;
+using namespace plouf;
+using plouf::test::require;
 
 namespace {
 

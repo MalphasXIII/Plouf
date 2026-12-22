@@ -218,7 +218,7 @@ def normalize_messages(messages, *, vision, frames_text_parts=False, video=False
             else _text_content(content, frames_text_parts),
         }
         if role == "assistant":
-            # Clients send an assistant's reasoning back as Splash's
+            # Clients send an assistant's reasoning back as Plouf's
             # reasoning_content or as reasoning text.
             reasoning = message.get("reasoning_content")
             if reasoning is None and isinstance(message.get("reasoning"), str):

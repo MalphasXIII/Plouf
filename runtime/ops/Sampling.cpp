@@ -10,13 +10,13 @@
 #include <optional>
 #include <stdexcept>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
-constexpr uint32_t kMaximumLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
-constexpr uint32_t kTargetShards = SPLASH_TARGET_SAMPLING_SHARDS;
-constexpr uint32_t kVocabularyThreads = SPLASH_TARGET_VOCABULARY_THREADS;
-constexpr uint32_t kVocabularyGroups = SPLASH_TARGET_VOCABULARY_GROUPS;
+constexpr uint32_t kMaximumLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
+constexpr uint32_t kTargetShards = PLOUF_TARGET_SAMPLING_SHARDS;
+constexpr uint32_t kVocabularyThreads = PLOUF_TARGET_VOCABULARY_THREADS;
+constexpr uint32_t kVocabularyGroups = PLOUF_TARGET_VOCABULARY_GROUPS;
 
 // A sampled lane keeps its topK most likely tokens, and every token for 0 or
 // a topK past the vocabulary (top-k disabled).
@@ -38,7 +38,7 @@ void requireVocabulary(std::span<const uint32_t> tokens, size_t vocabulary) {
 // 0 where it cuts none.
 struct ThinkingCutoffs final {
   ThinkingCutoffParams params{};
-  std::array<uint32_t, kMaximumLanes * SPLASH_TARGET_VERIFY_ROWS> tokens{};
+  std::array<uint32_t, kMaximumLanes * PLOUF_TARGET_VERIFY_ROWS> tokens{};
   uint32_t cutLanes = 0;
 };
 
@@ -69,7 +69,7 @@ ThinkingCutoffs thinkingCutoffs(std::span<const SamplingPolicy> policies, uint32
     // The rows from the cutoff's on take as many of its end as a lane's rows
     // hold.
     params.count[lane] = static_cast<uint32_t>(std::min<size_t>(cutoff->end.size(), laneCap - cutoff->row));
-    std::copy_n(cutoff->end.begin(), params.count[lane], &cutoffs.tokens[lane * SPLASH_TARGET_VERIFY_ROWS]);
+    std::copy_n(cutoff->end.begin(), params.count[lane], &cutoffs.tokens[lane * PLOUF_TARGET_VERIFY_ROWS]);
     params.close[lane] = cutoff->end.back();
     params.also_ends[lane] = cutoff->alsoEnds;
     cutoffs.cutLanes = lane + 1;
@@ -85,7 +85,7 @@ ExcludedAfterParams exclusionsAfter(std::span<const SamplingPolicy> policies, ui
   params.vocabulary = vocabulary;
   for (uint32_t lane = 0; lane < policies.size(); ++lane) {
     const SamplingPolicy &policy = policies[lane];
-    if (policy.excludedAfter.size() > SPLASH_EXCLUSION_CONTEXT_TOKENS)
+    if (policy.excludedAfter.size() > PLOUF_EXCLUSION_CONTEXT_TOKENS)
       throw std::invalid_argument("an excluded token follows more tokens than its limit");
     params.token[lane] = policy.excludedToken;
     params.length[lane] = static_cast<uint32_t>(policy.excludedAfter.size());
@@ -105,7 +105,7 @@ SamplingWorkspace Sampling::workspace(uint32_t rows) {
           shards * sizeof(uint32_t),
           shards * sizeof(TargetShardMass),
           uint64_t{rows} * sizeof(TargetVocabularyRow),
-          uint64_t{rows} * SPLASH_TARGET_VOCABULARY_RANGES *
+          uint64_t{rows} * PLOUF_TARGET_VOCABULARY_RANGES *
               sizeof(TargetVocabularyRange),
           uint64_t{rows} * sizeof(uint32_t)};
 }
@@ -125,7 +125,7 @@ void Sampling::rebuildPenaltyWords(std::span<uint32_t> words,
   std::fill(words.begin(), words.end(), 0U);
   if (markPrompt) {
     for (const uint32_t token : prompt)
-      words[token] |= SPLASH_PENALTY_PROMPT_BIT;
+      words[token] |= PLOUF_PENALTY_PROMPT_BIT;
   }
   for (const uint32_t token : history.subspan(prompt.size()))
     ++words[token];
@@ -238,7 +238,7 @@ TargetSamplingParams Sampling::selection(std::span<const SamplingPolicy> policie
                                          const StopTokens &stopTokens) const {
   // A lane's rows are those its mask rows, its uniforms and the cutoff's end
   // tokens hold.
-  if (!rows.laneCap || rows.laneCap > SPLASH_TARGET_VERIFY_ROWS || rows.end > std::numeric_limits<uint32_t>::max())
+  if (!rows.laneCap || rows.laneCap > PLOUF_TARGET_VERIFY_ROWS || rows.end > std::numeric_limits<uint32_t>::max())
     throw std::invalid_argument("a lane's rows are out of range");
   TargetSamplingParams params{};
   params.vocabulary = vocabulary_;
@@ -260,20 +260,20 @@ TargetSamplingParams Sampling::selection(std::span<const SamplingPolicy> policie
       params.temperature[lane] = policy.temperature;
       params.top_p[lane] = policy.topP;
       params.min_p[lane] = policy.minP;
-      params.flags[lane] |= SPLASH_LANE_SAMPLES;
+      params.flags[lane] |= PLOUF_LANE_SAMPLES;
       ++sampledLanes;
       // A verify row's child tests follow the lane's draw uniforms.
-      uniformEnd = uint64_t{lane} * SPLASH_SAMPLING_UNIFORMS +
-                   (rows.trees ? SPLASH_TARGET_VERIFY_ROWS + uint64_t{rows.laneCap} * SPLASH_TREE_CHILDREN
+      uniformEnd = uint64_t{lane} * PLOUF_SAMPLING_UNIFORMS +
+                   (rows.trees ? PLOUF_TARGET_VERIFY_ROWS + uint64_t{rows.laneCap} * PLOUF_TREE_CHILDREN
                                : rows.laneCap);
     }
     if (policy.constrained) {
-      params.flags[lane] |= SPLASH_LANE_CONSTRAINED;
-      const uint64_t maskRows = uint64_t{lane} * (SPLASH_TARGET_VERIFY_ROWS + 1) + rows.maskRow + rows.laneCap;
+      params.flags[lane] |= PLOUF_LANE_CONSTRAINED;
+      const uint64_t maskRows = uint64_t{lane} * (PLOUF_TARGET_VERIFY_ROWS + 1) + rows.maskRow + rows.laneCap;
       maskEnd = maskRows * maskWords_;
     }
     if (policy.excludesStopTokens)
-      params.flags[lane] |= SPLASH_LANE_EXCLUDES_STOP;
+      params.flags[lane] |= PLOUF_LANE_EXCLUDES_STOP;
   }
   const uint64_t end = rows.end;
   const SamplingWorkspace none{}, every = workspace(static_cast<uint32_t>(end));
@@ -291,14 +291,14 @@ TargetSamplingParams Sampling::selection(std::span<const SamplingPolicy> policie
   requireBytes(buffers.vocabularyArrivals, sampled.vocabularyArrivalsBytes, "sampling arrival");
   requireBytes(buffers.uniforms, uniformEnd * sizeof(float), "sampling uniform");
   if (params.trees && sampledLanes) {
-    const uint64_t treeRows = uint64_t{lanes} * SPLASH_TARGET_VERIFY_ROWS;
+    const uint64_t treeRows = uint64_t{lanes} * PLOUF_TARGET_VERIFY_ROWS;
     requireBytes(buffers.treeRows, end * sizeof(TreeRow), "verify tree row");
     requireBytes(buffers.verifySources, end * sizeof(uint32_t), "verify source");
     requireBytes(buffers.candidates,
-                 uint64_t{lanes} * SPLASH_DRAFT_PROPOSAL_TOKENS * SPLASH_DRAFT_CANDIDATES * sizeof(uint32_t),
+                 uint64_t{lanes} * PLOUF_DRAFT_PROPOSAL_TOKENS * PLOUF_DRAFT_CANDIDATES * sizeof(uint32_t),
                  "draft candidate");
-    requireBytes(buffers.treeDraws, treeRows * SPLASH_TREE_CHILDREN, "draft tree draw");
-    requireBytes(buffers.treeNext, treeRows * SPLASH_DRAFT_CANDIDATES * sizeof(float), "draft tree next");
+    requireBytes(buffers.treeDraws, treeRows * PLOUF_TREE_CHILDREN, "draft tree draw");
+    requireBytes(buffers.treeNext, treeRows * PLOUF_DRAFT_CANDIDATES * sizeof(float), "draft tree next");
   }
   return params;
 }
@@ -316,8 +316,8 @@ void Sampling::addSelection(metal::CommandGraph &graph, const TargetSamplingPara
   bool excludes = false, after = false;
   for (uint32_t lane = 0; lane < lanes; ++lane) {
     excluded.token[lane] = policies[lane].excludedToken;
-    excludes = excludes || excluded.token[lane] != SPLASH_NO_TOKEN;
-    after = after || (excluded.token[lane] != SPLASH_NO_TOKEN && !policies[lane].excludedAfter.empty());
+    excludes = excludes || excluded.token[lane] != PLOUF_NO_TOKEN;
+    after = after || (excluded.token[lane] != PLOUF_NO_TOKEN && !policies[lane].excludedAfter.empty());
   }
   if (after) {
     // A lane's rows read their tree rows, and its rows after its first their
@@ -370,7 +370,7 @@ void Sampling::addSelection(metal::CommandGraph &graph, const TargetSamplingPara
     requireBytes(buffers.inputTokens, rows.end * sizeof(uint32_t), "verify input token");
     requireBytes(buffers.treeRows, rows.end * sizeof(TreeRow), "verify tree row");
   }
-  const uint64_t endBytes = uint64_t{lanes} * SPLASH_TARGET_VERIFY_ROWS * sizeof(uint32_t);
+  const uint64_t endBytes = uint64_t{lanes} * PLOUF_TARGET_VERIFY_ROWS * sizeof(uint32_t);
   requireBytes(buffers.cutoffTokens, endBytes, "thinking cutoff token");
   void *ends = buffers.cutoffTokens.contents();
   if (!ends)
@@ -415,4 +415,4 @@ void Sampling::addAcceptance(metal::CommandGraph &graph, AcceptanceBuffers buffe
             params, {lanes, 1, 1}, {1, 1, 1});
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

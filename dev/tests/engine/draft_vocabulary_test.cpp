@@ -19,10 +19,10 @@
 
 namespace {
 
-using splash::model::DFlashDraft;
-using splash::ops::DraftVocabulary;
-using splash::ops::Projection;
-using splash::test::require;
+using plouf::model::DFlashDraft;
+using plouf::ops::DraftVocabulary;
+using plouf::ops::Projection;
+using plouf::test::require;
 
 void laneVocabulary() {
   constexpr DraftVocabulary subset{512, 960}, whole{};
@@ -70,7 +70,7 @@ void headRowsHoldEachToken() {
       before = tokens;
     }
   };
-  check({splash::model::kQwenNarrowDraftVocabulary, splash::model::kQwenDraftVocabulary, {}}, 248'320,
+  check({plouf::model::kQwenNarrowDraftVocabulary, plouf::model::kQwenDraftVocabulary, {}}, 248'320,
         "the Qwen families' vocabularies");
   check({{512, 960}, {}}, 1024, "a subset of both parts");
   check({{512, 1024}, {}}, 1024, "a leading part alone");

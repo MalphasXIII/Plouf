@@ -7,7 +7,7 @@
 // accelerators' kernels or s on the simdgroup matrix ones: s18.3, m18.1. The weights stay DRAM-cold: a command streams every copy of a ring of at least 384 MiB once,
 // each call's gates the next copies. The cases run in ABBA order after a warm-up; printed are the medians of `rounds`
 // (20) commands in us a call, the first and third quartiles, each kernel's alone (d/a: a command of that kernel's
-// dispatches of every call), and the share of a plain read each reaches at the GB/s given in SPLASH_READ_GBPS (if
+// dispatches of every call), and the share of a plain read each reaches at the GB/s given in PLOUF_READ_GBPS (if
 // set).
 #include "metal/CommandGraph.hpp"
 #include "metal/MetalBackend.hpp"
@@ -27,11 +27,11 @@
 #include <string>
 #include <vector>
 
-using namespace splash;
-using namespace splash::ops;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
+using namespace plouf;
+using namespace plouf::ops;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
 
 namespace {
 
@@ -106,7 +106,7 @@ int main(int argc, const char *argv[]) {
       const uint32_t mostRows = *std::max_element(rowCounts.begin(), rowCounts.end());
       if (!rounds || !*std::min_element(rowCounts.begin(), rowCounts.end()))
         throw std::invalid_argument("rows and rounds of at least 1");
-      const char *read = std::getenv("SPLASH_READ_GBPS");
+      const char *read = std::getenv("PLOUF_READ_GBPS");
       const double readGbps = read ? std::stod(read) : 0.0;
       // The ring of gates' weights, a gate's three projections a copy.
       const uint64_t weightBytes = bfloat16 ? 2 : 4;

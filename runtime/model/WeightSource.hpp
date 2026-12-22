@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // Bytes [offset, offset + size) of the file open at descriptor.
 void readWeightBytes(int descriptor, uint64_t offset, std::span<uint8_t> bytes);
@@ -202,4 +202,4 @@ struct SourceTensor final {
   void read(uint64_t at, std::span<uint8_t> destination, SourceRead read = SourceRead::Plain) const;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

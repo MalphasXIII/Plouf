@@ -20,7 +20,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 // The spans that can still overlap the block at blockBegin or a later one:
@@ -5251,4 +5251,4 @@ const Cache::Request &Cache::request(uint64_t requestId) const {
   return found->second;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

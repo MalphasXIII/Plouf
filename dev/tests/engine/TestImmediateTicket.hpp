@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // The times a command takes: none unless a test sets them, as a fake runs
 // no kernels, and its sample (ModelBatchTicket::sample), whose wall is
@@ -122,4 +122,4 @@ immediateTicket(std::vector<ModelStepResult> results,
   return std::make_unique<ImmediateTicket>(std::move(results), times);
 }
 
-} // namespace splash::test
+} // namespace plouf::test

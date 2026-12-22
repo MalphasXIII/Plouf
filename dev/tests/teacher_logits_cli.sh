@@ -4,7 +4,7 @@
 # they are refused before the token file, a device or a metallib is opened.
 set -eu
 binary=$1
-work=$(mktemp -d "${TMPDIR:-/tmp}/splash-teacher-logits-cli.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/plouf-teacher-logits-cli.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
 run() {

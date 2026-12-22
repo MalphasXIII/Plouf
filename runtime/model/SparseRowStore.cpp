@@ -18,7 +18,7 @@
 
 #include <unistd.h>
 
-namespace splash::model {
+namespace plouf::model {
 
 void SparseRowTable::validate() const {
   if (!rows || !rowBytes) throw std::invalid_argument("streamed table " + name + " has no rows");
@@ -573,4 +573,4 @@ std::unique_ptr<RowReader> openRowReader(std::shared_ptr<const WeightSource> sou
   return std::make_unique<SourceRowReader>(std::move(source), fileCache, table);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

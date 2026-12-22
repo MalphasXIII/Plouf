@@ -12,7 +12,7 @@
 #include <array>
 #include <cstdint>
 
-namespace splash::test {
+namespace plouf::test {
 
 // The DFlash2 drafts the configs in dev/tests/fixtures/model-configs
 // describe (model/ModelDescriptor.mm readDraftLayout): the released drafts
@@ -83,4 +83,4 @@ namespace splash::test {
   return {.outputHiddenSize = model::Qwen3_8Layout{}.hiddenSize};
 }
 
-} // namespace splash::test
+} // namespace plouf::test

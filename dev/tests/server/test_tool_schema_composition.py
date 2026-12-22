@@ -744,8 +744,8 @@ class ToolSchemaCompositionTests(HarnessTestCase):
             text = json.dumps(value, separators=(",", ":"))
             self.assertIn(json.dumps(text), grammar)
         self.assertIn('"default":{"$ref":"https://example.com/x.json"}', grammar)
-        self.assertIn('"items":{"$ref":"#/$defs/__splash_root/$defs/x"}', grammar)
-        self.assertNotIn("__splash_root/x", grammar)
+        self.assertIn('"items":{"$ref":"#/$defs/__plouf_root/$defs/x"}', grammar)
+        self.assertNotIn("__plouf_root/x", grammar)
 
     def test_tool_parser_resolves_root_and_chained_string_refs(self):
         schema = {

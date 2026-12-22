@@ -69,13 +69,13 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 class StepCosts final {
 public:
   // The narrow lane cap, a draft's block, and the wide one, a verify block.
   static constexpr uint32_t kNarrowCap = ops::kNarrowLaneRows;
-  static constexpr uint32_t kWideCap = SPLASH_TARGET_VERIFY_ROWS;
+  static constexpr uint32_t kWideCap = PLOUF_TARGET_VERIFY_ROWS;
   // A point's cost is the median of three replays of its step, each from the
   // lanes' prompts anew: one replay that another app's rendering slowed
   // cannot move it. Qwen3.6-35B-A3B's consecutive cycles at one step differ
@@ -173,7 +173,7 @@ public:
   // The steps of a measured width's level check (Runtime::warmupDecodeBatch):
   // its largest step, kReplays times.
   [[nodiscard]] std::vector<ops::StepRows> levelSteps(uint32_t lanes) const;
-  // The KV blocks, of SPLASH_TARGET_KV_BLOCK_TOKENS tokens, of a lane of a
+  // The KV blocks, of PLOUF_TARGET_KV_BLOCK_TOKENS tokens, of a lane of a
   // measurement of `steps` (Runtime::measureDecodeSteps) or of a level
   // check's (levelSteps): its prompt's token, the rows each step writes and
   // keeps of it at the most, its lane cap's, and a verify block more.
@@ -449,4 +449,4 @@ private:
   std::array<std::vector<uint64_t>, 2> cycles_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

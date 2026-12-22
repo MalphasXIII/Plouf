@@ -12,7 +12,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // A request's tokens, its prompt and then every token its decode selects (an
 // anchor included), and for the latest of them the match: the earlier
@@ -220,7 +220,7 @@ private:
 };
 
 // A lookup token's agreement with the draft's candidates at its depth: the
-// lane's candidates at each proposal position, SPLASH_DRAFT_CANDIDATES a
+// lane's candidates at each proposal position, PLOUF_DRAFT_CANDIDATES a
 // position, most likely first (ops::DraftSelectorBuffers::candidates).
 [[nodiscard]] LookupAgreement lookupAgreement(uint32_t token, uint32_t depth, std::span<const uint32_t> candidates);
 
@@ -245,4 +245,4 @@ struct LookupOutcome final {
                                           std::span<const ops::TreeRow> tree, uint32_t verifyRows,
                                           std::span<const uint32_t> retained, std::span<const uint32_t> candidates);
 
-} // namespace splash::model
+} // namespace plouf::model

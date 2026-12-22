@@ -38,7 +38,7 @@ from server.errors import APIError
 from server.protocol import MAX_IMAGE_SPANS
 
 ROOT = Path(__file__).resolve().parents[3]
-ENGINE = ROOT / "build" / "splash"
+ENGINE = ROOT / "build" / "plouf"
 CLIPS = ROOT / "dev/tests/fixtures/videos"
 # A frame's cells: 14-pixel patches merged 2 x 2 and pooled 2 x 2, at most
 # 256 of them (max_video_frame_tokens of the release's processor_config.json).
@@ -145,7 +145,7 @@ class FrameSizeTest(unittest.TestCase):
             except videos.VideoError:
                 size = None
             # The reference sizes a strip of one row of cells longer than its
-            # cap past the cap, which Splash refuses, and nothing else.
+            # cap past the cap, which Plouf refuses, and nothing else.
             if size != (None if over else expected):
                 self.fail(f"{height} x {width}: {size}, the reference {expected}")
 

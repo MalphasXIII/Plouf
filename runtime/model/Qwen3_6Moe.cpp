@@ -3,7 +3,7 @@
 
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 
 // Block images keep the routed experts of each projection as one tensor, the
 // shared expert's as another, and the router and the shared-expert scalar
@@ -21,4 +21,4 @@ loadQwen3_6MoeWeights(metal::MetalBackend &backend, Qwen3_6MoeLayout layout,
       });
 }
 
-} // namespace splash::model
+} // namespace plouf::model

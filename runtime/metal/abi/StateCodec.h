@@ -14,11 +14,11 @@
 // 1.1e-4, below the 1.5e-4 a cold run of the same prompts differs by; a
 // scale per value row of 128 had heavier tails on the 35B (KL max 0.15 nats
 // against 0.07).
-#define SPLASH_STATE_CODEC_BLOCK 32u
+#define PLOUF_STATE_CODEC_BLOCK 32u
 // The values one thread of the codec kernels holds: half a block, as one
 // lane of the prefill scan holds sixteen key columns of its row, so a
 // block's two threads are neighbours in their simdgroup.
-#define SPLASH_STATE_CODEC_THREAD_VALUES 16u
+#define PLOUF_STATE_CODEC_THREAD_VALUES 16u
 
 // A cached layer of `rows` value rows of `columns` values: every value's
 // code, row by row as the running state holds them, then each block's
@@ -27,13 +27,13 @@ inline constexpr uint64_t state_codec_scales_offset(uint32_t rows, uint32_t colu
   return uint64_t(rows) * columns;
 }
 inline constexpr uint64_t state_codec_layer_bytes(uint32_t rows, uint32_t columns) {
-  return state_codec_scales_offset(rows, columns) + uint64_t(rows) * (columns / SPLASH_STATE_CODEC_BLOCK) * 2;
+  return state_codec_scales_offset(rows, columns) + uint64_t(rows) * (columns / PLOUF_STATE_CODEC_BLOCK) * 2;
 }
 
 // One dispatch codes `layers` layers, the grid's y, each running layer
 // state_layer_bytes and each cached one codes_layer_bytes after the last;
 // threads_per_layer threads per layer, each holding
-// SPLASH_STATE_CODEC_THREAD_VALUES consecutive values (ops::StateCodec).
+// PLOUF_STATE_CODEC_THREAD_VALUES consecutive values (ops::StateCodec).
 struct StateCodecParams {
   uint64_t state_layer_bytes;
   uint64_t codes_layer_bytes;

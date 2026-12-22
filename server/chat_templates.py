@@ -2,7 +2,7 @@
 
 Agent clients add a system message after the first message (request
 preparation merges the leading system and developer messages into one, so
-every later one follows another role). Splash renders it where it occurs, as
+every later one follows another role). Plouf renders it where it occurs, as
 a system turn in the template's own markup, though the official Qwen
 templates raise for it and Unsloth's Qwen3.6 GGUF template drops it.
 
@@ -52,7 +52,7 @@ Tokenizer files and the tokenizer object are never modified.
 A custom template, the source of the file --chat-template-file names,
 replaces every template the tokenizer defines, named ones included, and is
 probed as they are. The probe must find its generation prompt, without which
-it would serve no request: Splash never falls back from it to the
+it would serve no request: Plouf never falls back from it to the
 tokenizer's.
 """
 
@@ -99,7 +99,7 @@ _HISTORY_OPTIONS = RESERVED_TEMPLATE_KWARGS | {"preserve_thinking"}
 _PROBED_OPTIONS = 64
 _PROBED_OPTIONS_BYTES = 8 * 1024 * 1024
 
-# What Splash does with a later system message.
+# What Plouf does with a later system message.
 NATIVE = "native"
 PATCHED = "patched"
 UNSUPPORTED = "unsupported"
@@ -121,7 +121,7 @@ TOOL_CALL_ID_NEEDED = (
 
 
 class ChatTemplateError(ValueError):
-    """No chat template Splash can serve: the tokenizer has none, or a custom
+    """No chat template Plouf can serve: the tokenizer has none, or a custom
     one cannot be read or would serve no request."""
 
 
@@ -270,7 +270,7 @@ def render_chat_template(tokenizer, messages, options):
         try:
             rendered = instead()
         except TemplateError:
-            # The alias is Splash's own fallback: the request reads what its
+            # The alias is Plouf's own fallback: the request reads what its
             # own effort met.
             raise error from None
     if source is not None:
@@ -300,7 +300,7 @@ class ChatTemplate:
     # as Qwen's line break and </think>; None where the probe found none.
     thinking_end: str | None
     # Whether it reads reasoning_effort, which a request's chat_template_kwargs
-    # can set over Splash's own: one that reads only enable_thinking, as
+    # can set over Plouf's own: one that reads only enable_thinking, as
     # Qwen3.6's does, renders without it.
     reads_effort: bool
     # The source that also declares the tools a later system message
@@ -359,7 +359,7 @@ def tokenizer_reasoning(directory, chat_format):
     from tokenizers import Tokenizer, models
 
     directory = Path(directory)
-    with tempfile.TemporaryDirectory(prefix="splash-template-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="plouf-template-") as scratch:
         if (directory / "tokenizer.json").exists():
             for file in directory.iterdir():
                 if file.name != "tokenizer.json":
@@ -664,7 +664,7 @@ def _frames_text_parts(render, source):
 
 # Probe conversations. Leading system messages are already merged, as request
 # preparation merges them; images use the canonical request part.
-_MARKER = "Splash later-system canary 5d0c8e"
+_MARKER = "Plouf later-system canary 5d0c8e"
 _SYSTEM = {"role": "system", "content": "Leading instructions"}
 _ASK = {"role": "user", "content": "First question"}
 _ANSWER = {"role": "assistant", "content": "First answer"}

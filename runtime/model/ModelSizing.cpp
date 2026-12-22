@@ -13,7 +13,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // The prompt whose table rows an automatic row cache holds, every id its
@@ -117,4 +117,4 @@ StreamableWeights streamableWeights(const std::filesystem::path &root, const Mod
   return result;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

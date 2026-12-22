@@ -20,7 +20,7 @@
 #include <span>
 #include <string_view>
 
-namespace splash::model {
+namespace plouf::model {
 
 inline constexpr std::string_view kGgufImageMagic = "MDGG0001";
 
@@ -80,4 +80,4 @@ struct GgufPlaneBytes {
   return columns / format.block_elements * format.block_bytes;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

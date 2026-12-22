@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <tuple>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 bool awaitingAdmission(Phase phase) noexcept {
@@ -20,7 +20,7 @@ constexpr uint32_t kChunk = model::ExecutionLimits::prefillTokenBudget;
 // its prompt is cut (Qwen4-35B-A3B's moved up to 1.21 logprob beside a
 // 54-token request). A prompt starts, and the engine cuts it at its states
 // (LaneShape::rowCap), at cached pages, which hold whole tiles.
-constexpr uint32_t kTileRows = SPLASH_ATTENTION_TILE_ROWS;
+constexpr uint32_t kTileRows = PLOUF_ATTENTION_TILE_ROWS;
 static_assert(kv::kPageTokens % kTileRows == 0, "a cached page holds whole attention tiles");
 // `rows` up to whole tiles; down to them where they stop short of
 // `remaining`, the rest of the lane's prompt.
@@ -1133,4 +1133,4 @@ bool Scheduler::samePlan(const BatchPlan &a, const BatchPlan &b) noexcept {
   return a.kind == b.kind && a.pass == b.pass && a.passes == b.passes && a.layer == b.layer && a.items == b.items;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

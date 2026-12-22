@@ -7,7 +7,7 @@
 #include <functional>
 #include <thread>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Admits every allocation (metal::AllocationAdmission), as nothing governs a
 // test's memory.
@@ -30,4 +30,4 @@ inline void restoreWeights(model::WeightMemory &weights, const metal::Allocation
   }
 }
 
-} // namespace splash::test
+} // namespace plouf::test

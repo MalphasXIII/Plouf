@@ -40,7 +40,7 @@
 
 namespace {
 
-using namespace splash;
+using namespace plouf;
 using test::rejects;
 using test::require;
 namespace test_gguf = test::gguf;
@@ -133,7 +133,7 @@ void checkFractionalBlocks(const std::filesystem::path &fixtures) {
     blocks.insert(blocks.end(), block.begin(), block.end());
   }
   const uint64_t rows = blocks.size() / 144;
-  const test::TemporaryDirectory directory("splash-fractional-q4");
+  const test::TemporaryDirectory directory("plouf-fractional-q4");
   test::writeSyntheticShard(directory.path() / "model.safetensors", {{"m.weight_packed", "U8", {rows, 128}, codes},
                                                                      {"m.weight_scale", "F16", {rows, 1}, scales},
                                                                      {"m.weight_offset", "F16", {rows, 1}, offsets}});
@@ -177,7 +177,7 @@ constexpr std::string_view kLargeMoeGgufConfig =
 // The descriptor inspection makes of model's assembly, with the LoRA adapter
 // of `adapter`, its adapter_config.json, where one is given.
 model::ModelDescriptor inspect(const SourceModel &model, std::string_view adapter = {}) {
-  const test::TemporaryDirectory root("splash-source-model");
+  const test::TemporaryDirectory root("plouf-source-model");
   std::filesystem::create_directory(root.path() / "draft");
   test::writeFile(root.path() / "model.json", model.record);
   test::writeFile(root.path() / "config.json", model.config);
@@ -324,10 +324,10 @@ void testFamilies(const std::filesystem::path &fixtures) {
                       .with(&SourceModel::draft, R"("intermediate_size": 17408)", R"("intermediate_size": 8192)")
                       .with(&SourceModel::draft, R"("rope_theta": 10000000)", R"("rope_theta": 1000000)")
                       .with(&SourceModel::draft, "61\n", "61,\n      63\n"))
-                  .draft == model::draftLayout(5120, 248320, 3, 8192, 1e6F, ownLayers, {}, SPLASH_RMS_EPSILON),
+                  .draft == model::draftLayout(5120, 248320, 3, 8192, 1e6F, ownLayers, {}, PLOUF_RMS_EPSILON),
           "a draft's own sizes were not its descriptor's");
   // The model type names the family; the sizes every source's config states
-  // tell its target from other models of the architecture, which Splash does
+  // tell its target from other models of the architecture, which Plouf does
   // not serve, such as Qwen3.5-4B.
   constexpr std::string_view supported =
       "; supported: Qwen3.8-27B, Qwen3.6-35B-A3B, Qwen3.5-122B-A10B (Ornith-1.5-122B), Qwen3.8-Flash-Next";
@@ -379,7 +379,7 @@ void testSources() {
           "a descriptor without a source was valid");
   constexpr std::array<uint32_t, 2> pastLastLayer{5, 64};
   require(!described(model::TargetSource::Safetensors, model::VisionSource::None,
-                     model::draftLayout(5120, 248320, 5, 17408, 1e7F, pastLastLayer, {}, SPLASH_RMS_EPSILON))
+                     model::draftLayout(5120, 248320, 5, 17408, 1e7F, pastLastLayer, {}, PLOUF_RMS_EPSILON))
                .valid(),
           "a descriptor whose draft reads past the target's last layer was valid");
 }
@@ -590,7 +590,7 @@ void testQuantization(const std::filesystem::path &fixtures) {
   for (const std::string_view method : {"bitsandbytes", "hqq"})
     refuses(withQuantizationConfig(dense, R"({"quant_method": ")" + std::string(method) + R"(", "bits": 4})"),
             "quantization_config quant_method " + std::string(method) +
-                " is no method Splash loads: it loads checkpoints of quant_method modelopt",
+                " is no method Plouf loads: it loads checkpoints of quant_method modelopt",
             "a quantization_config of " + std::string(method) + " was accepted");
   refuses(withQuantizationConfig(dense, R"(["gptq"])"), "quantization_config must be an object",
           "a quantization_config of no object was accepted");
@@ -803,7 +803,7 @@ void testQuantization(const std::filesystem::path &fixtures) {
     refuses(compressedTensors(refused.model, refused.groups, refused.ignore), refused.error,
             "a compressed-tensors quantization was accepted with " + refused.groups);
   // Its transforms (QuIP's and SpinQuant's Hadamard rotations): one at a weight's input or output is in the values
-  // stored; one at a module's input or output, or at attention's queries or keys, runs at inference, which Splash
+  // stored; one at a module's input or output, or at attention's queries or keys, runs at inference, which Plouf
   // does not, so it is refused. compressed-tensors 0.17 writes an empty transform_config into every config.
   const auto transformed = [&](std::string_view transform) {
     return withQuantizationConfig(
@@ -822,7 +822,7 @@ void testQuantization(const std::filesystem::path &fixtures) {
            {R"({"config_groups": {"v": {"type": "hadamard", "apply": [{"targets": ["re:.*down_proj$"], )"
             R"("location": "weight_input"}, {"targets": ["re:.*down_proj$"], "location": "input", )"
             R"("inverse": true}]}}})",
-            "quantization_config transform_config config_groups v is a hadamard transform at input; Splash loads "
+            "quantization_config transform_config config_groups v is a hadamard transform at input; Plouf loads "
             "transforms at a weight's input or output (weight_input, weight_output), which its stored values hold"},
            {R"({"config_groups": {"r3": {"type": "random-hadamard", "apply": [{"targets": ["re:.*self_attn$"], )"
             R"("location": "q_attn"}]}}})",
@@ -1096,7 +1096,7 @@ GgufHeaders ggufHeaders(const model::QwenTargetDimensions &layout, uint32_t head
 // target from as at every start. It refuses the fine-tunes an installer's
 // narrower copy of those rules let through.
 void testConfigurationCheck(const std::filesystem::path &fixtures) {
-  const test::TemporaryDirectory directory("splash-model-check");
+  const test::TemporaryDirectory directory("plouf-model-check");
   uint32_t checks = 0;
   // Whether the last check found weights --weights auto loads otherwise.
   std::optional<model::gguf::WeightModes> weights;
@@ -1925,7 +1925,7 @@ void testMuseGlimmer(const std::filesystem::path &fixtures) {
   const model::MuseGlimmerLayout layout;
   // The installer's check before a draft is chosen, with the headers of a
   // GGUF of the family's layout.
-  const test::TemporaryDirectory directory("splash-muse-glimmer");
+  const test::TemporaryDirectory directory("plouf-muse-glimmer");
   std::filesystem::create_directory(directory.path() / "target");
   test::writeFile(directory.path() / "target" / "model.gguf",
                   test_gguf::file(gguf_fixtures::museGlimmerMetadata(layout),
@@ -2274,7 +2274,7 @@ void testLoopAdapter(const std::filesystem::path &fixtures) {
   const model::ModelDescriptor base = inspect(SourceModel{
       R"({"version":1,"model":"community/qwen4","target_format":"mlx-affine","vision_format":"none"})",
       text(family / "mlx-config.json"), text(family / "draft" / "config.json")});
-  const test::TemporaryDirectory adapter("splash-loop-adapter");
+  const test::TemporaryDirectory adapter("plouf-loop-adapter");
   const auto withManifest = [&](std::string_view from, std::string_view to) {
     std::string manifest(kLoopManifest);
     if (!from.empty()) manifest.replace(manifest.find(from), from.size(), to);
@@ -2380,7 +2380,7 @@ void testLoraAdapter(const std::filesystem::path &fixtures) {
            {R"("rank_pattern":{})", R"("rank_pattern":{"q_proj":1.5})", "rank_pattern rank of q_proj is not in"},
            {R"("alpha_pattern":{})", R"("alpha_pattern":{"q_proj":0})", "alpha_pattern alpha of q_proj is not positive"},
            {R"("rank_pattern":{})", R"("rank_pattern":{"layers\\.[0-3]\\.q_proj":8})",
-            "rank_pattern key \"layers\\.[0-3]\\.q_proj\" is not a module name Splash matches"},
+            "rank_pattern key \"layers\\.[0-3]\\.q_proj\" is not a module name Plouf matches"},
            {R"("rank_pattern":{})", R"("rank_pattern":["q_proj"])", "rank_pattern is not an object"}})
     rejects([&] { static_cast<void>(inspect(dense, with(from, to))); }, std::string(what),
             "an adapter whose " + std::string(what) + " was accepted");
@@ -2392,27 +2392,27 @@ void testLoraAdapter(const std::filesystem::path &fixtures) {
            {R"("fan_in_fan_out":false)", R"("fan_in_fan_out":true)", "fan_in_fan_out"},
            {R"("modules_to_save":null)", R"("modules_to_save":["lm_head"])", "modules_to_save"}})
     rejects([&] { static_cast<void>(inspect(dense, with(from, to))); },
-            "the LoRA adapter sets " + std::string(key) + ", which Splash does not apply",
+            "the LoRA adapter sets " + std::string(key) + ", which Plouf does not apply",
             "an adapter with " + std::string(key) + " was accepted");
-  // Every such key at once; routed experts' target_parameters with the modules Splash applies.
+  // Every such key at once; routed experts' target_parameters with the modules Plouf applies.
   rejects([&] {
             static_cast<void>(inspect(dense, with(R"("use_dora":false,"use_rslora":false,"bias":"none",)",
                                                   R"("use_dora":true,"use_rslora":false,"bias":"all",)")));
           },
-          "the LoRA adapter sets use_dora, bias, which Splash does not apply", "an adapter of two variants was accepted");
+          "the LoRA adapter sets use_dora, bias, which Plouf does not apply", "an adapter of two variants was accepted");
   rejects([&] {
             static_cast<void>(inspect(
                 dense, with(R"("modules_to_save":null,)",
                             R"("modules_to_save":null,"target_parameters":["mlp.experts.gate_up_proj","mlp.experts.down_proj"],)")));
           },
           "the LoRA adapter sets target_parameters (mlp.experts.gate_up_proj, mlp.experts.down_proj: LoRA of routed "
-          "experts, which Splash runs none of; it applies lm_head and the decoder layers' self_attn q_proj",
+          "experts, which Plouf runs none of; it applies lm_head and the decoder layers' self_attn q_proj",
           "an adapter of routed experts was accepted");
   rejects([&] { static_cast<void>(inspect(dense, with(R"("peft_type":"LORA")", R"("peft_type":"LOHA")"))); },
           "is not a PEFT LoRA", "an adapter of another kind was accepted");
   for (const std::string_view rank : {R"("r":0,)", R"("r":257,)", R"("r":1.5,)"})
     rejects([&] { static_cast<void>(inspect(dense, with(R"("r":32,)", rank))); }, "the LoRA adapter's rank is not in",
-            "an adapter of a rank Splash does not take was accepted");
+            "an adapter of a rank Plouf does not take was accepted");
   rejects([&] { static_cast<void>(inspect(dense, with(R"("lora_alpha":64)", R"("lora_alpha":0)"))); },
           "its alpha is not positive", "an adapter without a scale was accepted");
   for (const char *field : {"", R"("use_rslora":null,)"})
@@ -2425,13 +2425,13 @@ void testLoraAdapter(const std::filesystem::path &fixtures) {
             static_cast<void>(
                 inspect(dense, with(R"("use_dora":false)", R"("use_dora":false,"alora_invocation_tokens":[1])")));
           },
-          "the LoRA adapter sets alora_invocation_tokens, which Splash does not apply",
+          "the LoRA adapter sets alora_invocation_tokens, which Plouf does not apply",
           "an adapter with alora_invocation_tokens was accepted");
   // The modules are the Qwen layers': a family of other layers takes none.
   const SourceModel inkling{
       R"({"version":1,"model":"community/fine-tune","target_format":"gguf","vision_format":"none"})",
       text(fixtures / "inkling-2-mini" / "config.json"), text(fixtures / "inkling-2-mini" / "draft" / "config.json")};
-  rejects([&] { static_cast<void>(inspect(inkling, plain)); }, "Splash applies no LoRA adapter to Inkling-2-Mini",
+  rejects([&] { static_cast<void>(inspect(inkling, plain)); }, "Plouf applies no LoRA adapter to Inkling-2-Mini",
           "an Inkling-2-Mini adapter was accepted");
   // Muse Glimmer's own layers hold those projections: an adapter of its
   // attention's modules, its gates' among them, or of its FFN's describes as

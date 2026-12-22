@@ -13,7 +13,7 @@ using namespace metal;
 template <uint GateCap, uint UpCap> struct SoftcappedSwiglu {
   static float value(float up, float gate) {
     const float gate_cap = float(GateCap), up_cap = float(UpCap);
-    return gate_cap * precise::tanh(gate / gate_cap) * splash_sigmoid(gate) *
+    return gate_cap * precise::tanh(gate / gate_cap) * plouf_sigmoid(gate) *
            (up_cap * precise::tanh(up / up_cap));
   }
 };

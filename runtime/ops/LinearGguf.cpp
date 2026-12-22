@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 // The segments one fused decode dispatch runs.
@@ -1135,4 +1135,4 @@ const char *QuantizedSegment::name() const noexcept {
   return formatId == kFloat32 ? "f32" : uniformQ4K ? "q4ku" : format().name;
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

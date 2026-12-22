@@ -72,33 +72,33 @@ class HttpBoundaryTests(HarnessTestCase):
             )
 
         cases = (
-            ("localhost:8000", "http://localhost:8000", None),
-            ("[::1]:8000", "http://[::1]:8000", None),
+            ("localhost:8050", "http://localhost:8050", None),
+            ("[::1]:8050", "http://[::1]:8050", None),
             ("serving.example", "https://serving.example", None),
-            ("127.0.0.1:8000", None, None),
+            ("127.0.0.1:8050", None, None),
             (
-                "unconfigured.example:8000",
+                "unconfigured.example:8050",
                 None,
                 "Host unconfigured.example is not allowed; restart the server "
                 "with --allowed-host unconfigured.example to accept it",
             ),
-            ("user@localhost:8000", None, "invalid Host header"),
+            ("user@localhost:8050", None, "invalid Host header"),
             (
-                "localhost:8000",
+                "localhost:8050",
                 "http://localhost:9000",
                 elsewhere("http://localhost:9000"),
             ),
             (
-                "localhost:8000",
-                "http://other.example:8000",
-                elsewhere("http://other.example:8000"),
+                "localhost:8050",
+                "http://other.example:8050",
+                elsewhere("http://other.example:8050"),
             ),
-            ("localhost:8000", "tauri://localhost", elsewhere("tauri://localhost")),
-            ("localhost:8000", "null", "invalid Origin header"),
-            ("localhost:8000", "tauri://*", "invalid Origin header"),
-            ("localhost:8000", "http://user@localhost:8000", "invalid Origin header"),
-            ("localhost:8000", "http://localhost:8000/path", "invalid Origin header"),
-            ("localhost:8000", "http://localhost:99999", "invalid Origin header"),
+            ("localhost:8050", "tauri://localhost", elsewhere("tauri://localhost")),
+            ("localhost:8050", "null", "invalid Origin header"),
+            ("localhost:8050", "tauri://*", "invalid Origin header"),
+            ("localhost:8050", "http://user@localhost:8050", "invalid Origin header"),
+            ("localhost:8050", "http://localhost:8050/path", "invalid Origin header"),
+            ("localhost:8050", "http://localhost:99999", "invalid Origin header"),
         )
         for host, origin, rejection in cases:
             with self.subTest(host=host, origin=origin):
@@ -135,7 +135,7 @@ class HttpBoundaryTests(HarnessTestCase):
     def test_only_the_origins_named_are_admitted_from_elsewhere(self):
         def answer(origin, allowed):
             headers = Message()
-            headers["Host"] = "localhost:8000"
+            headers["Host"] = "localhost:8050"
             headers["Origin"] = origin
             return http_security.validate_headers(headers, {"localhost"}, allowed)
 
@@ -164,10 +164,10 @@ class HttpBoundaryTests(HarnessTestCase):
                 answer(origin, named)
             self.assertIn(f"--allowed-origin {origin} ", caught.exception.message)
         # The server's own pages owe their browser nothing, named or not.
-        self.assertIsNone(answer("http://localhost:8000", named))
+        self.assertIsNone(answer("http://localhost:8050", named))
         # Every origin: whatever a browser sends, a sandboxed page's null too.
         every = frozenset({origins.ANY_ORIGIN})
-        for origin in ("https://anywhere.example", "null", "http://localhost:8000"):
+        for origin in ("https://anywhere.example", "null", "http://localhost:8050"):
             with self.subTest(origin=origin):
                 self.assertEqual(answer(origin, every), "*")
 
@@ -249,7 +249,7 @@ class HttpBoundaryTests(HarnessTestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             with mock.patch.object(crash_trace, "DEFAULT_TRACE_DIRECTORY", directory):
-                ring = crash_trace.CrashTraceRing(("splash", "serve-native"))
+                ring = crash_trace.CrashTraceRing(("plouf", "serve-native"))
                 ring.start_generation(1, 1)
                 ring.record_bytes(1, "client_to_engine", b"private synthetic content")
                 self.assertIsNone(
@@ -270,7 +270,7 @@ class HttpBoundaryTests(HarnessTestCase):
                 mock.patch.object(crash_trace, "MAX_TRACE_FILES", 2),
             ):
                 ring = crash_trace.CrashTraceRing(
-                    ("splash", "serve-native"), enabled=True
+                    ("plouf", "serve-native"), enabled=True
                 )
                 for generation in range(1, 5):
                     ring.start_generation(generation, 1)
@@ -400,7 +400,7 @@ class HttpBoundaryTests(HarnessTestCase):
         self.assertEqual(status, 200)
         model = json.loads(payload)["data"][0]
         self.assertEqual(model["id"], "test-model")
-        self.assertEqual(model["owned_by"], "splash")
+        self.assertEqual(model["owned_by"], "plouf")
 
 
 if __name__ == "__main__":

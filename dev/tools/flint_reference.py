@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """fp32 reference forward of Flint, read from a GGUF.
 
-This is the executable specification Splash's Flint target is graded
+This is the executable specification Plouf's Flint target is graded
 against. It reads a GGUF of the ``flint`` architecture with gguf-py, which
 also dequantizes its tensors, and runs the forward pass of the vendor's SGLang
 implementation (flint_sglang 0.1.4) entirely in numpy fp32, one layer and one

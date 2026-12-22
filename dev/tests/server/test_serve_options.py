@@ -67,8 +67,8 @@ OPTIONS = {
         "--host",
         {
             "0.0.0.0": "0.0.0.0",
-            "unix:/tmp/splash.sock": "unix:/tmp/splash.sock",
-            "unix:splash.sock": "unix:splash.sock",
+            "unix:/tmp/plouf.sock": "unix:/tmp/plouf.sock",
+            "unix:plouf.sock": "unix:plouf.sock",
             "mymac.local": "mymac.local",
         },
         ("unix:",),
@@ -352,7 +352,7 @@ OPTIONS = {
     "--allow-idle-sleep": ([(["--allow-idle-sleep"], True)], []),
     "--no-webui": ([(["--no-webui"], True)], []),
     # The flag alone is on; 1, true, 0 and false spell on and off, as
-    # SPLASH_STRICT_THINKING may.
+    # PLOUF_STRICT_THINKING may.
     "--strict-thinking": (
         [
             (["--strict-thinking=auto"], "auto"),
@@ -385,15 +385,15 @@ def native_command_lines():
 
 class ServeOptionsTests(unittest.TestCase):
     def setUp(self):
-        # The parsers' defaults ignore the caller's Splash settings.
+        # The parsers' defaults ignore the caller's Plouf settings.
         self.enterContext(mock.patch.dict(os.environ))
         for name in (
-            "SPLASH_API_KEY",
-            "SPLASH_REASONING_EFFORT",
-            "SPLASH_DEFAULT_REASONING_EFFORT",
-            "SPLASH_THINKING_TOKEN_BUDGET",
-            "SPLASH_THINKING_END_TEXT",
-            "SPLASH_STRICT_THINKING",
+            "PLOUF_API_KEY",
+            "PLOUF_REASONING_EFFORT",
+            "PLOUF_DEFAULT_REASONING_EFFORT",
+            "PLOUF_THINKING_TOKEN_BUDGET",
+            "PLOUF_THINKING_END_TEXT",
+            "PLOUF_STRICT_THINKING",
         ):
             os.environ.pop(name, None)
 
@@ -436,11 +436,11 @@ class ServeOptionsTests(unittest.TestCase):
         engine = {
             name: int(value)
             for name, value in re.findall(
-                r"#define (SPLASH_(?:DEFAULT_LANES|MAXIMUM_BATCH_WIDTH)) (\d+)u", source
+                r"#define (PLOUF_(?:DEFAULT_LANES|MAXIMUM_BATCH_WIDTH)) (\d+)u", source
             )
         }
         self.assertEqual(
-            (engine["SPLASH_DEFAULT_LANES"], engine["SPLASH_MAXIMUM_BATCH_WIDTH"]),
+            (engine["PLOUF_DEFAULT_LANES"], engine["PLOUF_MAXIMUM_BATCH_WIDTH"]),
             (
                 serve_options.DEFAULT_CONCURRENT_REQUESTS,
                 serve_options.MAX_CONCURRENT_REQUESTS,
@@ -472,7 +472,7 @@ class ServeOptionsTests(unittest.TestCase):
             if option.flag == "--decode-gap"
         )
         self.assertEqual(re.findall(r"(\d+) rows", option.options["help"]), [floor])
-        app = (ROOT / "app/Sources/Splash/Preferences.swift").read_text()
+        app = (ROOT / "app/Sources/Plouf/Preferences.swift").read_text()
         text = re.search(
             r'flag: "--decode-gap", title: "[^"]*",\s*help: "([^"]*)"', app
         ).group(1)
@@ -520,24 +520,24 @@ class ServeOptionsTests(unittest.TestCase):
 
     def test_both_parsers_check_defaults_from_the_environment(self):
         for name, value, parsed, flag in (
-            ("SPLASH_REASONING_EFFORT", "none", "none", "--reasoning-effort"),
+            ("PLOUF_REASONING_EFFORT", "none", "none", "--reasoning-effort"),
             (
-                "SPLASH_DEFAULT_REASONING_EFFORT",
+                "PLOUF_DEFAULT_REASONING_EFFORT",
                 "low",
                 "low",
                 "--default-reasoning-effort",
             ),
             (
-                "SPLASH_DEFAULT_REASONING_EFFORT",
+                "PLOUF_DEFAULT_REASONING_EFFORT",
                 "off",
                 "none",
                 "--default-reasoning-effort",
             ),
-            ("SPLASH_THINKING_TOKEN_BUDGET", "4096", 4096, "--thinking-token-budget"),
-            ("SPLASH_API_KEY", "environment-key", "environment-key", "--api-key"),
-            ("SPLASH_STRICT_THINKING", "0", "off", "--strict-thinking"),
-            ("SPLASH_STRICT_THINKING", "1", "on", "--strict-thinking"),
-            ("SPLASH_STRICT_THINKING", "auto", "auto", "--strict-thinking"),
+            ("PLOUF_THINKING_TOKEN_BUDGET", "4096", 4096, "--thinking-token-budget"),
+            ("PLOUF_API_KEY", "environment-key", "environment-key", "--api-key"),
+            ("PLOUF_STRICT_THINKING", "0", "off", "--strict-thinking"),
+            ("PLOUF_STRICT_THINKING", "1", "on", "--strict-thinking"),
+            ("PLOUF_STRICT_THINKING", "auto", "auto", "--strict-thinking"),
         ):
             for parse, required in PARSERS:
                 with (
@@ -563,7 +563,7 @@ class ServeOptionsTests(unittest.TestCase):
         for parse, required in PARSERS:
             with (
                 self.subTest(parser=parse.__module__),
-                mock.patch.dict(os.environ, {"SPLASH_THINKING_END_TEXT": text}),
+                mock.patch.dict(os.environ, {"PLOUF_THINKING_END_TEXT": text}),
             ):
                 self.assertEqual(parse(required).thinking_end_text, text)
                 # The command line outranks the environment.
@@ -580,7 +580,7 @@ class ServeOptionsTests(unittest.TestCase):
                     self.assertEqual(getattr(parse(required), option.dest), [])
 
     def test_a_sampling_default_no_request_may_set_is_refused_as_a_request_is(self):
-        # By `splash serve` too, before it downloads or installs anything.
+        # By `plouf serve` too, before it downloads or installs anything.
         for parse, required in PARSERS:
             with self.subTest(parser=parse.__module__):
                 refusal = self.refuse(
@@ -622,12 +622,12 @@ class ServeOptionsTests(unittest.TestCase):
             (["--strict-thinking", "auto"], {}, ["--strict-thinking=auto"], "auto"),
             (
                 ["--strict-thinking", "auto"],
-                {"SPLASH_STRICT_THINKING": "1"},
+                {"PLOUF_STRICT_THINKING": "1"},
                 ["--strict-thinking=auto"],
                 "auto",
             ),
-            ([], {"SPLASH_STRICT_THINKING": "0"}, ["--strict-thinking=off"], "off"),
-            ([], {"SPLASH_STRICT_THINKING": "true"}, ["--strict-thinking=on"], "on"),
+            ([], {"PLOUF_STRICT_THINKING": "0"}, ["--strict-thinking=off"], "off"),
+            ([], {"PLOUF_STRICT_THINKING": "true"}, ["--strict-thinking=on"], "on"),
         ):
             with (
                 self.subTest(arguments=arguments, environment=environment),
@@ -670,7 +670,7 @@ class ServeOptionsTests(unittest.TestCase):
             },
         )
         self.assertFalse(any("secret-key" in argument for argument in argv))
-        self.assertEqual(environment, {"SPLASH_API_KEY": "secret-key"})
+        self.assertEqual(environment, {"PLOUF_API_KEY": "secret-key"})
         with mock.patch.dict(os.environ, environment):
             served = api.parse_args([*SERVER_ARGS, *argv])
         for option in serve_options.SERVE_OPTIONS:
@@ -681,7 +681,7 @@ class ServeOptionsTests(unittest.TestCase):
     def test_the_launcher_imports_only_the_standard_library(self):
         """The launcher runs before the environment it sets up exists: it,
         and the serve options it reads, import nothing beside the standard
-        library and Splash's own packages."""
+        library and Plouf's own packages."""
         result = subprocess.run(
             [
                 sys.executable,
@@ -702,7 +702,7 @@ class ServeOptionsTests(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "['__main__', 'install', 'server']")
 
     def test_server_requires_explicit_model_and_paths(self):
-        model = "community/custom-splash"
+        model = "community/custom-plouf"
         package = api.ROOT / "install/models" / model
         required = [str(package), "--model", model]
         for arguments in (
@@ -723,14 +723,14 @@ class ServeOptionsTests(unittest.TestCase):
         self.assertEqual(Path(args.model_root), package)
         self.assertIsNone(args.request_timeout)
         self.assertEqual(args.model, model)
-        self.assertEqual(Path(args.binary).name, "splash")
+        self.assertEqual(Path(args.binary).name, "plouf")
         with mock.patch("sys.stderr"):
             for value in ("-1", "65536"):
                 with self.assertRaises(SystemExit):
                     api.parse_args([*required, "--port", value])
 
     def test_native_command_passes_each_serve_option(self):
-        model = "community/custom-splash"
+        model = "community/custom-plouf"
         package = api.ROOT / "install/models" / model
         required = [str(package), "--model", model]
         args = api.parse_args(required)
@@ -756,7 +756,7 @@ class ServeOptionsTests(unittest.TestCase):
         """A relaunch after POST /v1/gpu-share starts with the share it
         set, whatever the start's --gpu-share; at 100 it passes none, as the
         engine's own default."""
-        model = "community/custom-splash"
+        model = "community/custom-plouf"
         required = [str(api.ROOT / "install/models" / model), "--model", model]
         args = api.parse_args([*required, "--gpu-share", "60"])
         for share, passed in (
@@ -785,7 +785,7 @@ class ServeOptionsTests(unittest.TestCase):
         as an automatic one does, past the native window too, and serves
         what its plan holds of it (it required --max-context again). It keeps
         --max-context, so that it is planned as the first engine was."""
-        model = "community/custom-splash"
+        model = "community/custom-plouf"
         required = [str(api.ROOT / "install/models" / model), "--model", model]
         args = api.parse_args([*required, "--max-context", "1000000"])
         self.assertEqual(

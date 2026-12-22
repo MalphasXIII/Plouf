@@ -3,6 +3,6 @@
   "phase": "failed",
   "failure": {
     "kind": "stopped",
-    "message": "Splash stopped restarting the engine: --kv-format bf16 is refused. Set SPLASH_CRASH_TRACE=1 to record a crash trace. Start the Splash server again after fixing the cause."
+    "message": "Plouf stopped restarting the engine: --kv-format bf16 is refused. Set PLOUF_CRASH_TRACE=1 to record a crash trace. Start the Plouf server again after fixing the cause."
   }
 }

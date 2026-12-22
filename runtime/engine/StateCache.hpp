@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 class StateCache;
 
@@ -503,4 +503,4 @@ private:
   std::optional<PendingOffload> pending_;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

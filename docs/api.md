@@ -1,8 +1,8 @@
 # API
 
-Splash serves OpenAI's Chat Completions, Completions and Responses APIs and
+Plouf serves OpenAI's Chat Completions, Completions and Responses APIs and
 Anthropic's Messages API. OpenAI SDKs take the base URL
-`http://127.0.0.1:8000/v1` and Anthropic SDKs `http://127.0.0.1:8000`, on the
+`http://127.0.0.1:8050/v1` and Anthropic SDKs `http://127.0.0.1:8050`, on the
 port `--port` sets. With [authentication](server.md#network-and-authentication) off any
 API key works; with it on, clients send the server's key. `model` names the
 served model ID or one of its [aliases](server.md#api-model-aliases), as `/v1/models`
@@ -35,7 +35,7 @@ Messages requires it.
 ## Request fields
 
 A field set to `null` is one left out, at a request's top level on every
-endpoint and in the optional fields Splash reads in its messages, content blocks
+endpoint and in the optional fields Plouf reads in its messages, content blocks
 and options, as clients that write every field they do not set as `null` mean
 it; in tool arguments, schemas and template variables `null` is a value. Chat
 Completions, text completions, Responses and Messages share these fields:
@@ -44,7 +44,7 @@ Completions, text completions, Responses and Messages share these fields:
   `stream_options.include_usage` adds usage to the stream; their non-streaming
   responses always include it.
 - `priority`: `foreground`, `normal` (the default) or `background`. Higher
-  priorities run first. To keep lower priorities moving, Splash temporarily
+  priorities run first. To keep lower priorities moving, Plouf temporarily
   raises a request one level for every 10 seconds it spends waiting behind
   higher-priority work, including work waiting for a token mask, until a
   command commits its prompt rows or a token. Waiting among peers preserves
@@ -83,7 +83,7 @@ Completions, text completions, Responses and Messages share these fields:
   is taken as its 64 bits ([sampling](#sampling)).
 - `stop`: a string or up to four strings, OpenAI's limit. Messages takes
   `stop_sequences`, an array of strings that each hold a character other than
-  whitespace, as Anthropic requires; Anthropic sets no count, and Splash takes
+  whitespace, as Anthropic requires; Anthropic sets no count, and Plouf takes
   up to four, which bound the memory and time of its stop search. A stop is at
   most 16,384 characters (a longer one returns 400). A stop string ends the
   output where the model writes it, inside a tool call or structured output too,
@@ -103,7 +103,7 @@ Completions, text completions, Responses and Messages share these fields:
   makes it compute its whole prompt itself, except its images' encoded rows,
   which it may take from one cache the runtime keeps for every request, keyed
   by the image and not the salt. A unique salt still allows cache writes.
-  Splash has no per-request cache opt-out. Sending `"cache_prompt":false`
+  Plouf has no per-request cache opt-out. Sending `"cache_prompt":false`
   does not disable caching.
 
 Chat Completions also takes `messages`, whose system and developer messages may
@@ -169,10 +169,10 @@ Responses takes `input` and `instructions`, function and custom (freeform)
 Chat's `ignore_eos`, `chat_template_kwargs` and `preserve_thinking`, and `store`
 and `previous_response_id` ([Responses state](#responses-state)). Reasoning
 comes back as `reasoning` output items. `conversation`, `background: true` and
-`truncation` other than `disabled` return 400; Splash compacts nothing, so
+`truncation` other than `disabled` return 400; Plouf compacts nothing, so
 `context_management` leaves the input as sent. A tool that OpenAI's servers run
 (`web_search`, `file_search`, `code_interpreter`, `image_generation` or a remote
-`mcp` server) returns 400 saying so: Splash runs no tool itself, so offer it as
+`mcp` server) returns 400 saying so: Plouf runs no tool itself, so offer it as
 a function tool your client runs, or leave it out.
 
 An `additional_tools` input item, as Codex sends in place of top-level
@@ -213,13 +213,13 @@ of at least 1024, which caps it ([thinking token
 budget](server.md#thinking-token-budget)). Reasoning comes back in `thinking` blocks.
 With `thinking.display` `omitted` (or `updates`) a block carries no text, and its
 reasoning travels encrypted in its `signature` under the key in `thinking.key`
-([files Splash writes](server.md#files-splash-writes)); a later request that sends the
-block back has the reasoning restored. A signature Splash cannot read, such as
+([files Plouf writes](server.md#files-plouf-writes)); a later request that sends the
+block back has the reasoning restored. A signature Plouf cannot read, such as
 another provider's, keeps the block's visible text without recovering the
 private reasoning. Structured output is `output_config.format` (or
 `output_format`) with a JSON schema. In `context_management`, a
 `clear_thinking_20251015` edit with `keep: "all"` sets `preserve_thinking`;
-Splash makes no other edit, so the model reads the conversation as sent.
+Plouf makes no other edit, so the model reads the conversation as sent.
 
 `POST /tokenize` accepts `{"content":"hello","add_special":false}` and returns
 `{"tokens":[...]}` using the loaded tokenizer. Special-token strings are recognized;
@@ -331,7 +331,7 @@ the output so far, and presence and frequency lower the logit of every output
 token by `presence_penalty` plus `frequency_penalty` times its count.
 Speculative decoding stays exact: each verified draft position counts the draft
 tokens before it, so a penalized request samples as it would without a draft.
-Splash does not implement `logit_bias`: a non-empty one returns 400; `null` and
+Plouf does not implement `logit_bias`: a non-empty one returns 400; `null` and
 `{}` are accepted. Like HF, repetition counts every prompt token: with
 the Qwen templates that includes the tool-call syntax every tool-enabled system
 prompt carries, earlier tool calls and reasoning, and the `<think>` markers of
@@ -347,18 +347,18 @@ of its call tags, such as `</tool:function_calls>`, into the content and drop
 tool calls. Leave the penalties out of a turn that may call tools, or make its
 tools strict, whose grammar holds each call to the template's layout ([tool
 calls](#tool-calls)). Anthropic
-defines no penalties and no `min_p` for Messages; Splash's Messages takes
+defines no penalties and no `min_p` for Messages; Plouf's Messages takes
 them and `logit_bias` as Chat does, with the same 400 for a bad value, so that
 a client whose requests go only to Messages can set them too.
 
 `--sampling-default NAME=VALUE` (repeatable) sets the value a sampling field
 takes when a request leaves it out, in place of the default above. A value
 the request sends still wins, and of two pairs for one name the last wins.
-`splash serve` refuses a value a request may not set before it downloads
+`plouf serve` refuses a value a request may not set before it downloads
 anything, with the words of the request's 400.
 
 ```sh
-splash serve --model mlx-community/Qwen3.8-27B-4bit --sampling-default temperature=0.6 --sampling-default presence_penalty=1.5
+plouf serve --model mlx-community/Qwen3.8-27B-4bit --sampling-default temperature=0.6 --sampling-default presence_penalty=1.5
 ```
 
 After temperature, `min_p` first drops every token less
@@ -484,7 +484,7 @@ To watch prefill before the first output token, stream with
 `return_progress`; `-N` makes curl print each event as it arrives:
 
 ```sh
-curl -N http://127.0.0.1:8000/v1/chat/completions \
+curl -N http://127.0.0.1:8050/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{
     "messages": [{"role": "user", "content": "Explain speculative decoding."}],
@@ -505,7 +505,7 @@ connection is open. To see whether prefill is advancing, enable
 leave that count unchanged until it finishes.
 
 If you close a stream through a proxy, cancellation depends on the proxy
-closing its connection to Splash. Check `requests.cancelled` and
+closing its connection to Plouf. Check `requests.cancelled` and
 `active_requests` in `/status`. A command already running can finish before
 the request disappears. An increase in `transport.restarts` indicates an
 engine restart. Check `/ready` before sending new work.
@@ -696,7 +696,7 @@ When a call does not end as a call:
 
 Text before such a call, and calls closed before it, stay. Each such call is
 counted in `/status` `tool_calls.rejected` (`invalid_arguments`, `cut`) and
-`splash_tool_calls_rejected_total{reason}`, and its request logs one line,
+`plouf_tool_calls_rejected_total{reason}`, and its request logs one line,
 `Tool calls · request N · ...`. No model output answers with a 500.
 
 The output is read as the chat template lays calls out, in the family's
@@ -886,7 +886,7 @@ strictness the request asks for, as in the API it speaks:
   never a 500. The request logs one line naming the keywords, `Schema keywords
   not enforced · request N · uniqueItems`, counted in `/status`
   `structured_output.keywords_not_enforced` and
-  `splash_schema_keywords_not_enforced_total{keyword}`.
+  `plouf_schema_keywords_not_enforced_total{keyword}`.
 
 Both look for these keywords only where a schema can stand. In an object that
 only a `$ref` reaches, such as one under `components`, strict mode accepts
@@ -958,7 +958,7 @@ pdftoppm -png -scale-to 5792 drawing.pdf page
 A request reaches the engine with its images' sizes and content digests and
 none of their pixels. The engine asks for the pixels of the images it encodes,
 those past the cached prefix it restores, as a request starts or resumes,
-before it takes a lane. Splash sends them one image at a time, three
+before it takes a lane. Plouf sends them one image at a time, three
 bytes a pixel at the size the model takes them (Inkling 2's padding included),
 from its image cache, which decodes again only an image it let go of. The
 cached prefix of a conversation holds its earlier images, so a turn's pixels
@@ -994,7 +994,7 @@ opening passwords and citations are unsupported. PDFs render one at a time: a
 request waits for its turn and renders without holding any of the server's
 preparation capacity, so other requests prepare meanwhile. Each renders in a
 process of its own, with no environment variables, sandboxed to read only the
-system's libraries and fonts and Splash's runtime, and to write nothing, reach
+system's libraries and fonts and Plouf's runtime, and to write nothing, reach
 no network and start no program.
 
 Videos arrive inline as base64 `data:` URLs too, in Chat alone and only for
@@ -1035,7 +1035,7 @@ video's length: about 1.8 to 4.5 minutes of a real 720p clip at 2 to 5 Mb/s.
 A model serving without vision refuses all of them with 400: one served with
 `--language-only`, one of a family without a vision tower such as Flint, a
 GGUF served without a projector, or an Inkling 2 or Muse Glimmer installation
-that serves text because its source has no tower Splash serves or it has not
+that serves text because its source has no tower Plouf serves or it has not
 taken its tower in yet ([vision](models.md#vision)).
 
 ## Responses state
@@ -1065,8 +1065,8 @@ OpenAI model discovery and the SDK's `models.list()`.
 from typesafe_sdk import Choice, Noul, Score, TypeSafeClient
 
 with TypeSafeClient(
-    base_url="http://127.0.0.1:8000",
-    api_key="local",  # Use SPLASH_API_KEY's value if server authentication is on.
+    base_url="http://127.0.0.1:8050",
+    api_key="local",  # Use PLOUF_API_KEY's value if server authentication is on.
     model="mlx-community/Qwen3.8-27B-4bit",
 ) as client:
     result = client.system_one(
@@ -1090,7 +1090,7 @@ with TypeSafeClient(
 2–16 options and returns raw option logits:
 
 ```bash
-curl http://127.0.0.1:8000/v1/judgments \
+curl http://127.0.0.1:8050/v1/judgments \
   -H 'Content-Type: application/json' \
   -d '{
     "id": "approval",
@@ -1147,7 +1147,7 @@ Prompts that exceed the context limit are rejected, not truncated.
 
 System One validation uses 422 `detail` arrays; successful responses contain
 `model`, `answers`, and `usage`, plus an `x-typesafe-request-id` header. SDK model
-discovery reports an empty `release_date` because Splash records none for a model.
+discovery reports an empty `release_date` because Plouf records none for a model.
 The official SDK is a client only, not a server dependency. API compatibility does
 not imply Jev weights, accuracy, proprietary confidence semantics or calibration.
 
@@ -1226,7 +1226,7 @@ fields; additional fields may be added:
 | `chat_template.later_system` | `native`, `patched` or `unsupported`: how system messages after the first render (per name for named templates) |
 | `chat_template.later_tools` | `in_place` or `top_level`: where the tools a system message after the first carries are declared, where it occurs or with the top-level tools ([tool calls](#tool-calls); per name for named templates) |
 | `transport.status_stale`, `transport.restarts` | Whether the engine snapshot is stale, and the number of engine restarts since the server started |
-| `transport.recovering`, `transport.stopped`, `transport.error` | Recovery is pending (including a wait for the old process to exit), or Splash stopped restarting the engine after a failure a restart would meet again, or after 6 failures in a row, and the server is exiting ([engine restarts](server.md#engine-restarts-and-sleep)); `error` names its failure, the last failed restart, or why restarts stopped |
+| `transport.recovering`, `transport.stopped`, `transport.error` | Recovery is pending (including a wait for the old process to exit), or Plouf stopped restarting the engine after a failure a restart would meet again, or after 6 failures in a row, and the server is exiting ([engine restarts](server.md#engine-restarts-and-sleep)); `error` names its failure, the last failed restart, or why restarts stopped |
 | `capabilities.max_context_tokens` | The context the server serves now: the latest engine's, which a restart whose plan holds less may lower until a later one regains it |
 | `console.dropped_lines` | The console lines, the server's and its engine's, dropped since the server started because stdout or stderr stopped draining with 1024 lines waiting; the log marks each gap with a `Warning · N console lines dropped …` line ([console](server.md#console)) |
 
@@ -1258,14 +1258,14 @@ readiness, memory pressure, thermal state and the GPU share with its time
 paused. It also exports the decode gaps,
 the scheduler's gap target, contended prefill units, bound cuts, index page
 conflicts and replans, the memory ledger's owed and claimed bytes and per account
-`splash_memory_account_bytes{account,measure}` (`floor`, `current`, `cap`)
+`plouf_memory_account_bytes{account,measure}` (`floor`, `current`, `cap`)
 with its grows and shrinks, the streamed experts' chunks, shrinks
 and regrows, the requests that converted to `spill`, the loop's longest tick,
 and the p99 and longest of its steps' host time to a submitted command; the
 table's other fields are in `/status` alone. Each metric comes under its
 `# TYPE` line: a counter for a name that ends in `_total`, a gauge otherwise.
-`splash_kv_free_allocated_pages` counts free pages of allocated extents, not
-remaining capacity; memory headroom is `splash_memory_headroom_bytes`. Consumers
+`plouf_kv_free_allocated_pages` counts free pages of allocated extents, not
+remaining capacity; memory headroom is `plouf_memory_headroom_bytes`. Consumers
 should tolerate missing native fields while the engine is unavailable, and
 counter resets after an engine restart. A proxy that displays per-request token
 counts must read them from the responses' usage
@@ -1344,10 +1344,10 @@ its path, `/v1/systemone`'s included: OpenAI's `server_error` with code
 
 | Status | `code` | Meaning |
 | --- | --- | --- |
-| 400 | `invalid_request_error` | A malformed request, or a field Splash cannot honor; the message names it. |
+| 400 | `invalid_request_error` | A malformed request, or a field Plouf cannot honor; the message names it. |
 | 400 | `limit_exceeded` | The [images and videos](#images-and-pdfs) past the restored prefix need more RGB than the engine stages: 256 MiB, and one video at its format's most beside it for a model that takes video. Send fewer or smaller images or videos. |
 | 400 | `context_length_exceeded` | The prompt exceeds the context limit, or leaves no room in it for output; the message names both counts (`prompt exceeds the context window: N tokens > M maximum input tokens`, in Messages Anthropic's `prompt is too long: ...`). Also a request that cannot fit even alone, in memory or in the SSD cache's quota (`--max-cache-disk`), one included that memory has no room for beside the cached prefix it reuses and whose images do not fit without that prefix: its message names its tokens and, where the engine can say it and its prompt is what does not fit, the prompt tokens memory or the quota holds it now (`prompt does not fit in this server's memory: N tokens > M tokens it holds for this request now`, in Messages `prompt is too long: N tokens > M maximum input tokens ...`), and what helps (a shorter conversation or a larger `--max-memory`, `--max-cache-disk` for the quota, for a request with images a smaller image, `--max-memory` or `--max-image-pixels`); retrying it unchanged fails the same way, so agents compact as for an overlong prompt. The console line keeps the engine's code (`capacity_exhausted`, `kv_disk_quota`) and its sentence, with the same advice. |
-| 400 | `request_quarantined` | The engine had started this request at each of two engine failures in a row, a failure while it ran only re-runs not counted; Splash refuses it for an hour after the second failure, or until the server restarts, and retrying within that hour fails the same way ([engine restarts](server.md#engine-restarts-and-sleep)). |
+| 400 | `request_quarantined` | The engine had started this request at each of two engine failures in a row, a failure while it ran only re-runs not counted; Plouf refuses it for an hour after the second failure, or until the server restarts, and retrying within that hour fails the same way ([engine restarts](server.md#engine-restarts-and-sleep)). |
 | 401 | `authentication_error` | The API key is missing or wrong. |
 | 403 | `forbidden` | A Host or Origin the server does not serve; the message names the flag that admits it. |
 | 404 | `model_not_found` | `model` is neither the served ID nor an alias. |
@@ -1355,11 +1355,11 @@ its path, `/v1/systemone`'s included: OpenAI's `server_error` with code
 | 408 | `request_timeout` | The upload stalled or ran past its time. |
 | 413 | `request_too_large` | The body exceeds `--max-request-size`. |
 | 415 | `invalid_request_error` | The body is not `application/json`, or is compressed. |
-| 500 | `engine_failed` | The engine failed in a way a restart would meet again, or failed 6 times in a row, and Splash stopped restarting it; the server exits with status 69 ([engine restarts](server.md#engine-restarts-and-sleep)). |
+| 500 | `engine_failed` | The engine failed in a way a restart would meet again, or failed 6 times in a row, and Plouf stopped restarting it; the server exits with status 69 ([engine restarts](server.md#engine-restarts-and-sleep)). |
 | 500 | `model_result_invalid` | The model produced a non-finite result for this request; others continue ([failures](internals.md#failures-and-crash-traces)). |
 | 500 | `internal_server_error` | A fault in the server, not in the request; the console names the error's type and the server line it arose at. |
 | 501 | `not_implemented` | The request's method is not one the server has. |
-| 503 | `engine_recovering`, `runtime_unavailable` | The engine is recovering. Splash can retry once before output begins, unless the old process is overdue to exit ([engine restarts](server.md#engine-restarts-and-sleep)). `engine_recovering` refuses a new request (`engine is recovering; retry shortly (last failure: …)`), and `runtime_unavailable` ends one whose engine stopped under it (`the inference engine stopped unexpectedly. Retry the request`). While the old process is overdue to exit, both say instead that `engine recovery is blocked because the previous engine has not exited. Check /health and retry when /ready returns 200`. |
+| 503 | `engine_recovering`, `runtime_unavailable` | The engine is recovering. Plouf can retry once before output begins, unless the old process is overdue to exit ([engine restarts](server.md#engine-restarts-and-sleep)). `engine_recovering` refuses a new request (`engine is recovering; retry shortly (last failure: …)`), and `runtime_unavailable` ends one whose engine stopped under it (`the inference engine stopped unexpectedly. Retry the request`). While the old process is overdue to exit, both say instead that `engine recovery is blocked because the previous engine has not exited. Check /health and retry when /ready returns 200`. |
 | 503 | `server_shutdown` | The server is stopping: requests that arrive or are still running get it. |
 | 503 | `frontend_overloaded` | The server holds `--queue-size` requests, every connection slot holds a request ([request limits](#request-limits-and-timeouts)), or a shared input budget, the [video frames'](#images-and-pdfs) 16 GiB or request preparation is full; retry. |
 | 503 | `image_staging_busy` | Other requests hold the space needed to receive the [images](#images-and-pdfs). Retry after the indicated delay. |

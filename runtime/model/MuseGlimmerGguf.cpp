@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // Its converter writes its header (muse-glimmer.*): the sizes, the
@@ -131,4 +131,4 @@ GgufTargetPlan ggufTargetPlan(const MuseGlimmerLayout &layout) {
           }};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

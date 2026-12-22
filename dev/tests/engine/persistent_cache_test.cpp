@@ -31,12 +31,12 @@
 #include <utility>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 // The state copies' disk in these tests: each copy keeps its write's label, as a slot file's record
 // does, and writes land when the shelf is ready.
@@ -1032,7 +1032,7 @@ std::vector<uint32_t> promptOfState(uint32_t block) {
 
 // Adoption under a lower limit gives up the oldest copies until the rest fits.
 void testAdoptionTrimsToTheLimit() {
-  const test::TemporaryDirectory directory("splash-adoption");
+  const test::TemporaryDirectory directory("plouf-adoption");
   const model::SlotFile::Persistence persistence{
       directory.path() / "state.slots", directory.path() / "state.records", {}, sizeof(StateLabel)};
   const std::vector<std::vector<std::byte>> kv = writeThreeStates(persistence);
@@ -1055,7 +1055,7 @@ void testAdoptionTrimsToTheLimit() {
 // A limit the volume lowers gives up the oldest copies not in use at the next measure; a copy in
 // use stays.
 void testLowerLimitKeepsCopiesInUse() {
-  const test::TemporaryDirectory directory("splash-lower-limit");
+  const test::TemporaryDirectory directory("plouf-lower-limit");
   const model::SlotFile::Persistence persistence{
       directory.path() / "state.slots", directory.path() / "state.records", {}, sizeof(StateLabel)};
   const std::vector<std::vector<std::byte>> kv = writeThreeStates(persistence);

@@ -303,7 +303,7 @@ class DefaultReasoningTests(unittest.TestCase):
                 with (
                     self.subTest(value=value, parse=parse.__module__),
                     mock.patch.dict(
-                        os.environ, {"SPLASH_DEFAULT_REASONING_EFFORT": value}
+                        os.environ, {"PLOUF_DEFAULT_REASONING_EFFORT": value}
                     ),
                     mock.patch("sys.stderr", io.StringIO()),
                 ):
@@ -326,9 +326,9 @@ class DefaultReasoningTests(unittest.TestCase):
             ("low", "xhigh", "xhigh"),
         ):
             with mock.patch.dict(os.environ, {}, clear=False):
-                os.environ.pop("SPLASH_DEFAULT_REASONING_EFFORT", None)
+                os.environ.pop("PLOUF_DEFAULT_REASONING_EFFORT", None)
                 if env is not None:
-                    os.environ["SPLASH_DEFAULT_REASONING_EFFORT"] = env
+                    os.environ["PLOUF_DEFAULT_REASONING_EFFORT"] = env
                 options = ["--default-reasoning-effort", explicit] if explicit else []
                 self.assertEqual(
                     api.parse_args([*SERVER_ARGS, *options]).default_reasoning_effort,
@@ -538,7 +538,7 @@ class ServerReasoningEffortTests(unittest.TestCase):
         )
 
     def test_it_is_refused_with_a_default_effort_and_taken_with_a_budget(self):
-        names = ("SPLASH_REASONING_EFFORT", "SPLASH_DEFAULT_REASONING_EFFORT")
+        names = ("PLOUF_REASONING_EFFORT", "PLOUF_DEFAULT_REASONING_EFFORT")
         for parse, args in (
             (api.parse_args, SERVER_ARGS),
             (launcher.parse_args, ["serve", "--model", "owner/repo"]),

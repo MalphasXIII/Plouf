@@ -9,7 +9,7 @@
 #include <optional>
 #include <string_view>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A unit of `bytes` that leaves memory once it lands, at no cost: until it
 // has landed, each claim whose free() takes it waits for it.
@@ -32,4 +32,4 @@ private:
   uint64_t bytes_;
 };
 
-} // namespace splash::test
+} // namespace plouf::test

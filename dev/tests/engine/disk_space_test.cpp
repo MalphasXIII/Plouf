@@ -31,9 +31,9 @@
 #include <thread>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
-using splash::test::require;
+using namespace plouf;
+using namespace plouf::engine;
+using plouf::test::require;
 
 namespace {
 
@@ -304,7 +304,7 @@ void testMeasureOfRealFiles() {
 // as the tier's, is what its slots count of the quota and their records: a quota filled with
 // payloads a quarter of a slot long holds four times as many as its slots, on no more blocks.
 void testFilesHoldWhatTheirSlotsCount() {
-  const test::TemporaryDirectory directory("splash-disk-space-held");
+  const test::TemporaryDirectory directory("plouf-disk-space-held");
   constexpr uint64_t quota = 8 * kMiB;
   auto budget = std::make_shared<model::DiskBudget>(quota);
   auto file = std::make_shared<model::SlotFile>(
@@ -357,7 +357,7 @@ std::vector<CacheDirectory::Idle> otherCaches(const std::filesystem::path &root)
 // Other caches nobody holds in a persistent root count against the limit and go first, oldest
 // first.
 void testOtherCachesGoFirst() {
-  const test::TemporaryDirectory root("splash-disk-space-root");
+  const test::TemporaryDirectory root("plouf-disk-space-root");
   const std::vector<CacheDirectory::Idle> others = otherCaches(root.path());
   auto budget = std::make_shared<model::DiskBudget>(kQuota);
   auto file = std::make_shared<model::SlotFile>(kHostPageBytes, budget);
@@ -380,7 +380,7 @@ void testOtherCachesGoFirst() {
 
 // Another cache removed by someone else stops counting at the next measure.
 void testRemovedCachesStopCounting() {
-  const test::TemporaryDirectory root("splash-disk-space-root");
+  const test::TemporaryDirectory root("plouf-disk-space-root");
   const std::vector<CacheDirectory::Idle> others = otherCaches(root.path());
   auto budget = std::make_shared<model::DiskBudget>(kQuota);
   auto file = std::make_shared<model::SlotFile>(kHostPageBytes, budget);
@@ -396,7 +396,7 @@ void testRemovedCachesStopCounting() {
 // whose free space the tier follows or on one it does not.
 void testOtherCachesGoAsTheTierGrows() {
   for (const bool local : {true, false}) {
-    const test::TemporaryDirectory root("splash-disk-space-root");
+    const test::TemporaryDirectory root("plouf-disk-space-root");
     const std::vector<CacheDirectory::Idle> others = otherCaches(root.path());
     const uint64_t quota = others[0].bytes + others[1].bytes + kMiB + kMiB / 2;
     auto budget = std::make_shared<model::DiskBudget>(quota);
@@ -430,7 +430,7 @@ void testOtherCachesGoAsTheTierGrows() {
 // once the server lets it go, it counts, and goes as the tier grows past the
 // root's limit.
 void testCachesLeftLaterCount() {
-  const test::TemporaryDirectory root("splash-disk-space-root");
+  const test::TemporaryDirectory root("plouf-disk-space-root");
   auto server = CacheDirectory::open(root.path(), std::string(CacheDirectory::kNamespaceDigits, 'a'),
                                      std::chrono::milliseconds(0));
   const std::filesystem::path held = server->kvSlots();
@@ -455,7 +455,7 @@ void testCachesLeftLaterCount() {
 // tier grows; once they let it go again, it counts, and the root keeps within
 // its limit, the cache used longest ago going first.
 void testCachesTakenBackCountAgain() {
-  const test::TemporaryDirectory root("splash-disk-space-root");
+  const test::TemporaryDirectory root("plouf-disk-space-root");
   const std::vector<CacheDirectory::Idle> others = otherCaches(root.path());
   auto budget = std::make_shared<model::DiskBudget>(others[0].bytes + others[1].bytes + kMiB / 2);
   auto file = std::make_shared<model::SlotFile>(kMiB, budget);

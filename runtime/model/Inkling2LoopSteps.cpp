@@ -11,7 +11,7 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 constexpr uint32_t kChunkRows = ExecutionLimits::prefillTokenBudget;
@@ -176,4 +176,4 @@ Inkling2LoopScratch Inkling2LoopSteps::verifyScratch() const {
   return scratch;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

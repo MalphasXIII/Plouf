@@ -20,7 +20,7 @@
 // (ops::RelativeAttention) follows: the pages a tile reads, its history
 // splits, a command's staging, the dispatches a plan's sequences share, and
 // the checks of their rows and page tables, and their path commits.
-namespace splash::ops {
+namespace plouf::ops {
 
 // A layout's KV format, as the kernels' names hold it.
 inline std::string kernelFormat(kv::Layout layout) {
@@ -42,7 +42,7 @@ inline uint64_t slotRows(uint32_t queryHeads) { return uint64_t{kv::kAttentionTi
 // where the budget is not known) no more than theirs and their tails nor a
 // list's stride.
 inline uint64_t listBlocks(uint64_t visibleTokens, uint32_t rows, uint32_t selectedBlocks) {
-  const uint64_t history = (visibleTokens + SPLASH_ATTENTION_BLOCK_TOKENS - 1) / SPLASH_ATTENTION_BLOCK_TOKENS;
+  const uint64_t history = (visibleTokens + PLOUF_ATTENTION_BLOCK_TOKENS - 1) / PLOUF_ATTENTION_BLOCK_TOKENS;
   if (!selectedBlocks) return history;
   return std::min({history, rows * (uint64_t{selectedBlocks} + 1),
                    uint64_t{kv::attentionListStride(selectedBlocks)}});
@@ -158,7 +158,7 @@ inline ChunkRuns chunkRuns(const ChunkPartCosts &part, uint32_t cores, uint32_t 
 // sum and the largest bound, which the per-row kernels' grids span; and the
 // last sequence's staged rows, which end the staging its kernels reach.
 struct CommandRows final {
-  std::array<uint32_t, SPLASH_MAXIMUM_BATCH_WIDTH> stageRow{};
+  std::array<uint32_t, PLOUF_MAXIMUM_BATCH_WIDTH> stageRow{};
   uint64_t bounds = 0;
   uint32_t mostRows = 0;
   uint64_t staged = 0;
@@ -173,7 +173,7 @@ struct CommandRows final {
   }
 };
 inline CommandRows commandRows(std::span<const kv::ChunkedPrefillParams> sequences, kv::Layout layout) {
-  if (sequences.empty() || sequences.size() > SPLASH_MAXIMUM_BATCH_WIDTH)
+  if (sequences.empty() || sequences.size() > PLOUF_MAXIMUM_BATCH_WIDTH)
     throw std::invalid_argument("invalid attention sequences");
   CommandRows result;
   for (size_t s = 0; s < sequences.size(); ++s) {
@@ -192,7 +192,7 @@ inline CommandRows commandRows(std::span<const kv::ChunkedPrefillParams> sequenc
 }
 
 // Sequence s's rows from row `first` of its layout entry on.
-inline SplashAttentionSequence sequenceRows(const kv::ChunkedPrefillParams &chunk, const CommandRows &rows, size_t s,
+inline PloufAttentionSequence sequenceRows(const kv::ChunkedPrefillParams &chunk, const CommandRows &rows, size_t s,
                                             uint32_t first) {
   return {.committed_tokens = chunk.committed_tokens + first,
           .row_bound = chunk.chunk_tokens - first,
@@ -215,22 +215,22 @@ inline void placeTiles(kv::AttentionParams &params, uint32_t d, uint32_t first, 
 }
 
 // Gives sequence d of a chunk's dispatch the places from `first` to `end`, an
-// entry's first each (SplashAttentionChunkParams): its first_tile, and their
+// entry's first each (PloufAttentionChunkParams): its first_tile, and their
 // entries of place_sequence.
-inline void placeParts(SplashAttentionChunkParams &params, uint32_t d, uint32_t first, uint32_t end) {
+inline void placeParts(PloufAttentionChunkParams &params, uint32_t d, uint32_t first, uint32_t end) {
   params.attention.sequence[d].first_tile = first;
   std::fill(params.place_sequence + (first >> params.entry_shift), params.place_sequence + (end >> params.entry_shift),
             static_cast<uint8_t>(d));
 }
 
-// A dense dispatch's splits (SplashAttentionSplits) as its host lists them,
+// A dense dispatch's splits (PloufAttentionSplits) as its host lists them,
 // its sequences' tiles and split counts placed: those of every part of its
 // tiles, every part's first, then the second of every part that takes two, and
 // so on. Listed a sequence after another, whose short last splits then run amid
 // the others' whole ones, two lanes' eight splits each took 14% longer (the 35B
 // after 4,096 tokens, a 10-core M4).
-inline SplashAttentionSplits listSplits(const kv::AttentionParams &params, uint32_t kvHeads, uint32_t parts) {
-  SplashAttentionSplits splits{};
+inline PloufAttentionSplits listSplits(const kv::AttentionParams &params, uint32_t kvHeads, uint32_t parts) {
+  PloufAttentionSplits splits{};
   for (uint32_t s = 0; s < params.sequences; ++s) {
     splits.first_slot[s] = params.sequence[s].first_slot;
     splits.split_count[s] = params.sequence[s].split_count;
@@ -241,7 +241,7 @@ inline SplashAttentionSplits listSplits(const kv::AttentionParams &params, uint3
     for (uint32_t part = 0; part < params.tiles * parts; ++part) {
       const uint8_t s = params.tile_sequence[part / parts];
       if (split >= params.sequence[s].split_count) continue;
-      if (listed == SPLASH_ATTENTION_LISTED_SPLITS)
+      if (listed == PLOUF_ATTENTION_LISTED_SPLITS)
         throw std::invalid_argument("a dense attention dispatch takes more splits than it lists");
       splits.sequence[listed] = s;
       splits.part[listed] = static_cast<uint16_t>(part - params.sequence[s].first_tile * parts);
@@ -259,8 +259,8 @@ inline SplashAttentionSplits listSplits(const kv::AttentionParams &params, uint3
 inline void requireRows(const AttentionRows &rows, const CommandRows &command, size_t sequences) {
   if (!rows.rows || rows.rows > command.bounds)
     throw std::invalid_argument("attention rows exceed their sequences' bounds");
-  requireBytes(rows.layout, sequences * sizeof(SplashLaneRows), "attention layout");
-  if (rows.tree) requireBytes(rows.tree, uint64_t{rows.rows} * sizeof(SplashTreeRow), "attention tree rows");
+  requireBytes(rows.layout, sequences * sizeof(PloufLaneRows), "attention layout");
+  if (rows.tree) requireBytes(rows.tree, uint64_t{rows.rows} * sizeof(PloufTreeRow), "attention tree rows");
 }
 
 // A command's page tables, a lane table of a page table a sequence, each of
@@ -269,21 +269,21 @@ inline void requirePageTables(const LaneTable &tables, std::span<const kv::Chunk
   if (!tables || tables->size() != sequences.size())
     throw std::invalid_argument("attention takes a page table per sequence");
   for (size_t s = 0; s < sequences.size(); ++s)
-    requireBytes((*tables)[s], uint64_t{kv::chunkedPrefillRequiredPages(sequences[s])} * sizeof(SplashKvPage),
+    requireBytes((*tables)[s], uint64_t{kv::chunkedPrefillRequiredPages(sequences[s])} * sizeof(PloufKvPage),
                  "page table");
 }
 
 // Whether two sequences' histories lie in the same layer of their pools.
-inline bool sameLayer(SplashKvLayer a, SplashKvLayer b) {
+inline bool sameLayer(PloufKvLayer a, PloufKvLayer b) {
   return a.extent_pages == b.extent_pages && a.offset == b.offset;
 }
 
 // Gathers a plan's sequences (in row order) into `dispatches` while their
 // tiles' splits fit `workspaceSlots` tile splits and their tiles a
-// dispatch's (SPLASH_ATTENTION_DISPATCH_TILES), so that no sequence's
+// dispatch's (PLOUF_ATTENTION_DISPATCH_TILES), so that no sequence's
 // partition depends on another's; returns the dispatches.
 inline uint32_t groupDispatches(std::span<const AttentionPlan::Sequence> sequences, uint32_t workspaceSlots,
-                                std::array<AttentionPlan::Dispatch, SPLASH_MAXIMUM_BATCH_WIDTH> &dispatches) {
+                                std::array<AttentionPlan::Dispatch, PLOUF_MAXIMUM_BATCH_WIDTH> &dispatches) {
   uint32_t count = 0;
   for (uint32_t s = 0; s < sequences.size(); ++s) {
     const AttentionPlan::Sequence &sequence = sequences[s];
@@ -293,7 +293,7 @@ inline uint32_t groupDispatches(std::span<const AttentionPlan::Sequence> sequenc
       throw std::invalid_argument("the attention workspace holds no sequence's splits");
     // A sequence that does not fit the last dispatch starts the next.
     if (!count || dispatches[count - 1].slots + slots > workspaceSlots ||
-        dispatches[count - 1].tiles + tiles > SPLASH_ATTENTION_DISPATCH_TILES)
+        dispatches[count - 1].tiles + tiles > PLOUF_ATTENTION_DISPATCH_TILES)
       dispatches[count++] = {.first = s};
     AttentionPlan::Dispatch &dispatch = dispatches[count - 1];
     ++dispatch.sequences;
@@ -313,13 +313,13 @@ inline void addKvPathCommit(metal::CommandGraph &graph, std::string (*kernel)(kv
                             uint32_t regions, uint32_t extentPages, const LaneTable &pageTables,
                             std::span<const uint32_t> committed, uint32_t laneRows, const metal::MetalBuffer &paths) {
   const uint32_t lanes = static_cast<uint32_t>(committed.size());
-  if (!lanes || lanes > SPLASH_MAXIMUM_BATCH_WIDTH || !pageTables || pageTables->size() != lanes || !regions ||
-      regions > layout.pageSlots() || !extentPages || !laneRows || laneRows > SPLASH_TARGET_VERIFY_ROWS)
+  if (!lanes || lanes > PLOUF_MAXIMUM_BATCH_WIDTH || !pageTables || pageTables->size() != lanes || !regions ||
+      regions > layout.pageSlots() || !extentPages || !laneRows || laneRows > PLOUF_TARGET_VERIFY_ROWS)
     throw std::invalid_argument("invalid KV path commit");
-  SplashKvPathCommitParams params{.extent_pages = extentPages, .regions = regions, .committed_tokens = {}};
+  PloufKvPathCommitParams params{.extent_pages = extentPages, .regions = regions, .committed_tokens = {}};
   for (uint32_t lane = 0; lane < lanes; ++lane) {
     const uint64_t pages = (uint64_t{committed[lane]} + laneRows + kv::kPageTokens - 1) / kv::kPageTokens;
-    requireBytes((*pageTables)[lane], pages * sizeof(SplashKvPage), "page table");
+    requireBytes((*pageTables)[lane], pages * sizeof(PloufKvPage), "page table");
     params.committed_tokens[lane] = committed[lane];
   }
   requireBytes(paths, uint64_t{lanes} * sizeof(uint32_t), "KV path commit paths");
@@ -328,4 +328,4 @@ inline void addKvPathCommit(metal::CommandGraph &graph, std::string (*kernel)(kv
   graph.addresses(pageTables);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

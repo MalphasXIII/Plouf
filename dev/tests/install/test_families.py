@@ -12,7 +12,7 @@ from server import serve_options
 
 ROOT = Path(__file__).resolve().parents[3]
 
-# The options of `splash serve` the models of each family cannot use, as the
+# The options of `plouf serve` the models of each family cannot use, as the
 # engine's facts of its layout and the family's release give them.
 UNUSABLE = {
     "Qwen3.8-27B": {
@@ -164,7 +164,7 @@ class OptionReportTests(unittest.TestCase):
             max(facts["max_context_tokens"] for facts in engine_facts.values()),
         )
 
-    def test_every_option_that_needs_a_fact_is_an_option_of_splash_serve(self):
+    def test_every_option_that_needs_a_fact_is_an_option_of_plouf_serve(self):
         needs = {
             option.flag: option.needs
             for option in serve_options.SERVE_OPTIONS

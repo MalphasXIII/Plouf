@@ -27,23 +27,23 @@
 
 namespace {
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 using Kind = AneFfnOutcome::Kind;
-using splash::ops::AneFfn;
-using splash::ops::ane_ffn::Calibration;
-using splash::ops::ane_ffn::ChunkTimings;
-using splash::ops::ane_ffn::Timing;
-using splash::ops::ane_ffn::Timings;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::ops::AneFfn;
+using plouf::ops::ane_ffn::Calibration;
+using plouf::ops::ane_ffn::ChunkTimings;
+using plouf::ops::ane_ffn::Timing;
+using plouf::ops::ane_ffn::Timings;
+using plouf::test::rejects;
+using plouf::test::require;
 
 constexpr std::string_view kSettingUp =
-    "Setting up the Neural Engine FFN split (splash serve --disable-ane keeps the FFN on the GPU).";
+    "Setting up the Neural Engine FFN split (plouf serve --disable-ane keeps the FFN on the GPU).";
 // What the log says later starts do once the Neural Engine refused a split twice in a row, and how to calibrate the
 // split again.
 constexpr std::string_view kLeft =
-    "starts leave the GPU alone until Splash, macOS or the model changes, or until a start with splash serve "
+    "starts leave the GPU alone until Plouf, macOS or the model changes, or until a start with plouf serve "
     "--recalibrate-ane, or the app's Recalibrate Neural Engine setting, calibrates the split again";
 
 DeviceCapabilities device() {
@@ -1589,7 +1589,7 @@ void testABusierCalibrationIsTakenAgain() {
           "a busier start dropped a quiet calibration: " + busier->finished.log);
 }
 
-// A start told to calibrate again (splash serve --recalibrate-ane) reads no record: one of a split, as testRemembered
+// A start told to calibrate again (plouf serve --recalibrate-ane) reads no record: one of a split, as testRemembered
 // sets up without the option, and one of two refusals, which leaves the GPU alone without it, are calibrated as a start
 // without a record is, and the split found replaces them, its refusals counted from none.
 void testRecalibrate() {

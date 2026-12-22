@@ -28,7 +28,7 @@
 #include "model/WeightStore.hpp"
 #include "ops/Vision.hpp"
 
-namespace splash::model {
+namespace plouf::model {
 
 // The quantized type its mmproj's projections are read in, as the planes of
 // its format (vision::bindPlannedSections): Q8_0.
@@ -53,4 +53,4 @@ void bindInklingCheckpoint(const SafetensorsCheckpoint &checkpoint, const ops::V
 [[nodiscard]] ops::VisionWeights readInklingVision(WeightFile &file, const ops::VisionLayout &layout,
                                                    const vision::Plan &plan);
 
-} // namespace splash::model
+} // namespace plouf::model

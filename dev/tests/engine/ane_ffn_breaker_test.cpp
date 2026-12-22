@@ -17,9 +17,9 @@
 
 namespace {
 
-using namespace splash::ops::ane_ffn;
-using splash::AwakeClock;
-using splash::test::require;
+using namespace plouf::ops::ane_ffn;
+using plouf::AwakeClock;
+using plouf::test::require;
 using std::chrono::minutes;
 using std::chrono::seconds;
 using Verdict = Pause::Verdict;

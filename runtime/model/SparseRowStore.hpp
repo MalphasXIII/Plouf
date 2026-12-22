@@ -37,7 +37,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace splash::model {
+namespace plouf::model {
 
 class SparseRowError final : public std::runtime_error {
 public:
@@ -231,4 +231,4 @@ private:
   std::unique_ptr<Impl> impl_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

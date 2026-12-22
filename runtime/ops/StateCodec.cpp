@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 constexpr uint32_t kThreads = metal::CommandGraph::kDefaultThreads;
@@ -14,7 +14,7 @@ static_assert(kThreads % 2 == 0, "a block's two threads share a threadgroup");
 
 StateCodecParams params(const StateCodecShape &shape) {
   return {shape.stateLayerBytes, shape.codesLayerBytes, state_codec_scales_offset(shape.rows, shape.columns),
-          static_cast<uint32_t>(uint64_t{shape.rows} * shape.columns / SPLASH_STATE_CODEC_THREAD_VALUES), 0};
+          static_cast<uint32_t>(uint64_t{shape.rows} * shape.columns / PLOUF_STATE_CODEC_THREAD_VALUES), 0};
 }
 
 // Each layer's values and codes, to the last layer's end.
@@ -62,4 +62,4 @@ void StateCodec::addCopy(metal::CommandGraph &graph, metal::MetalBuffer from, me
             {(p.threads_per_layer + kThreads - 1) / kThreads, shape.layers, 1}, {kThreads, 1, 1});
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

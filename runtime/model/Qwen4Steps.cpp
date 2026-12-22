@@ -14,7 +14,7 @@
 #include <optional>
 #include <stdexcept>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 constexpr uint32_t kLanes = ExecutionLimits::maximumBatchWidth;
@@ -46,14 +46,14 @@ constexpr uint64_t kLaneBlockBytes =
 // The words of a row's QSA bitmap in a window of `contextTokens`: a bit per
 // block a lane's rows may reach, its anchor at the window's last position
 // and a verify block's rows from it into the KV slots past the context
-// (SPLASH_SPECULATIVE_SCRATCH_TOKENS), whatever the step's lane cap, and
+// (PLOUF_SPECULATIVE_SCRATCH_TOKENS), whatever the step's lane cap, and
 // the blocks past them that a tile's lists read, as far as the select writes
 // (BLOCK_INDEXER_TILE_SLACK): with the context's blocks and the slack alone,
 // an 8-row tile's, a 16-row lane at the end of a window of 300,020 tokens
 // found its bitmap a block short. A row's scores: one per block its bitmap
 // covers. Both follow the window the target serves.
 constexpr uint32_t maskWords(uint32_t contextTokens) {
-  return ((contextTokens + SPLASH_SPECULATIVE_SCRATCH_TOKENS) / BLOCK_INDEXER_BLOCK + 1 + BLOCK_INDEXER_TILE_SLACK +
+  return ((contextTokens + PLOUF_SPECULATIVE_SCRATCH_TOKENS) / BLOCK_INDEXER_BLOCK + 1 + BLOCK_INDEXER_TILE_SLACK +
           31) /
          32;
 }
@@ -70,7 +70,7 @@ uint32_t prefillScoreRows(const QwenTargetGeometry &g) {
 // The attention's parts of tiles of rows, whose block masks become a block
 // list each (ops::PagedAttention::addBlockLists), of kv::attentionListStride
 // entries.
-constexpr uint32_t kListRows = SPLASH_ATTENTION_LIST_ROWS;
+constexpr uint32_t kListRows = PLOUF_ATTENTION_LIST_ROWS;
 uint32_t listStride(const QwenTargetGeometry &g) { return kv::attentionListStride(g.indexerTopBlocks); }
 
 // The tokens before a lane's verify rows that its rows' n-grams reach.
@@ -128,7 +128,7 @@ std::vector<Tensor> tensors(const QwenTargetGeometry &g, uint64_t pleRowBytes, b
       // the last of each of its sequences (at most one a lane), which may
       // hold fewer.
       {&Qwen4Scratch::qsaLists, bytesFor<uint32_t>((listStride(g) + kListRows - 1) / kListRows),
-       bytesFor<uint32_t>(uint64_t{g.lanes} * SPLASH_SPARSE_PARTS * listStride(g)), false},
+       bytesFor<uint32_t>(uint64_t{g.lanes} * PLOUF_SPARSE_PARTS * listStride(g)), false},
       {&Qwen4Scratch::qsaListCounts, bytesFor<uint32_t>(1), bytesFor<uint32_t>(g.lanes), false},
   };
   // A decode step's block keys of every attention layer and each row's mask
@@ -531,4 +531,4 @@ void Qwen4Steps::stage(SparseRowStore &store, uint64_t rowBytes, const Qwen4Scra
               prefill ? SparseRowUse::Prefill : SparseRowUse::Decode, prefill);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

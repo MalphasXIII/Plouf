@@ -33,7 +33,7 @@
 #include <variant>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A host whose spare memory is all its available memory.
 inline std::optional<engine::HostMemory> hostMemory(std::optional<uint64_t> bytes) {
@@ -318,4 +318,4 @@ inline engine::WeightsSnapshot releaseAnswer(LoopFixture &fixture, uint64_t corr
   return *reported;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

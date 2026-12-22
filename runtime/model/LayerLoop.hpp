@@ -10,7 +10,7 @@
 
 #include <cstdint>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct LayerLoop final {
   uint32_t weightLayers = 0;
@@ -42,4 +42,4 @@ struct LayerLoop final {
   }
 };
 
-} // namespace splash::model
+} // namespace plouf::model

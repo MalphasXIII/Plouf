@@ -1,4 +1,4 @@
-name: Splash runtime CI
+name: Plouf runtime CI
 
 on:
   # A draft pull request runs no job: its CI starts when it is marked ready
@@ -131,13 +131,13 @@ jobs:
       fail-fast: false
       matrix:
         runner_label:
-          - splash-m3-max-48
-          - splash-m4-pro-48
-          - splash-m4-max-64plus
-          - splash-m5-pro-48
-          - splash-m5-pro-64
-          - splash-m5-max-48
-          - splash-m5-max-64plus
+          - plouf-m3-max-48
+          - plouf-m4-pro-48
+          - plouf-m4-max-64plus
+          - plouf-m5-pro-48
+          - plouf-m5-pro-64
+          - plouf-m5-max-48
+          - plouf-m5-max-64plus
     runs-on: [self-hosted, macOS, ARM64, "${{ matrix.runner_label }}"]
     env:
       PYTHON_CANDIDATES: python3

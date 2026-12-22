@@ -26,8 +26,8 @@
 #include <utility>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
@@ -35,10 +35,10 @@ using test::rejects;
 using test::require;
 
 constexpr uint32_t kChunk = model::ExecutionLimits::prefillTokenBudget;
-constexpr uint32_t kPageTokens = SPLASH_TARGET_KV_BLOCK_TOKENS;
+constexpr uint32_t kPageTokens = PLOUF_TARGET_KV_BLOCK_TOKENS;
 // A command cuts a prompt after whole attention tiles of its rows, or at its
 // end (Scheduler.cpp's kTileRows).
-constexpr uint32_t kTileRows = SPLASH_ATTENTION_TILE_ROWS;
+constexpr uint32_t kTileRows = PLOUF_ATTENTION_TILE_ROWS;
 constexpr double kGap = 500.0;
 constexpr double kDecodeShare = SchedulerConfig{}.decodeShare;
 // The time later arrivals' turns, a prefill command of a request's priority

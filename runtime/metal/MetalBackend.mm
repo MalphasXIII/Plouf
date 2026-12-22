@@ -3,7 +3,7 @@
 #include "CommandWatchdog.hpp"
 #include "Residency.hpp"
 #include "StderrLine.hpp"
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
 #include "BackendInstrumentation.hpp"
 #endif
 
@@ -37,7 +37,7 @@
 #include <pthread.h>
 #include <unistd.h>
 
-namespace splash::metal {
+namespace plouf::metal {
 namespace {
 
 // The accelerator entry that backs a Metal device publishes gpu-core-count.
@@ -135,7 +135,7 @@ void readDeviceCapabilities(id<MTLDevice> device,
 
 // Every uint64_t size, offset and length passes to Metal as it is.
 static_assert(sizeof(NSUInteger) == sizeof(uint64_t),
-              "Splash builds for arm64 only");
+              "Plouf builds for arm64 only");
 
 MTLSize metalSize(const DispatchSize &size, std::string_view field) {
     if (!size.x || !size.y || !size.z) {
@@ -347,7 +347,7 @@ id<MTLComputePipelineState> createPipeline(id<MTLDevice> device, id<MTLLibrary> 
         MTLFunctionConstantValues *values = [MTLFunctionConstantValues new];
         [values setConstantValues:constants.data() type:MTLDataTypeUInt
                         withRange:NSMakeRange(0, constants.size())];
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
         if (stagedExpertTiles && [source newFunctionWithName:key].functionConstantsDictionary[@"kMoeStagedOnly"]) {
             const bool staged = true;
             [values setConstantValue:&staged type:MTLDataTypeBool withName:@"kMoeStagedOnly"];
@@ -1354,7 +1354,7 @@ struct MetalBackend::Impl {
 
     std::function<void()> operationGuard;
 
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
     bool dispatchProfiling = false;
     std::vector<DispatchTiming> dispatchProfile;
     uint64_t lastCommandBuffers = 0;
@@ -1577,7 +1577,7 @@ struct MetalBackend::Impl {
         std::vector<Creation> creations(keys.size());
         Creation *created = creations.data();
         const PipelineKeyView *requested = keys.data();
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
         const bool staged = stagedExpertTiles;
 #else
         constexpr bool staged = false;
@@ -2035,7 +2035,7 @@ struct MetalBackend::Impl {
     // encoded behind the first in the same buffer, so that nothing goes before
     // the whole command is encoded.
     bool firstPartAhead() const noexcept {
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
         return !wholeParts;
 #else
         return true;
@@ -2274,7 +2274,7 @@ struct MetalBackend::Impl {
                         second = rest();
                         [[maybe_unused]] const NSUInteger buffers =
                             checkEvents(second.events, second.dispatches.size(), ahead ? 1 : 0);
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
                         lastCommandBuffers = buffers;
 #endif
                         prepareSteps(second.events);
@@ -2397,7 +2397,7 @@ struct MetalBackend::Impl {
         return ticket;
     }
 
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
     // Commits every dispatch of the command as its own command and waits
     // for it, then hands back an already-completed ticket with the summed
     // timing, so callers observe the usual asynchronous contract.
@@ -2675,7 +2675,7 @@ MetalBackend::MetalBackend(std::string metallibPath, double residencyKeepAliveSe
         }
         impl_->eventListener = [[MTLSharedEventListener alloc]
             initWithDispatchQueue:dispatch_queue_create(
-                "splash.metal.events",
+                "plouf.metal.events",
                 dispatch_queue_attr_make_with_autorelease_frequency(
                     DISPATCH_QUEUE_SERIAL,
                     DISPATCH_AUTORELEASE_FREQUENCY_WORK_ITEM))];
@@ -2924,7 +2924,7 @@ CommandTicket MetalBackend::submitCommandAsync(
 CommandTicket MetalBackend::submitCommandAsync(const Command &command,
                                                CommandCompletion completion) {
     checkOperation();
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
     if (!impl_->snapshotPipeline.empty()) {
         std::vector<EventStep> events;
         if (const std::optional<Command> snapshotted = impl_->withSnapshot(command, events))
@@ -2943,7 +2943,7 @@ CommandTicket MetalBackend::submitCommandAsync(const Command &command,
     }
 #endif
     [[maybe_unused]] const NSUInteger buffers = checkEvents(command.events, command.dispatches.size());
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
     impl_->lastCommandBuffers = buffers;
     if (impl_->capturing) impl_->capture(command.dispatches);
     if (impl_->dispatchProfiling)
@@ -2961,7 +2961,7 @@ CommandTicket MetalBackend::submitCommandPartsAsync(const Command &first, const 
     checkOperation();
     if (!rest) throw MetalBackendError("a command in two parts needs its second");
     if (!first.events.empty()) throw MetalBackendError("a command's first part has no event steps");
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
     // Profiled, captured or snapshotted, the parts are one command: the
     // first part's dispatches, then the second's, and no tail.
     if (impl_->dispatchProfiling || impl_->capturing || !impl_->everyPrefix.empty()) {
@@ -3045,7 +3045,7 @@ std::string MetalBackend::unhealthyReason() const {
     return impl_->asyncState->healthReason;
 }
 
-#ifdef SPLASH_BACKEND_INSTRUMENTATION
+#ifdef PLOUF_BACKEND_INSTRUMENTATION
 uint64_t BackendInstrumentation::submittedCommands(
     const MetalBackend &backend) {
     std::lock_guard lock(backend.impl_->asyncState->gateMutex);
@@ -3133,4 +3133,4 @@ std::optional<bool> BackendInstrumentation::hostStepSpinDecision(const MetalBack
 }
 #endif
 
-}  // namespace splash::metal
+}  // namespace plouf::metal

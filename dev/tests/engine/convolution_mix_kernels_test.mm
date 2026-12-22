@@ -70,11 +70,11 @@
 
 namespace {
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-namespace ops = splash::ops;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+namespace ops = plouf::ops;
 
 int failures = 0;
 void check(bool ok, const std::string &what) {
@@ -228,7 +228,7 @@ ConvRun runPrompt(MetalBackend &backend, const ConvCase &c, std::span<const ops:
   CommandGraph graph;
   ops::ShortConvolution::addConvolution(graph, buffers, c.shape, output, ops::laneTable({in, out}), c.state,
                                         laneRowsOf(backend, lanes),
-                                        {static_cast<uint32_t>(lanes.size()), c.rows, splash::test::mostRows(lanes)},
+                                        {static_cast<uint32_t>(lanes.size()), c.rows, plouf::test::mostRows(lanes)},
                                         states);
   run(backend, graph);
   ConvRun r;
@@ -411,8 +411,8 @@ void convTreeTest(MetalBackend &backend, ops::ShortConvShape shape) {
   for (uint32_t r = 0; r < 8; ++r)
     tree[r] = r ? ops::TreeRow{tree[parents[r]].ancestors | 1u << r, static_cast<uint16_t>(parents[r]),
                                static_cast<uint16_t>(tree[parents[r]].depth + 1)}
-                : splash::test::chainRow(0);
-  for (uint32_t r = 0; r < 3; ++r) tree[8 + r] = splash::test::chainRow(r);
+                : plouf::test::chainRow(0);
+  for (uint32_t r = 0; r < 3; ++r) tree[8 + r] = plouf::test::chainRow(r);
   const std::string scope = std::string("short convolution tree (") + (shape.dynamic() ? "dynamic" : "static") + ")";
   // Input `depth` of packed row r's path in lane l, or its state's before
   // the anchor.
@@ -473,7 +473,7 @@ void convTreeTest(MetalBackend &backend, ops::ShortConvShape shape) {
     CommandGraph commit;
     ops::ShortConvolution::addCommit(commit, fullTapeBuffer, in, out,
                                      upload(backend, std::vector<uint32_t>{tree[leaf].ancestors,
-                                                                           splash::test::chainPath(kept)}),
+                                                                           plouf::test::chainPath(kept)}),
                                      state.stride, layout, {2, rows, 8});
     run(backend, commit);
     bool okCommit = true;
@@ -502,7 +502,7 @@ void convTreeTest(MetalBackend &backend, ops::ShortConvShape shape) {
   // retained exactly the path's first `taken` rows, its other lane's
   // layout beside it; past the path's rows the fold leaves its state as it
   // was.
-  const std::array<uint32_t, 2> paths{tree[6].ancestors, splash::test::chainPath(3)};
+  const std::array<uint32_t, 2> paths{tree[6].ancestors, plouf::test::chainPath(3)};
   const uint64_t stateBytes = ops::ShortConvolution::stateBytes(state.stride);
   const std::vector<uint16_t> untouched(stateBytes / 2, 0x7FC1);
   bool okFold = true, okPast = true;
@@ -556,8 +556,8 @@ void convPairTest(MetalBackend &backend, ops::ShortConvShape shape, bool oneProj
   for (uint32_t r = 0; r < 8; ++r)
     tree[r] = r ? ops::TreeRow{tree[parents[r]].ancestors | 1u << r, static_cast<uint16_t>(parents[r]),
                                static_cast<uint16_t>(tree[parents[r]].depth + 1)}
-                : splash::test::chainRow(0);
-  for (uint32_t r = 0; r < 3; ++r) tree[8 + r] = splash::test::chainRow(r);
+                : plouf::test::chainRow(0);
+  for (uint32_t r = 0; r < 3; ++r) tree[8 + r] = plouf::test::chainRow(r);
   const std::string scope = std::string("short convolution pair (") + (shape.dynamic() ? "dynamic" : "static") +
                             (oneProjection ? ", one projection's rows" : ", rows of their own") + ")";
   // The lanes' state matrices: the keys' states at their columns, the values'
@@ -730,7 +730,7 @@ void combineConvolutionTest(MetalBackend &backend, bool exact) {
     const ConvCase c = convCase(rng, shape, state, rows, lanes);
     // Lane 0 of the first case convTreeTest's tree, of the second a tree of
     // 32 rows, the others chains.
-    std::vector<ops::TreeRow> tree(rows, splash::test::chainRow(0));
+    std::vector<ops::TreeRow> tree(rows, plouf::test::chainRow(0));
     for (uint32_t l = 0; l < lanes; ++l)
       for (uint32_t r = 0; r < k.lanes[l].rows; ++r) {
         uint32_t parent = r - 1;
@@ -739,7 +739,7 @@ void combineConvolutionTest(MetalBackend &backend, bool exact) {
         const uint32_t first = k.lanes[l].first;
         tree[first + r] = r ? ops::TreeRow{tree[first + parent].ancestors | 1u << r, static_cast<uint16_t>(parent),
                                            static_cast<uint16_t>(tree[first + parent].depth + 1)}
-                            : splash::test::chainRow(0);
+                            : plouf::test::chainRow(0);
       }
     std::vector<bool> inLane(rows, false);
     for (const ops::LaneRows &lane : k.lanes)
@@ -763,7 +763,7 @@ void combineConvolutionTest(MetalBackend &backend, bool exact) {
                       taps = upload(backend, c.taps), residual = upload(backend, c.residual),
                       treeBuffer = upload(backend, tree), layout = laneRowsOf(backend, k.lanes);
     const MoeCombineParams params{rows, channels, routes};
-    const ops::LayoutRows layoutRows{lanes, rows, splash::test::mostRows(k.lanes)};
+    const ops::LayoutRows layoutRows{lanes, rows, plouf::test::mostRows(k.lanes)};
     const auto sentinels = [&](size_t count) { return upload(backend, std::vector<uint16_t>(count, kSentinel)); };
     // moe_combine, then the convolution of its rows.
     const MetalBuffer combined = scratch(backend, size_t{rows} * channels * 2),
@@ -1323,7 +1323,7 @@ void convolvedMixTest(MetalBackend &backend, bool exact) {
       const ops::ShortConvShape shape{hidden, 0};
       const ops::ShortConvState state{128, hidden + 384};
       const ConvCase c = convCase(rng, shape, state, rows, lanes);
-      std::vector<ops::TreeRow> tree(rows, splash::test::chainRow(0));
+      std::vector<ops::TreeRow> tree(rows, plouf::test::chainRow(0));
       std::vector<bool> inLane(rows, false);
       for (uint32_t l = 0; l < lanes; ++l)
         for (uint32_t r = 0; r < k.lanes[l].rows; ++r) {
@@ -1333,7 +1333,7 @@ void convolvedMixTest(MetalBackend &backend, bool exact) {
           tree[first + r] = r ? ops::TreeRow{tree[first + parent].ancestors | 1u << r,
                                              static_cast<uint16_t>(parent),
                                              static_cast<uint16_t>(tree[first + parent].depth + 1)}
-                              : splash::test::chainRow(0);
+                              : plouf::test::chainRow(0);
           inLane[first + r] = true;
         }
       std::vector<MetalBuffer> in;
@@ -1341,7 +1341,7 @@ void convolvedMixTest(MetalBackend &backend, bool exact) {
       const MetalBuffer input = upload(backend, bf16s(c.input)), taps = upload(backend, c.taps),
                         residual = k.residual ? upload(backend, bf16s(c.residual)) : MetalBuffer{},
                         treeBuffer = upload(backend, tree), layout = laneRowsOf(backend, k.lanes);
-      const ops::LayoutRows layoutRows{lanes, rows, splash::test::mostRows(k.lanes)};
+      const ops::LayoutRows layoutRows{lanes, rows, plouf::test::mostRows(k.lanes)};
       const uint32_t planeRows = rows + 3;
       const MetalBuffer stackRows = upload(backend, bf16s(randoms(rng, size_t{planeRows} * stack * hidden, 1.0f))),
                         queries = upload(backend, randoms(rng, hidden, 0.2f));
@@ -1561,7 +1561,7 @@ std::string gatePlanName(const ops::MessageGatePlan &plan) {
 std::vector<ops::MessageGatePlan> gatePlans(MetalBackend &backend, bool bfloat16) {
   std::vector<ops::MessageGatePlan> plans{{false, 12, 1}, {false, 12, 3}, {false, 12, 18}, {false, 1, 1}, {false, 1, 4},
                                           {false, 36, 6}, {false, 7, 1},  {false, 17, 3}};
-  if (bfloat16 && backend.capabilities().gpuClass() != splash::GpuClass::Apple9)
+  if (bfloat16 && backend.capabilities().gpuClass() != plouf::GpuClass::Apple9)
     plans.insert(plans.end(), {{true, 1, 1}, {true, 18, 1}, {true, 7, 1}, {true, 17, 1}});
   return plans;
 }
@@ -1716,7 +1716,7 @@ void gatePathsTest(MetalBackend &backend) {
               std::to_string(kPathsSteps) + " steps)");
   };
   compare(rowsOf(backend, weights, rows, {.matrix = false}), "simdgroups");
-  if (backend.capabilities().gpuClass() != splash::GpuClass::Apple9)
+  if (backend.capabilities().gpuClass() != plouf::GpuClass::Apple9)
     compare(rowsOf(backend, weights, rows, {.matrix = true}), "accelerators");
 }
 
@@ -1781,7 +1781,7 @@ int main(int argc, const char *argv[]) {
       if (argc != 2 && !bitwise) throw std::runtime_error("usage: convolution-mix-kernels METALLIB [bitwise]");
       // Uninstrumented, what is to be the same bits is compared exactly: shader validation compiles the kernels
       // apart. The suite runs the tests both ways.
-      const bool exact = !splash::test::shaderValidation();
+      const bool exact = !plouf::test::shaderValidation();
       if (bitwise && !exact) throw std::runtime_error("bitwise runs without shader validation");
       MetalBackend backend(argv[1]);
       // A key or value projection's dynamic convolution (8 heads of 128) and

@@ -14,7 +14,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace splash::ane {
+namespace plouf::ane {
 namespace {
 
 // Where a job of the current command stands: queued until the event reaches
@@ -221,4 +221,4 @@ std::string Handoff::reason() const {
   return state_->reason;
 }
 
-} // namespace splash::ane
+} // namespace plouf::ane

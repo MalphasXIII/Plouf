@@ -1,5 +1,5 @@
 {
- "about": "The decode prompts of dev/benchmarks/speed.py: the first 16 single-turn prompts of the coding category of nvidia/SPEED-Bench's qualitative split in question_id order whose text the dataset holds (it leaves some to be fetched), as the Splash 1.0 launch benchmark measured decode with. Each text is the prompt field of the HumanEvalPack task named, verbatim (bigcode/humanevalpack revision 9a41762f73a8cb23bb5811b73d5aab164efcf378, MIT License; see THIRD_PARTY_NOTICES).",
+ "about": "The decode prompts of dev/benchmarks/speed.py: the first 16 single-turn prompts of the coding category of nvidia/SPEED-Bench's qualitative split in question_id order whose text the dataset holds (it leaves some to be fetched), as the Upstream 1.0 launch benchmark measured decode with. Each text is the prompt field of the HumanEvalPack task named, verbatim (bigcode/humanevalpack revision 9a41762f73a8cb23bb5811b73d5aab164efcf378, MIT License; see THIRD_PARTY_NOTICES).",
  "prompts": [
   {
    "humanevalpack": "Python/20",

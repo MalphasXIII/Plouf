@@ -50,7 +50,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct SafetensorsTargetPlan;
 struct SparseRowStoreOptions;
@@ -88,7 +88,7 @@ struct MuseGlimmerLayout final : QwenHybridLayout {
   // kernel is compiled for, as its norms' rmsEpsilon is. A GGUF's header and
   // a config state the epsilons as F32 or decimal values, which are held to
   // these and never read into a norm's weights.
-  double postNormEpsilon = SPLASH_RMS_EPSILON_E8;
+  double postNormEpsilon = PLOUF_RMS_EPSILON_E8;
   // The multiplier its logits take before their softcap, c tanh(m l / c) (a
   // config's output_multiplier, a GGUF's logit_scale). Its head is linear, so
   // no kernel takes it: its images hold the final norm's weights times it.
@@ -120,7 +120,7 @@ struct MuseGlimmerLayout final : QwenHybridLayout {
                           .slidingLayers = kMuseGlimmerSlidingLayers,
                           .unrotatedLayers = ~kMuseGlimmerSlidingLayers & ((uint64_t{1} << kMuseGlimmerLayers) - 1),
                           .fullAttentionPeriod = 1,
-                          .rmsEpsilon = SPLASH_RMS_EPSILON_E5,
+                          .rmsEpsilon = PLOUF_RMS_EPSILON_E5,
                           .maskToken = 201818,
                           .stopTokens = {200001, 200008},
                           .logitSoftcap = 20.0F,
@@ -198,4 +198,4 @@ struct MuseGlimmerWeights final : QwenTargetWeightsBase {
 // It has no table to stream.
 [[nodiscard]] SparseRowStoreOptions streamedTableRows(const MuseGlimmerLayout &layout);
 
-} // namespace splash::model
+} // namespace plouf::model

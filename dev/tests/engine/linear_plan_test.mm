@@ -29,12 +29,12 @@
 
 namespace {
 
-using namespace splash;
-using namespace splash::ops;
+using namespace plouf;
+using namespace plouf::ops;
 
-using splash::test::rejects;
-using splash::test::require;
-using splash::test::requireExtent;
+using plouf::test::rejects;
+using plouf::test::require;
+using plouf::test::requireExtent;
 
 // Whether one unsplit staged lane of a projection of `shape` runs the 16-row
 // tile on Apple10 or Apple11: below four and a half bits per weight it does,
@@ -226,7 +226,7 @@ void decodeStepsRunRowGroups() {
   // 160 rows on the prefill tile in place of the staged one, and none on the staged tile (Linear::hyperMixPlan).
   for (const auto [family, cores] :
        {std::pair{9U, 10U}, {9U, 60U}, {9U, 80U}, {10U, 16U}, {10U, 32U}, {10U, 64U}, {10U, 80U}, {11U, 12U}})
-    for (uint32_t rows = 1; rows <= SPLASH_MAXIMUM_STEP_ROWS; ++rows) {
+    for (uint32_t rows = 1; rows <= PLOUF_MAXIMUM_STEP_ROWS; ++rows) {
       const Linear step = gpu(family, cores, StepKind::Decode);
       const LinearConfig plain = step.plan(mixUp, rows).configuration();
       const std::optional<LinearPlan> mix = step.hyperMixPlan(mixUp, rows);
@@ -261,7 +261,7 @@ void matrixAndPrefillLaw() {
   struct Case final {
     uint32_t family, cores, n, k, format, first, last;   // the rows past 32 on the matrix tile; none, 0 and 0
   };
-  constexpr uint32_t kBudget = SPLASH_PREFILL_TOKEN_BUDGET;
+  constexpr uint32_t kBudget = PLOUF_PREFILL_TOKEN_BUDGET;
   for (const Case &c : std::initializer_list<Case>{
            // The 27B's gate/up, whose row group fills every GPU's cores: several groups of a light unit, and the two of 49 to
            // 64 rows of any, from 28 threadgroups a core.
@@ -297,7 +297,7 @@ void matrixAndPrefillLaw() {
         const bool matrix = rows <= kMatrixGroupRows || (rows >= c.first && rows <= c.last);
         if (config.tile != (matrix ? LinearTile::GgufMatrix : LinearTile::GgufPrefill))
           broke("a chunk's plan runs the tile of the other side of the law's rows", c.family, c.cores, w);
-        if (rows <= SPLASH_MAXIMUM_STEP_ROWS && step.plan(w, p, gate).configuration() != config)
+        if (rows <= PLOUF_MAXIMUM_STEP_ROWS && step.plan(w, p, gate).configuration() != config)
           broke("a decode step's plan is not the prompt chunk's", c.family, c.cores, w);
         const uint32_t groups = matrixRowGroups(rows).groups, threadgroups = c.n / GGUF_COLUMN_COLUMNS * groups;
         const auto fills = [&](uint32_t splits) { return 2 * threadgroups * splits >= 3 * c.cores; };
@@ -500,7 +500,7 @@ void prefillInt8Rule() {
         if (off.configuration().tile != bf16Tile || (tile == bf16Tile && off.configuration() != plan.configuration()))
           broke("int8 activations off keep the bf16 plans", family, cores, off.workload());
       }
-    constexpr uint32_t kChunk = SPLASH_PREFILL_TOKEN_BUDGET;
+    constexpr uint32_t kChunk = PLOUF_PREFILL_TOKEN_BUDGET;
     const LinearScratchSize bound = linear.scratchSize({5120, 17408}, kChunk),
                             bf16Bound = bf16.scratchSize({5120, 17408}, kChunk),
                             decodeTiles = linear.scratchSize({5120, 17408}, kMaximumDecodeTileRows);
@@ -1049,9 +1049,9 @@ void ggufPlans() {
          LinearConfig{.tile = LinearTile::GgufStaged, .splits = 16, .decodeInt8 = true}, "runs int8 activations"}})
     rejects([&] { (void)Linear::plan(w, config, FloatOutput::BFloat16); }, expected,
             "int8 activations took another tile or a split of a PQ2_0 block, or bf16 rows past the staged tile's");
-  require(Linear::plan({down.matrix, SPLASH_MAXIMUM_STEP_ROWS - 8, LinearEpilogue::Residual},
+  require(Linear::plan({down.matrix, PLOUF_MAXIMUM_STEP_ROWS - 8, LinearEpilogue::Residual},
                        {.tile = LinearTile::GgufStaged, .decodeInt8 = true}, FloatOutput::BFloat16)
-                  .storageRows() == SPLASH_MAXIMUM_STEP_ROWS,
+                  .storageRows() == PLOUF_MAXIMUM_STEP_ROWS,
           "a plan past the staged tile's rows on the int8 tiles stores other than its row groups of 32");
   // A plan of fewer rows on the int8 tiles stores their 16.
   require(Linear::plan(down, {.tile = LinearTile::GgufStaged, .decodeInt8 = true}, FloatOutput::BFloat16)
@@ -1173,7 +1173,7 @@ void scratchBoundsRotated() {
   for (const bool rotated : {false, true}) {
     const ProjectionShape shape{5120, 17408, rotated};
     require(linear.scratchSize(shape, kMaximumDecodeTileRows).rotated == (rotated ? uint64_t{17408} * 64 * 2 : 0) &&
-                linear.scratchSize(shape, SPLASH_PREFILL_TOKEN_BUDGET).rotated == (rotated ? uint64_t{17408} * 2048 * 2 : 0),
+                linear.scratchSize(shape, PLOUF_PREFILL_TOKEN_BUDGET).rotated == (rotated ? uint64_t{17408} * 2048 * 2 : 0),
             "rotated scratch bounds");
   }
 }
@@ -1394,7 +1394,7 @@ QuantizedSegment segmentPlanes(metal::MetalBackend &backend, uint32_t format, ui
 // one that holds the plan's last row, within its storage rows. At the most whole groups they end on the plan's last
 // 16-row fragment, with two short ones at most, but for a plan of at most 16 rows, which computes 32.
 void prefillRowGroups() {
-  for (uint32_t rows = 1; rows <= SPLASH_PREFILL_TOKEN_BUDGET; ++rows) {
+  for (uint32_t rows = 1; rows <= PLOUF_PREFILL_TOKEN_BUDGET; ++rows) {
     const uint32_t most = gguf_prefill_most_whole_groups(rows);
     for (const uint32_t whole : {0U, most}) {
       const uint32_t groups = gguf_prefill_groups(rows, whole);
@@ -1628,7 +1628,7 @@ void int8PrefillStacks(metal::MetalBackend &backend) {
     for (const auto [columns, k] : std::initializer_list<std::pair<uint32_t, uint32_t>>{
              {17408, 5120}, {16640, 5120}, {5120, 17408}, {5120, 6144}, {12288, 2048}, {2048, 4096}, {3072, 2304}})
       for (const uint32_t format : {GGUF_FMT_AF4G64, GGUF_FMT_AF5G64, GGUF_FMT_AF8G64, GGUF_FMT_Q80})
-        for (uint32_t rows = 65; rows <= SPLASH_PREFILL_TOKEN_BUDGET; rows += rows < 400 ? 31 : 211)
+        for (uint32_t rows = 65; rows <= PLOUF_PREFILL_TOKEN_BUDGET; rows += rows < 400 ? 31 : 211)
           (void)dispatched(device, rows, columns, k, format);
 }
 
@@ -1849,13 +1849,13 @@ void producerTableContract(metal::MetalBackend &backend) {
                                 std::span(&tape, kLanes)});
     const std::array<uint32_t, kLanes> paths{};
     buffers.pendingPaths = paths;
-    buffers.laneRows = allocate(backend, kLanes * sizeof(SplashLaneRows));
+    buffers.laneRows = allocate(backend, kLanes * sizeof(PloufLaneRows));
     buffers.rows = buffers.laneCap = kRows;
     buffers.decayWeights = allocate(backend, shape.valueHeads * 4);
     buffers.timeBias = allocate(backend, shape.valueHeads * 2);
     buffers.mixerNorm = {allocate(backend, shape.headDimension * 2)};
     buffers.hidden = allocate(backend, kRows * shape.valueHeads * shape.headDimension * 2);
-    buffers.tree = allocate(backend, kRows * sizeof(SplashTreeRow));
+    buffers.tree = allocate(backend, kRows * sizeof(PloufTreeRow));
     metal::CommandGraph graph;
     rejects(
         [&] {
@@ -1877,15 +1877,15 @@ void producerTableContract(metal::MetalBackend &backend) {
     const metal::MetalBuffer queries = allocate(backend, 4 * 32 * 6 * 256 * 2);
     const metal::MetalBuffer hidden = allocate(backend, kRows * 24 * 256 * 2);
     const std::array lane{PagedAttention::chunkParams(0, kRows, 32, 1)};
-    const metal::MetalBuffer laneRows = allocate(backend, sizeof(SplashLaneRows));
-    *static_cast<SplashLaneRows *>(laneRows.contents()) = {0, kRows};
+    const metal::MetalBuffer laneRows = allocate(backend, sizeof(PloufLaneRows));
+    *static_cast<PloufLaneRows *>(laneRows.contents()) = {0, kRows};
     const AttentionRows rows{laneRows, kRows};
     const AttentionPlan plan = PagedAttention::plan(lane, 24, layout, kApple10Attention, Int8Activations::Off,
                                                     PagedAttention::workspace(kv::kAttentionMaximumSplits, 24, layout),
                                                     StepKind::Decode);
     const metal::MetalBuffer partials = allocate(backend, plan.workspace().partialsBytes),
                              statistics = allocate(backend, plan.workspace().statisticsBytes);
-    const LaneTable tables = laneTable({std::array{allocate(backend, sizeof(SplashKvPage))}});
+    const LaneTable tables = laneTable({std::array{allocate(backend, sizeof(PloufKvPage))}});
     const std::array histories{AttentionHistory{{1, 0}}};
     const auto attend = [&](metal::CommandGraph &graph, LinearInput input) {
       return PagedAttention::addAttention(graph, plan, queries, partials, statistics, lane, tables, histories, rows,
@@ -1914,9 +1914,9 @@ void rotatedRegisterInput(metal::MetalBackend &backend) {
   const NormWeights norm{allocate(backend, 17408 * 2)};
   const metal::MetalBuffer rows = allocate(backend, uint64_t{32} * 17408 * 2);
   for (uint32_t lanes = 1; lanes <= 4; ++lanes) {
-    const LinearPlan plan = m3.plan(rotated, lanes * SPLASH_DRAFT_QUERY_ROWS);
+    const LinearPlan plan = m3.plan(rotated, lanes * PLOUF_DRAFT_QUERY_ROWS);
     require(plan.configuration().tile == LinearTile::GgufRegister && plan.input() == LinearInput::Plain &&
-                m3.plan(plain, lanes * SPLASH_DRAFT_QUERY_ROWS).input() == LinearInput::Table16,
+                m3.plan(plain, lanes * PLOUF_DRAFT_QUERY_ROWS).input() == LinearInput::Table16,
             "a rotated register plan's producer writes a table it discards");
     metal::CommandGraph graph;
     (void)Normalization::addRms(graph, rows, norm, rows, 17408, lanes * 8, scratch, plan.input());
@@ -1935,11 +1935,11 @@ void decodeInt8Setting(metal::MetalBackend &backend) {
   rotated.rotation.signs = allocate(backend, k);
   const Linear on = gpu(10, 16), off(simulatedDevice(10, 16), Int8Activations::Off, StepKind::Prefill);
   bool int8 = false;
-  for (const uint32_t lanes : splash::test::checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH)) {
-    LinearConfig config = on.plan(rotated, lanes * SPLASH_DRAFT_QUERY_ROWS).configuration();
+  for (const uint32_t lanes : plouf::test::checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH)) {
+    LinearConfig config = on.plan(rotated, lanes * PLOUF_DRAFT_QUERY_ROWS).configuration();
     int8 |= config.decodeInt8;
     config.decodeInt8 = false;
-    require(off.plan(rotated, lanes * SPLASH_DRAFT_QUERY_ROWS).configuration() == config,
+    require(off.plan(rotated, lanes * PLOUF_DRAFT_QUERY_ROWS).configuration() == config,
             "int8 activations off moved a rotated PQ2_0 decode plan other than off the int8 tiles");
   }
   require(int8, "no decode plan of a rotated PQ2_0 projection takes int8 activations with them on");
@@ -2258,7 +2258,7 @@ void registerTileExtents(metal::MetalBackend &backend) {
   constexpr uint32_t n = 512, k = 2048, lanes = 2;
   constexpr uint64_t rows = lanes * 8;
   const Projection block(n, k, BlockWeights{{segmentPlanes(backend, GGUF_FMT_Q4K, n, k)}});
-  const LinearPlan plan = m3.plan(block, lanes * SPLASH_DRAFT_QUERY_ROWS);
+  const LinearPlan plan = m3.plan(block, lanes * PLOUF_DRAFT_QUERY_ROWS);
   const LinearScratchSize scratch = plan.scratchSize();
   require(plan.configuration().tile == LinearTile::GgufRegister && scratch.input && scratch.sums &&
               scratch.partials && scratch.counters,

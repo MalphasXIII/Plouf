@@ -775,7 +775,7 @@ class ResponsesTests(HarnessTestCase):
                         error["message"],
                         "only function and custom tools are supported, not "
                         f"{tool['type']!r}: OpenAI's servers run {tool['type']!r} "
-                        "tools, and Splash runs no tool itself; offer it as a "
+                        "tools, and Plouf runs no tool itself; offer it as a "
                         "function tool your client runs, or leave it out",
                     )
         # A type that is no hosted tool is refused without that reason.

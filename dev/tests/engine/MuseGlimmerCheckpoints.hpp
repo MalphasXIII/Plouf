@@ -24,7 +24,7 @@
 
 namespace gguf_fixtures {
 
-using splash::test::SyntheticTensor;
+using plouf::test::SyntheticTensor;
 
 // How a checkpoint stores its projections, head and token table: its
 // release's BF16, its Model Optimizer checkpoint's NVFP4, its packed INT4

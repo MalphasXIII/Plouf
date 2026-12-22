@@ -7,7 +7,7 @@
 #include <sstream>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 MemoryAuditResult fail(MemoryAuditError error, std::string message,
@@ -232,4 +232,4 @@ std::string MemoryAuditResult::describe() const {
   return out.str();
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

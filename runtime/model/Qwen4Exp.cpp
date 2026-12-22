@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // The PLE metadata's integers, which the parser keeps as doubles
@@ -295,4 +295,4 @@ Qwen4ExpWeights loadQwen4ExpWeights(metal::MetalBackend &backend, Qwen4ExpLayout
       });
 }
 
-} // namespace splash::model
+} // namespace plouf::model

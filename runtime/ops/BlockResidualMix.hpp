@@ -18,7 +18,7 @@
 #include <cstdint>
 #include <span>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // A mix of `queries` queries over `stack` stack states and the current rows,
 // of `hidden` values each, whole float4s up to
@@ -76,4 +76,4 @@ struct BlockResidualMix final {
                                   uint32_t rows);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

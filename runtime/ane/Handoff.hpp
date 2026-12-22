@@ -9,7 +9,7 @@
 #include <optional>
 #include <string>
 
-namespace splash::ane {
+namespace plouf::ane {
 
 // The handoff of a Metal command's work to another agent, the Neural Engine,
 // over one shared event, which only the GPU, the agent and this handoff
@@ -91,4 +91,4 @@ private:
   std::shared_ptr<State> state_;
 };
 
-} // namespace splash::ane
+} // namespace plouf::ane

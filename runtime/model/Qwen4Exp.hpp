@@ -38,7 +38,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct GgufTargetPlan;
 struct SafetensorsTargetPlan;
@@ -94,7 +94,7 @@ struct Qwen4ExpLayout final : QwenHybridLayout {
                           .attentionHeadDimension = 256,
                           .float32NormsOnly = true,
                           .attentionNormMean = 1.454F,
-                          .rotaryPairs = SPLASH_TARGET_ROPE_PAIRS,
+                          .rotaryPairs = PLOUF_TARGET_ROPE_PAIRS,
                           .rotaryTheta = 10'000'000.0F,
                           .fullAttentionPeriod = 4,
                           .maskToken = 248077,
@@ -162,7 +162,7 @@ struct Qwen4ExpLayout final : QwenHybridLayout {
 };
 
 // Qwen4-35B-A3B: Qwen3.6-35B-A3B's sizes in the Qwen4 architecture, whose
-// native window is the runtime's (SPLASH_MAXIMUM_CONTEXT_TOKENS), which YaRN
+// native window is the runtime's (PLOUF_MAXIMUM_CONTEXT_TOKENS), which YaRN
 // does not stretch, and whose attention takes the NVFP4 KV it was trained
 // with. Its DFlash2 draft reads at each id the mix
 // the next layer's mixer reads, as SGLang's capture of it records
@@ -189,7 +189,7 @@ inline constexpr Qwen4ExpLayout kQwen4_35BLayout{
                       .float32NormsOnly = true,
                       // Its release's q and k norms store 0.490 below theirs.
                       .attentionNormMean = 1.490F,
-                      .rotaryPairs = SPLASH_TARGET_ROPE_PAIRS,
+                      .rotaryPairs = PLOUF_TARGET_ROPE_PAIRS,
                       .rotaryTheta = 10'000'000.0F,
                       .fullAttentionPeriod = 4,
                       .maskToken = 248077,
@@ -360,4 +360,4 @@ void includeFamilyProjections(QwenTargetGeometry &geometry, const Qwen4ExpWeight
 // prefetchRows; Qwen4Steps).
 [[nodiscard]] SparseRowStoreOptions streamedTableRows(const Qwen4ExpLayout &layout);
 
-} // namespace splash::model
+} // namespace plouf::model

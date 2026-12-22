@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Stores K/V a test staged itself, keys [KV head][row][dimension] and values
 // [KV head][dimension][row] at each sequence's staging rows (each sequence's
@@ -20,7 +20,7 @@ namespace splash::test {
 // (attention_store_test.metal) over the production store routine, for
 // attention tests whose K/V are no q/k projection's. A row past its
 // sequence's rows (its entry of `rows`' layout) is not stored.
-inline void addStagedStore(metal::CommandGraph &graph, SplashKvLayer layer, const metal::MetalBuffer &keys,
+inline void addStagedStore(metal::CommandGraph &graph, PloufKvLayer layer, const metal::MetalBuffer &keys,
                            const metal::MetalBuffer &values, const ops::LaneTable &pageTables,
                            std::span<const kv::ChunkedPrefillParams> sequences, const ops::AttentionRows &rows,
                            kv::Layout layout) {
@@ -64,4 +64,4 @@ inline void addStagedStore(metal::CommandGraph &graph, SplashKvLayer layer, cons
   graph.addresses(pageTables);
 }
 
-} // namespace splash::test
+} // namespace plouf::test

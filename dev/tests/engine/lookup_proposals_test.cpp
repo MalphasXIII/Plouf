@@ -33,11 +33,11 @@
 #include <utility>
 #include <vector>
 
-using splash::model::LookupAcceptance;
-using splash::model::LookupAgreement;
-using splash::model::LookupIndex;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::model::LookupAcceptance;
+using plouf::model::LookupAgreement;
+using plouf::model::LookupIndex;
+using plouf::test::rejects;
+using plouf::test::require;
 
 namespace {
 
@@ -415,18 +415,18 @@ void greedyAndSampledLanesCountApart() {
 // 10 its likeliest at position 0, 21 another of its candidates at 1, 22
 // none of them at 2, 23 another at 3.
 void outcomesOfCycles() {
-  using splash::model::lookupAgreement;
-  using splash::model::lookupOutcome;
-  using splash::ops::TreeRow;
-  constexpr uint32_t kCandidates = SPLASH_DRAFT_CANDIDATES;
+  using plouf::model::lookupAgreement;
+  using plouf::model::lookupOutcome;
+  using plouf::ops::TreeRow;
+  constexpr uint32_t kCandidates = PLOUF_DRAFT_CANDIDATES;
   const std::vector<uint32_t> tokens{1, 10, 11, 21, 12, 22, 23};
-  const std::vector<uint16_t> parents{SPLASH_TREE_ROOT, 0, 1, 1, 2, 3, 5};
+  const std::vector<uint16_t> parents{PLOUF_TREE_ROOT, 0, 1, 1, 2, 3, 5};
   std::vector<TreeRow> tree(tokens.size());
   for (uint32_t row = 0; row < tree.size(); ++row)
     tree[row] = {row ? tree[parents[row]].ancestors | (1U << row) : 1U, parents[row],
                  static_cast<uint16_t>(row ? tree[parents[row]].depth + 1 : 0)};
-  std::vector<uint32_t> candidates(SPLASH_DRAFT_PROPOSAL_TOKENS * kCandidates);
-  for (uint32_t position = 0; position < SPLASH_DRAFT_PROPOSAL_TOKENS; ++position)
+  std::vector<uint32_t> candidates(PLOUF_DRAFT_PROPOSAL_TOKENS * kCandidates);
+  for (uint32_t position = 0; position < PLOUF_DRAFT_PROPOSAL_TOKENS; ++position)
     for (uint32_t i = 0; i < kCandidates; ++i)
       candidates[position * kCandidates + i] = 1000 + position * kCandidates + i;
   candidates[0] = 10;
@@ -438,7 +438,7 @@ void outcomesOfCycles() {
               lookupAgreement(21, 1, candidates) == LookupAgreement::Candidate &&
               lookupAgreement(22, 2, candidates) == LookupAgreement::Absent &&
               lookupAgreement(23, 3, candidates) == LookupAgreement::Candidate &&
-              lookupAgreement(1000 + 7 * kCandidates, SPLASH_DRAFT_PROPOSAL_TOKENS, candidates) ==
+              lookupAgreement(1000 + 7 * kCandidates, PLOUF_DRAFT_PROPOSAL_TOKENS, candidates) ==
                   LookupAgreement::Unknown,
           "a lookup token's agreement is not its draft candidates'");
   const std::vector<uint32_t> chain{10, 21, 22, 23, 24};
@@ -446,7 +446,7 @@ void outcomesOfCycles() {
     return lookupOutcome(chain, tokens, tree, verifyRows, retained, candidates);
   };
   using enum LookupAgreement;
-  const auto is = [](const splash::model::LookupOutcome &o, std::vector<LookupAgreement> verified,
+  const auto is = [](const plouf::model::LookupOutcome &o, std::vector<LookupAgreement> verified,
                      uint32_t accepted) { return o.verified == verified && o.accepted == accepted; };
   // The target follows the chain three tokens, then takes another.
   require(is(outcome(7, {10, 21, 22, 99}), {Top, Candidate, Absent, Candidate}, 3),

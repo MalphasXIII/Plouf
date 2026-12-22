@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <string>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // A dense projection as its checkpoint stores it: bf16 weights
 // [outputs][inputs], or, for a matrix its source holds as Q8_0 (an Inkling 2
@@ -80,4 +80,4 @@ private:
   KernelCalibration calibration_;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

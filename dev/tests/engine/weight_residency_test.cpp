@@ -11,14 +11,14 @@
 #include <span>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::rejects;
-using splash::test::require;
-using splash::test::Weights;
+using plouf::test::rejects;
+using plouf::test::require;
+using plouf::test::Weights;
 using Kind = WeightResidency::Step::Kind;
 
 // Admits each allocation, recording its bytes, or refuses it for want of host

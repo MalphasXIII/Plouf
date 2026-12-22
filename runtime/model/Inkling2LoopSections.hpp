@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace splash::model::inkling2 {
+namespace plouf::model::inkling2 {
 
 // Weight layer `index`'s image, in the order its loader reads it
 // (model/Inkling2Loop.cpp readLayer).
@@ -19,4 +19,4 @@ namespace splash::model::inkling2 {
 // The head's image before the head itself (output.weight).
 [[nodiscard]] std::vector<gguf::Section> headSections(const Inkling2LoopLayout &layout);
 
-} // namespace splash::model::inkling2
+} // namespace plouf::model::inkling2

@@ -58,7 +58,7 @@
 #include <variant>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct GgufTargetPlan;
 struct SafetensorsTargetPlan;
@@ -331,10 +331,10 @@ struct Inkling2LoopLayout final : QwenHybridLayout {
   // the layout's (its config and GGUF checks), so the two must be one.
   [[nodiscard]] constexpr bool matchesKernels() const noexcept {
     return attentionQueryHeads == ops::RelativeAttention::kQueryHeads &&
-           relativeRank == SPLASH_RELATIVE_ATTENTION_STATES && relativeExtent == SPLASH_RELATIVE_ATTENTION_EXTENT &&
-           relativeClip == SPLASH_RELATIVE_ATTENTION_STATE_CLIP && queryClip == SPLASH_RELATIVE_ATTENTION_QK_CLIP &&
-           static_cast<float>(logScalingFloor) == SPLASH_RELATIVE_ATTENTION_LOG_SCALE_FLOOR &&
-           logScalingAlpha == SPLASH_RELATIVE_ATTENTION_LOG_SCALE_ALPHA && convolutionTaps == SHORT_CONVOLUTION_TAPS;
+           relativeRank == PLOUF_RELATIVE_ATTENTION_STATES && relativeExtent == PLOUF_RELATIVE_ATTENTION_EXTENT &&
+           relativeClip == PLOUF_RELATIVE_ATTENTION_STATE_CLIP && queryClip == PLOUF_RELATIVE_ATTENTION_QK_CLIP &&
+           static_cast<float>(logScalingFloor) == PLOUF_RELATIVE_ATTENTION_LOG_SCALE_FLOOR &&
+           logScalingAlpha == PLOUF_RELATIVE_ATTENTION_LOG_SCALE_ALPHA && convolutionTaps == SHORT_CONVOLUTION_TAPS;
   }
 
   // Inkling-2-Mini's, its first family (kFamilies).
@@ -656,4 +656,4 @@ void includeFamilyProjections(QwenTargetGeometry &geometry, const Inkling2LoopWe
 // It has no table to stream.
 [[nodiscard]] SparseRowStoreOptions streamedTableRows(const Inkling2LoopLayout &layout);
 
-} // namespace splash::model
+} // namespace plouf::model

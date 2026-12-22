@@ -75,14 +75,14 @@
 
 namespace {
 
-using splash::metal::BufferReach;
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::ops::NormWeights;
-namespace model = splash::model;
-namespace ops = splash::ops;
+using plouf::metal::BufferReach;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::ops::NormWeights;
+namespace model = plouf::model;
+namespace ops = plouf::ops;
 
 int failures = 0;
 void check(bool ok, const std::string &what) {
@@ -175,19 +175,19 @@ bool countersZero(const ops::HyperNormScratch &s) {
 }
 
 // Lanes' rows of a verify step as its proposer writes them on the device
-// (SplashLaneRows), each lane's rows as a chain (a SplashTreeRow a row), and
+// (PloufLaneRows), each lane's rows as a chain (a PloufTreeRow a row), and
 // the step of them.
 MetalBuffer laneRowsOf(MetalBackend &backend, std::span<const ops::LaneRows> lanes) {
   return upload(backend, std::vector<ops::LaneRows>(lanes.begin(), lanes.end()));
 }
 MetalBuffer chainsOf(MetalBackend &backend, std::span<const ops::LaneRows> lanes) {
-  std::vector<ops::TreeRow> tree(splash::test::rowsEnd(lanes));
+  std::vector<ops::TreeRow> tree(plouf::test::rowsEnd(lanes));
   for (const ops::LaneRows &lane : lanes)
-    for (uint32_t row = 0; row < lane.rows; ++row) tree[lane.first + row] = splash::test::chainRow(row);
+    for (uint32_t row = 0; row < lane.rows; ++row) tree[lane.first + row] = plouf::test::chainRow(row);
   return upload(backend, tree);
 }
 ops::StepRows stepOf(std::span<const ops::LaneRows> lanes) {
-  return {static_cast<uint32_t>(lanes.size()), static_cast<uint32_t>(splash::test::rowsEnd(lanes)), splash::test::mostRows(lanes)};
+  return {static_cast<uint32_t>(lanes.size()), static_cast<uint32_t>(plouf::test::rowsEnd(lanes)), plouf::test::mostRows(lanes)};
 }
 
 // Flash-Next's mix: HYPER_CONNECTION_MAXIMUM_STREAMS streams of its hidden
@@ -196,9 +196,9 @@ ops::StepRows stepOf(std::span<const ops::LaneRows> lanes) {
 constexpr uint32_t kHidden = model::Qwen4ExpLayout{}.hiddenSize, kStreams = HYPER_CONNECTION_MAXIMUM_STREAMS,
                    kRank = model::Qwen4ExpLayout{}.hyperRank;
 // Every width the mix norm's kernels are compiled for.
-#define SPLASH_TEST_NORM_WIDTH(width) width,
-constexpr std::array kNormWidths{HYPER_CONNECTION_NORM_WIDTHS(SPLASH_TEST_NORM_WIDTH)};
-#undef SPLASH_TEST_NORM_WIDTH
+#define PLOUF_TEST_NORM_WIDTH(width) width,
+constexpr std::array kNormWidths{HYPER_CONNECTION_NORM_WIDTHS(PLOUF_TEST_NORM_WIDTH)};
+#undef PLOUF_TEST_NORM_WIDTH
 
 void hyperTest(MetalBackend &backend, uint32_t hidden, uint32_t rank) {
   std::mt19937 rng(7);
@@ -314,7 +314,7 @@ void hyperTableTest(MetalBackend &backend) {
                               zeroed(ops::tableSumsBytes(ops::LinearInput::Table16, k, rows)), {}, {}};
   };
   const auto prepare = [&](CommandGraph &graph, const MetalBuffer &input, const ops::LinearScratch &s, uint32_t k) {
-    splash::test::addReferencePreparation(graph, ops::LinearInput::Table16, input, s.input, s.sums, k, lanes);
+    plouf::test::addReferencePreparation(graph, ops::LinearInput::Table16, input, s.input, s.sums, k, lanes);
   };
   const auto same = [](const MetalBuffer &a, const MetalBuffer &b) {
     return a.sizeBytes() == b.sizeBytes() && !std::memcmp(a.contents(), b.contents(), a.sizeBytes());
@@ -678,9 +678,9 @@ void hyperMixUpTest(MetalBackend &backend, bool exact) {
   const bool matrixRuns = linear.calibration().matmulLanes == ops::MatmulLanes::Quads;
   constexpr uint32_t kMostRows = ops::kMaximumStagedRows;
   constexpr std::array<uint32_t, 5> kPrefillRows{65, 128, 129, 200, 333};
-  constexpr std::array<uint32_t, 7> kStepRows{129, 144, 160, 192, 200, 333, SPLASH_MAXIMUM_STEP_ROWS};
-  constexpr uint32_t kMostPrefillRows = SPLASH_MAXIMUM_STEP_ROWS;
-  splash::DeviceCapabilities m4;
+  constexpr std::array<uint32_t, 7> kStepRows{129, 144, 160, 192, 200, 333, PLOUF_MAXIMUM_STEP_ROWS};
+  constexpr uint32_t kMostPrefillRows = PLOUF_MAXIMUM_STEP_ROWS;
+  plouf::DeviceCapabilities m4;
   m4.appleGpuFamily = 9;
   m4.gpuCoreCount = 10;
   m4.memoryBytesPerSecond = 120'000'000'000;
@@ -836,7 +836,7 @@ void pleTest(MetalBackend &backend) {
   const auto knP = plus(kn), qnP = plus(qn), cnP = plus(cn);
   // The convolution input of a verify step's rows, which the commit reads.
   MetalBuffer gated = scratch(backend, rows * width * 4),
-              conv = scratch(backend, uint64_t{splash::ops::kNarrowLaneRows} * width * 2);
+              conv = scratch(backend, uint64_t{plouf::ops::kNarrowLaneRows} * width * 2);
   MetalBuffer streamsBuffer = upload(backend, x), histIn = upload(backend, bf16s(hist)),
               histOut = scratch(backend, history * width * 2);
   CommandGraph graph;
@@ -912,7 +912,7 @@ void pleTest(MetalBackend &backend) {
     MetalBuffer committed = scratch(backend, history * width * 2), captured = scratch(backend, history * width * 2);
     CommandGraph graph3;
     ops::NgramEmbedding::addCommit(graph3, conv, std::span(&histIn, 1), std::span(&committed, 1),
-                                   upload(backend, std::vector<uint32_t>{splash::test::chainPath(retained)}), shape,
+                                   upload(backend, std::vector<uint32_t>{plouf::test::chainPath(retained)}), shape,
                                    laneRowsOf(backend, sequence), {1, rows, rows});
     ops::NgramEmbedding::addHistory(graph3, conv, histIn, captured, shape, retained);
     run(backend, graph3);
@@ -948,11 +948,11 @@ void pleTreeTest(MetalBackend &backend, std::span<const uint32_t> parents, uint3
   const auto rows = static_cast<uint32_t>(parents.size());
   const ops::NgramShape shape{hidden, streams, taps, dilation};
   const uint32_t history = shape.history();
-  std::vector<splash::ops::TreeRow> tree(rows);
+  std::vector<plouf::ops::TreeRow> tree(rows);
   for (uint32_t r = 0; r < rows; ++r)
-    tree[r] = r ? splash::ops::TreeRow{tree[parents[r]].ancestors | 1u << r, static_cast<uint16_t>(parents[r]),
+    tree[r] = r ? plouf::ops::TreeRow{tree[parents[r]].ancestors | 1u << r, static_cast<uint16_t>(parents[r]),
                                        static_cast<uint16_t>(tree[parents[r]].depth + 1)}
-                : splash::test::chainRow(0);
+                : plouf::test::chainRow(0);
   const std::string scope = "PLE tree of " + std::to_string(rows) + " rows at " + std::to_string(taps) + " taps " +
                             std::to_string(dilation) + " apart";
   const auto conv = randoms(rng, rows * width, 1.0f), hist = randoms(rng, history * width, 1.0f),
@@ -1139,13 +1139,13 @@ void qsaTest(MetalBackend &backend, QsaCase c) {
   // Extents of at most the pages an entry indexes, back to back, each
   // holding the layer's index past a region of other bytes: the pooled keys
   // of its pages. Each lane's index table holds its pages' entries.
-  constexpr uint32_t kExtentPages = SPLASH_KV_PAGE_INDEX_MASK + 1;
+  constexpr uint32_t kExtentPages = PLOUF_KV_PAGE_INDEX_MASK + 1;
   const uint32_t indexOffset = 64 * 1024, extents = (pages + kExtentPages - 1) / kExtentPages;
   const uint64_t pageBytes = uint64_t{page / 4} * D * 2,
                  extentBytes = indexOffset + std::min(pages, kExtentPages) * pageBytes;
   MetalBuffer extent = backend.allocateBuffer(extents * extentBytes, BufferStorage::Shared, "qwen4-test-extent",
                                               BufferReach::Addressed);
-  check(!((extent.gpuAddress() | (extents > 1 ? extentBytes : 0)) & SPLASH_KV_PAGE_INDEX_MASK),
+  check(!((extent.gpuAddress() | (extents > 1 ? extentBytes : 0)) & PLOUF_KV_PAGE_INDEX_MASK),
         "QSA extents leave room for the page index");
   // A page's pooled keys, in bf16 values from the first extent's start.
   const auto pooledAt = [&](uint32_t index) {
@@ -1188,7 +1188,7 @@ void qsaTest(MetalBackend &backend, QsaCase c) {
       ropePositions.insert(ropePositions.end(), 3, position);
     }
   const MetalBuffer cosT = scratch(backend, uint64_t{laneRows} * 32 * 4), sinT = scratch(backend, uint64_t{laneRows} * 32 * 4),
-                    draftRope = scratch(backend, SPLASH_DRAFT_ROPE_PAIRS * 4);
+                    draftRope = scratch(backend, PLOUF_DRAFT_ROPE_PAIRS * 4);
   MetalBuffer queries = scratch(backend, uint64_t{laneRows} * H * D * 2), keys = scratch(backend, uint64_t{laneRows} * D * 2);
   std::vector<ops::LaneRows> blocks;
   for (uint32_t l = 0; l < lanes; ++l) blocks.push_back({l * rows, rows});
@@ -1329,7 +1329,7 @@ QsaLane qsaHistory(MetalBackend &backend, std::mt19937 &rng, uint32_t anchor, ui
   const uint64_t bytes = (uint64_t{pages} * (kQsaPage / 4) * kQsaDimension * 2 + 16383) / 16384 * 16384;
   index = backend.allocateBuffer(bytes, BufferStorage::Shared, "qwen4-test-index", BufferReach::Addressed);
   std::memset(index.contents(), 0, index.sizeBytes());
-  if (index.gpuAddress() & SPLASH_KV_PAGE_INDEX_MASK) throw std::runtime_error("a QSA test index leaves no page bits");
+  if (index.gpuAddress() & PLOUF_KV_PAGE_INDEX_MASK) throw std::runtime_error("a QSA test index leaves no page bits");
   std::vector<uint64_t> entries;
   for (uint32_t page : lane.table) entries.push_back(index.gpuAddress() | page);
   lane.tableBuffer = upload(backend, entries);
@@ -1356,7 +1356,7 @@ std::vector<ops::TreeRow> qsaTree(std::span<const int> parents) {
   std::vector<ops::TreeRow> tree;
   for (uint32_t row = 0; row < parents.size(); ++row) {
     const int parent = parents[row];
-    tree.push_back(parent < 0 ? ops::TreeRow{1u, SPLASH_TREE_ROOT, 0}
+    tree.push_back(parent < 0 ? ops::TreeRow{1u, PLOUF_TREE_ROOT, 0}
                               : ops::TreeRow{tree[parent].ancestors | 1u << row, static_cast<uint16_t>(parent),
                                              static_cast<uint16_t>(tree[parent].depth + 1)});
   }
@@ -1366,7 +1366,7 @@ std::vector<ops::TreeRow> qsaTree(std::span<const int> parents) {
 // The chain of `rows` rows.
 std::vector<ops::TreeRow> qsaChain(uint32_t rows) {
   std::vector<ops::TreeRow> chain;
-  for (uint32_t row = 0; row < rows; ++row) chain.push_back(splash::test::chainRow(row));
+  for (uint32_t row = 0; row < rows; ++row) chain.push_back(plouf::test::chainRow(row));
   return chain;
 }
 
@@ -1450,7 +1450,7 @@ QsaTreeResult qsaTreeStep(MetalBackend &backend, std::span<const QsaTreeLane> la
     for (const ops::TreeRow &row : lane.tree) ropePositions.insert(ropePositions.end(), 3, lane.anchor + row.depth);
     // The blocks a verify block's most rows complete from the anchor on, as
     // Qwen4Steps writes them.
-    const std::vector<BlockIndexerBlock> laneBlocks = qsaRecords(lane.anchor, SPLASH_TARGET_VERIFY_ROWS);
+    const std::vector<BlockIndexerBlock> laneBlocks = qsaRecords(lane.anchor, PLOUF_TARGET_VERIFY_ROWS);
     std::ranges::copy(laneBlocks, records.begin() + uint64_t{l} * kLaneRecords);
     counts.push_back(static_cast<uint32_t>(laneBlocks.size()));
     anchors.push_back(lane.anchor);
@@ -1459,7 +1459,7 @@ QsaTreeResult qsaTreeStep(MetalBackend &backend, std::span<const QsaTreeLane> la
   }
   const MetalBuffer laneRows = upload(backend, result.lanes), treeRows = upload(backend, tree);
   const MetalBuffer cosT = scratch(backend, uint64_t{rows} * 32 * 4), sinT = scratch(backend, uint64_t{rows} * 32 * 4),
-                    draftRope = scratch(backend, SPLASH_DRAFT_ROPE_PAIRS * 4);
+                    draftRope = scratch(backend, PLOUF_DRAFT_ROPE_PAIRS * 4);
   result.queries = scratch(backend, uint64_t{rows} * H * D * 2);
   result.keys = scratch(backend, uint64_t{rows} * D * 2);
   // A row that completes no block keeps no block key: poison, read by none.
@@ -1608,7 +1608,7 @@ void qsaTreeAsChains(MetalBackend &backend, uint32_t anchor, uint32_t top) {
     leafPaths.push_back(qsaPath(lane.tree[leaf]));
     const QsaTreeLane chain = qsaChainOf(lane, leafPaths.back(), anchor);
     const bool commits = leafPaths.back() == std::vector<uint32_t>(committed.begin(), committed.end());
-    const std::array<uint32_t, 1> chainPath{splash::test::chainPath(static_cast<uint32_t>(committed.size()))};
+    const std::array<uint32_t, 1> chainPath{plouf::test::chainPath(static_cast<uint32_t>(committed.size()))};
     chains.push_back(qsaTreeStep(backend, std::span(&chain, 1), histories, top, words, weights,
                                  commits ? std::span<const uint32_t>(chainPath) : std::span<const uint32_t>{}));
     if (commits) {
@@ -1714,7 +1714,7 @@ void qsaChainAsSequential(MetalBackend &backend, uint32_t anchor, uint32_t rows,
                           randoms(rng, uint64_t{rows} * D, 1.0f)};
   const uint32_t words = ((anchor + rows) / 4 + BLOCK_INDEXER_TILE_SLACK + 31) / 32 + 1, stride = words * 32;
   const std::array<const QsaLane *, 1> histories{&history};
-  const std::array<uint32_t, 1> path{splash::test::chainPath(accepted)};
+  const std::array<uint32_t, 1> path{plouf::test::chainPath(accepted)};
   const QsaTreeResult whole = qsaTreeStep(backend, std::span(&chain, 1), histories, top, words, weights, path);
   const std::vector<uint8_t> chainIndex = download<uint8_t>(index, index.sizeBytes());
   std::memcpy(index.contents(), before.data(), before.size());
@@ -1766,7 +1766,7 @@ void qsaCommitLayers(MetalBackend &backend) {
   MetalBuffer index = backend.allocateBuffer(layers * layerBytes, BufferStorage::Shared, "qwen4-test-index",
                                              BufferReach::Addressed);
   std::memset(index.contents(), 0, index.sizeBytes());
-  if (index.gpuAddress() & SPLASH_KV_PAGE_INDEX_MASK) throw std::runtime_error("a QSA test index leaves no page bits");
+  if (index.gpuAddress() & PLOUF_KV_PAGE_INDEX_MASK) throw std::runtime_error("a QSA test index leaves no page bits");
   std::vector<uint32_t> order(pages);
   std::iota(order.begin(), order.end(), 0);
   std::shuffle(order.begin(), order.end(), rng);
@@ -1836,7 +1836,7 @@ void qsaCommitLayers(MetalBackend &backend) {
   for (uint32_t layer = 0; layer < layers; ++layer) {
     const QsaTreeLane chain = qsaChainOf(lanes[layer], committed, anchor);
     const std::array<const QsaLane *, 1> histories{&history[layer]};
-    const std::array<uint32_t, 1> chainPath{splash::test::chainPath(static_cast<uint32_t>(committed.size()))};
+    const std::array<uint32_t, 1> chainPath{plouf::test::chainPath(static_cast<uint32_t>(committed.size()))};
     const QsaTreeResult step = qsaTreeStep(backend, std::span(&chain, 1), histories, top, words, weights, chainPath);
     const std::vector<uint16_t> pending = download<uint16_t>(step.pendingAfter[0], kQsaPendingBytes / 2);
     pendingSame &= std::equal(pending.begin(), pending.end(),
@@ -1905,7 +1905,7 @@ void qsaCommitLayers(MetalBackend &backend) {
 // of its own from row 0, the same queries, keys, block keys, scores, bitmaps,
 // row masks, pending keys and index, bit for bit.
 void qsaPackedLanes(MetalBackend &backend) {
-  constexpr uint32_t D = kQsaDimension, H = BLOCK_INDEXER_HEADS, top = 512, lanes = SPLASH_MAXIMUM_BATCH_WIDTH;
+  constexpr uint32_t D = kQsaDimension, H = BLOCK_INDEXER_HEADS, top = 512, lanes = PLOUF_MAXIMUM_BATCH_WIDTH;
   std::mt19937 rng(31);
   const QsaWeights weights = qsaWeights(backend, rng);
   constexpr std::array<int, 8> kBranch{-1, 0, 1, 0, 3, 4, 2, 6};
@@ -1913,7 +1913,7 @@ void qsaPackedLanes(MetalBackend &backend) {
   std::vector<QsaLane> history;
   std::vector<MetalBuffer> indexes(lanes);
   std::vector<std::vector<uint8_t>> before;
-  const std::vector<uint32_t> sizes = splash::test::tiled(std::array<uint32_t, 8>{5, 8, 1, 6, 7, 3, 2, 4}, lanes);
+  const std::vector<uint32_t> sizes = plouf::test::tiled(std::array<uint32_t, 8>{5, 8, 1, 6, 7, 3, 2, 4}, lanes);
   for (uint32_t l = 0; l < lanes; ++l) {
     const uint32_t anchor = 2045 + 61 * l;
     history.push_back(qsaHistory(backend, rng, anchor, (anchor + 16 + kQsaPage - 1) / kQsaPage, indexes[l],
@@ -1927,9 +1927,9 @@ void qsaPackedLanes(MetalBackend &backend) {
   // Paths that complete a block, of each eight lanes: 3 rows of the first
   // lane, the branch's deepest row, the anchor alone, 4 rows of the fourth
   // lane, then 3 rows, 2 rows, the anchor alone and every row.
-  const std::vector<uint32_t> paths = splash::test::tiled(
-      std::array<uint32_t, 8>{splash::test::chainPath(3), lane[1].tree[5].ancestors, 1, splash::test::chainPath(4),
-                              splash::test::chainPath(3), splash::test::chainPath(2), 1, splash::test::chainPath(4)},
+  const std::vector<uint32_t> paths = plouf::test::tiled(
+      std::array<uint32_t, 8>{plouf::test::chainPath(3), lane[1].tree[5].ancestors, 1, plouf::test::chainPath(4),
+                              plouf::test::chainPath(3), plouf::test::chainPath(2), 1, plouf::test::chainPath(4)},
       lanes);
   std::vector<const QsaLane *> all;
   for (const QsaLane &x : history) all.push_back(&x);
@@ -1966,7 +1966,7 @@ void qsaPackedLanes(MetalBackend &backend) {
 // its rows' projected alone from row 0, bit for bit, and the step's spare
 // rows, past its rows to its lanes' caps, keep their fills.
 void qsaProjectPackedLanes(MetalBackend &backend) {
-  constexpr uint32_t D = kQsaDimension, H = BLOCK_INDEXER_HEADS, P = SPLASH_TARGET_ROPE_PAIRS;
+  constexpr uint32_t D = kQsaDimension, H = BLOCK_INDEXER_HEADS, P = PLOUF_TARGET_ROPE_PAIRS;
   constexpr uint16_t kFill = 0x7FC1;
   std::mt19937 rng(43);
   const QsaWeights weights = qsaWeights(backend, rng);
@@ -1989,7 +1989,7 @@ void qsaProjectPackedLanes(MetalBackend &backend) {
     ops::BlockIndexer::addProject(
         graph, upload(backend, query), upload(backend, key), weights.queryNorm, upload(backend, cos),
         upload(backend, sin), queries, keys, laneRowsOf(backend, lanes),
-        {static_cast<uint32_t>(lanes.size()), static_cast<uint32_t>(splash::test::rowsEnd(lanes)), cap});
+        {static_cast<uint32_t>(lanes.size()), static_cast<uint32_t>(plouf::test::rowsEnd(lanes)), cap});
     run(backend, graph);
     return Projected{download<uint16_t>(queries, uint64_t{slots} * H * D), download<uint16_t>(keys, uint64_t{slots} * D)};
   };
@@ -2069,7 +2069,7 @@ void plePackedLanes(MetalBackend &backend) {
     ops::NgramEmbedding::addConvolution(
         graph, upload(backend, bf16s(conv)), inTree ? ops::laneTable({in}) : ops::laneTable({in, out}), tapsBuffer,
         upload(backend, gated), streamsBuffer, shape, laneRowsOf(backend, lanes),
-        {static_cast<uint32_t>(lanes.size()), static_cast<uint32_t>(splash::test::rowsEnd(lanes)), bound},
+        {static_cast<uint32_t>(lanes.size()), static_cast<uint32_t>(plouf::test::rowsEnd(lanes)), bound},
         inTree ? upload(backend, std::vector<ops::TreeRow>(tree.begin(), tree.end())) : MetalBuffer{});
     run(backend, graph);
     Convolved result{download<uint32_t>(streamsBuffer, uint64_t{slots} * width), {}};
@@ -2168,7 +2168,7 @@ void plePackedCommit(MetalBackend &backend) {
     ops::NgramEmbedding::addCommit(
         graph, upload(backend, bf16s(conv)), in, out, upload(backend, std::vector<uint32_t>(paths.begin(), paths.end())),
         shape, laneRowsOf(backend, lanes),
-        {static_cast<uint32_t>(lanes.size()), static_cast<uint32_t>(splash::test::rowsEnd(lanes)), bound});
+        {static_cast<uint32_t>(lanes.size()), static_cast<uint32_t>(plouf::test::rowsEnd(lanes)), bound});
     run(backend, graph);
     std::vector<std::vector<uint16_t>> result;
     for (const MetalBuffer &buffer : out) result.push_back(download<uint16_t>(buffer, historyValues));
@@ -2257,21 +2257,21 @@ void pleHashPackedLanes(MetalBackend &backend) {
       {{40, 41}, {none, none}, {eos, 77}, {3, eos}, {none, none}, {eos, 9}, {100, 101}, {none, 4}}};
   constexpr uint32_t kNoLane = 3;
   std::vector<uint32_t> tokens, before, rows;
-  for (const std::vector<uint32_t> &lane : splash::test::tiled(laneTokens, SPLASH_MAXIMUM_BATCH_WIDTH)) {
+  for (const std::vector<uint32_t> &lane : plouf::test::tiled(laneTokens, PLOUF_MAXIMUM_BATCH_WIDTH)) {
     tokens.insert(tokens.end(), lane.begin(), lane.end());
     rows.push_back(static_cast<uint32_t>(lane.size()));
   }
-  for (const std::array<uint32_t, 2> &two : splash::test::tiled(laneBefore, SPLASH_MAXIMUM_BATCH_WIDTH))
+  for (const std::array<uint32_t, 2> &two : plouf::test::tiled(laneBefore, PLOUF_MAXIMUM_BATCH_WIDTH))
     before.insert(before.end(), two.begin(), two.end());
   tokens.insert(tokens.end(), kNoLane, tokens.front());
-  const std::vector<ops::LaneRows> packed = splash::test::packedRows(rows);
+  const std::vector<ops::LaneRows> packed = plouf::test::packedRows(rows);
   MetalBuffer indices = scratch(backend, (uint64_t{tokens.size()} + 1) * heads * 4);
   std::memset(indices.contents(), 0xff, indices.sizeBytes());
   ops::StepRows step = stepOf(packed);
   step.rows += kNoLane;
   std::vector<ops::TreeRow> tree(step.rows, ops::TreeRow{~0U, 0xffff, 0xffff});
   for (const ops::LaneRows &lane : packed)
-    for (uint32_t row = 0; row < lane.rows; ++row) tree[lane.first + row] = splash::test::chainRow(row);
+    for (uint32_t row = 0; row < lane.rows; ++row) tree[lane.first + row] = plouf::test::chainRow(row);
   CommandGraph graph;
   ops::NgramEmbedding::addHash(graph,
                                {upload(backend, tokens), upload(backend, tree), laneRowsOf(backend, packed),
@@ -2321,11 +2321,11 @@ void pleHashPackedLanes(MetalBackend &backend) {
 // YaRN's, to both. Qwen4-35B-A3B's native window, the runtime's 1,048,576
 // tokens, which no YaRN stretches, takes the same rows.
 void qsaScratchCoversWindow(MetalBackend &backend) {
-  constexpr uint32_t kChunk = 2048, kVerify = 8, kBlock = SPLASH_TARGET_VERIFY_ROWS;
+  constexpr uint32_t kChunk = 2048, kVerify = 8, kBlock = PLOUF_TARGET_VERIFY_ROWS;
   const model::Qwen4ExpWeights weights;
   const std::array<uint32_t, 1> captured{47}, qwen4Captured{35};
   // A runtime of the default's lanes and one of the most.
-  for (const uint32_t runtimeLanes : {SPLASH_DEFAULT_LANES, SPLASH_MAXIMUM_BATCH_WIDTH}) {
+  for (const uint32_t runtimeLanes : {PLOUF_DEFAULT_LANES, PLOUF_MAXIMUM_BATCH_WIDTH}) {
     const model::QwenTargetGeometry native = [&] {
       model::QwenTargetGeometry geometry(model::Qwen4ExpLayout{}, captured);
       geometry.lanes = runtimeLanes;
@@ -2366,7 +2366,7 @@ void qsaScratchCoversWindow(MetalBackend &backend) {
       for (uint32_t lane = 0, list = 0; lane < firsts.size(); ++lane) {
         blocks.push_back({lane * rows, rows});
         sequences.push_back({lane, rows, firsts[lane], list});
-        list += splash::kv::attentionLists(rows);
+        list += plouf::kv::attentionLists(rows);
       }
       CommandGraph graph;
       try {
@@ -2456,7 +2456,7 @@ void qsaRollbackTest(MetalBackend &backend) {
     const auto step = [&](uint32_t from, std::vector<float> keys, uint32_t accepted) {
       const QsaTreeLane chain{from, qsaChain(rows), randoms(rng, uint64_t{rows} * H * D, 1.0f), std::move(keys)};
       const std::array<const QsaLane *, 1> histories{&lane};
-      const std::array<uint32_t, 1> path{splash::test::chainPath(accepted)};
+      const std::array<uint32_t, 1> path{plouf::test::chainPath(accepted)};
       lane.pending[0] = qsaTreeStep(backend, std::span(&chain, 1), histories, 512, words, weights, path).pendingAfter[0];
     };
     // The draft's rows after the first, which holds the committed token, are
@@ -2687,9 +2687,9 @@ void streamMeanTest(MetalBackend &backend) {
 
 // The PLE hash on the GPU against the same hash on the CPU, as
 // model/Qwen4Steps.cpp's qwen4PleRows computes it, of three lanes of
-// splash::ops::kNarrowLaneRows rows each.
+// plouf::ops::kNarrowLaneRows rows each.
 void pleHashTest(MetalBackend &backend) {
-  const uint32_t lanes = 3, laneRows = splash::ops::kNarrowLaneRows, ngram = 3, perNgram = 8, heads = 16, eos = 248044;
+  const uint32_t lanes = 3, laneRows = plouf::ops::kNarrowLaneRows, ngram = 3, perNgram = 8, heads = 16, eos = 248044;
   NgramHashParams params{};
   params.ngram = ngram;
   params.heads_per_ngram = perNgram;
@@ -2760,7 +2760,7 @@ void pleHashTreeRows(MetalBackend &backend) {
     params.offsets[h] = h * 20000000;
   }
   const std::array<ops::LaneRows, 2> lanes{{{0, 6}, {6, 3}}};
-  const std::vector<uint16_t> parents{SPLASH_TREE_ROOT, 0, 1, 0, 3, 1, SPLASH_TREE_ROOT, 0, 1};
+  const std::vector<uint16_t> parents{PLOUF_TREE_ROOT, 0, 1, 0, 3, 1, PLOUF_TREE_ROOT, 0, 1};
   const std::vector<uint32_t> tokens{100, 101, 102, 103, 104, 105, 200, 201, 202};
   const std::vector<uint32_t> before{40, 41, 50, NGRAM_EMBEDDING_NONE};
   std::vector<ops::TreeRow> tree(tokens.size());
@@ -2914,7 +2914,7 @@ void prefillStagesInItsCommand(MetalBackend &backend) {
         "the next prefill's stages: the rows the command before it read ahead, cached");
 }
 
-using Extents = std::initializer_list<splash::test::BufferExtent>;
+using Extents = std::initializer_list<plouf::test::BufferExtent>;
 using Buffers = std::vector<MetalBuffer>;
 
 // Each buffer the hyper-connection kernels reach, at Flash-Next's shape over
@@ -2929,13 +2929,13 @@ void hyperExtentsTest(MetalBackend &backend) {
   const ops::HyperShape shape{hidden, streams, rank};
   const uint64_t streamBytes = uint64_t{rows} * width * 4, weightBytes = uint64_t{rows} * streams * 4;
   const uint64_t normalizedBytes = uint64_t{rows} * width * 2, hiddenBytes = uint64_t{rows} * hidden * 2;
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, hiddenBytes, 2, "hyper-connection embedding"},
                                        {1, streamBytes, 4, "hyper-connection streams"}},
                                [&](CommandGraph &graph, const Buffers &b) {
                                  ops::HyperConnection::addInit(graph, b[0], b[1], shape, rows);
                                });
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, streamBytes, 4, "hyper-connection streams"},
                                        {1, uint64_t{width} * 4, 4, "hyper-connection norm"},
                                        {2, uint64_t{streams} * width * 4, 4, "hyper-connection injection"},
@@ -2947,7 +2947,7 @@ void hyperExtentsTest(MetalBackend &backend) {
                                  ops::HyperConnection::addNorm(graph, b[0], {b[1], true}, b[2], b[3], b[4], shape,
                                                                rows, {}, {b[5], b[6]});
                                });
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, streamBytes, 4, "hyper-connection streams"},
                                        {1, uint64_t{width} * 4, 4, "hyper-connection norm"},
                                        {2, uint64_t{streams} * width * 4, 4, "hyper-connection injection"},
@@ -2960,18 +2960,18 @@ void hyperExtentsTest(MetalBackend &backend) {
                                  ops::HyperConnection::addNorm(graph, b[0], {b[1], true}, b[2], b[3], b[4], shape,
                                                                rows, b[5], {b[6], b[7]});
                                });
-  splash::test::requireExtents(backend, Extents{{0, uint64_t{rows} * rank * 2, 2, "hyper-connection low"}},
+  plouf::test::requireExtents(backend, Extents{{0, uint64_t{rows} * rank * 2, 2, "hyper-connection low"}},
                                [&](CommandGraph &graph, const Buffers &b) {
                                  ops::HyperConnection::addLow(graph, b[0], shape, rows);
                                });
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, normalizedBytes, 2, "hyper-connection normalized"},
                                        {1, normalizedBytes, 2, "hyper-connection gate"},
                                        {2, hiddenBytes, 2, "hyper-connection mix"}},
                                [&](CommandGraph &graph, const Buffers &b) {
                                  ops::HyperConnection::addMix(graph, b[0], b[1], b[2], shape, rows);
                                });
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, streamBytes, 4, "hyper-connection streams"},
                                        {1, hiddenBytes, 2, "hyper-connection branch"},
                                        {2, weightBytes, 4, "hyper-connection weight"}},
@@ -2979,7 +2979,7 @@ void hyperExtentsTest(MetalBackend &backend) {
                                  ops::HyperConnection::addCombine(graph, b[0], b[1], b[2], shape, rows);
                                });
   // Into column `hidden` of rows of three hidden widths, from row 2.
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, streamBytes, 4, "stream mean input"},
                                        {1, uint64_t{2 + rows} * 3 * hidden * 2, 2, "stream mean output"}},
                                [&](CommandGraph &graph, const Buffers &b) {
@@ -2987,18 +2987,18 @@ void hyperExtentsTest(MetalBackend &backend) {
                                                                      shape, rows);
                                });
   CommandGraph refused;
-  splash::test::rejects(
+  plouf::test::rejects(
       [&] {
         ops::HyperConnection::addNorm(refused, scratch(backend, streamBytes), {scratch(backend, width * 4), false},
                                       scratch(backend, uint64_t{streams} * width * 4),
                                       scratch(backend, normalizedBytes), scratch(backend, weightBytes), shape, rows);
       },
       "the hyper-connection norm is not F32", "a hyper-connection norm of bf16 weights was encoded");
-  // Its kernels compute SPLASH_RMS_EPSILON alone.
-  splash::test::rejects(
+  // Its kernels compute PLOUF_RMS_EPSILON alone.
+  plouf::test::rejects(
       [&] {
         ops::HyperConnection::addNorm(refused, scratch(backend, streamBytes),
-                                      {scratch(backend, width * 4), true, SPLASH_RMS_EPSILON_E5},
+                                      {scratch(backend, width * 4), true, PLOUF_RMS_EPSILON_E5},
                                       scratch(backend, uint64_t{streams} * width * 4),
                                       scratch(backend, normalizedBytes), scratch(backend, weightBytes), shape, rows);
       },
@@ -3021,7 +3021,7 @@ void pleExtentsTest(MetalBackend &backend) {
   const ops::NgramShape shape{hidden, streams, taps, dilation};
   const uint64_t history = uint64_t{shape.history()} * width * 2;
   const uint64_t inputBytes = uint64_t{rows} * width * 2, floatBytes = uint64_t{rows} * width * 4;
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, inputBytes, 2, "n-gram embedding key"},
                                        {1, uint64_t{rows} * hidden * 2, 2, "n-gram embedding value"},
                                        {2, floatBytes, 4, "n-gram embedding streams"},
@@ -3035,7 +3035,7 @@ void pleExtentsTest(MetalBackend &backend) {
                                                               {b[5], true}, b[6], b[7], shape, rows);
                                });
   // A prompt chunk's two sequences, each its history before and after.
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, inputBytes, 2, "n-gram embedding convolution input"},
                                        {1, history, 2, "n-gram embedding history"},
                                        {2, history, 2, "n-gram embedding history"},
@@ -3052,13 +3052,13 @@ void pleExtentsTest(MetalBackend &backend) {
                                                                      b[6], b[7], shape, b[8], {2, rows, rows});
                                });
   // A verify block's convolution, along its rows' paths.
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, inputBytes, 2, "n-gram embedding convolution input"},
                                        {1, history, 2, "n-gram embedding history"},
                                        {2, uint64_t{width} * taps * 4, 4, "n-gram embedding convolution taps"},
                                        {3, floatBytes, 4, "n-gram embedding gated"},
                                        {4, floatBytes, 4, "n-gram embedding streams"},
-                                       {5, uint64_t{rows} * sizeof(splash::ops::TreeRow), 8,
+                                       {5, uint64_t{rows} * sizeof(plouf::ops::TreeRow), 8,
                                         "n-gram embedding tree rows"},
                                        {6, sizeof(ops::LaneRows), sizeof(ops::LaneRows), "n-gram embedding layout"}},
                                [&](CommandGraph &graph, const Buffers &b) {
@@ -3066,7 +3066,7 @@ void pleExtentsTest(MetalBackend &backend) {
                                                                      b[2], b[3], b[4], shape, b[6], {1, rows, rows},
                                                                      b[5]);
                                });
-  splash::test::requireExtents(backend,
+  plouf::test::requireExtents(backend,
                                Extents{{0, inputBytes, 2, "n-gram embedding convolution input"},
                                        {1, history, 2, "n-gram embedding history"},
                                        {2, history, 2, "n-gram embedding next history"}},
@@ -3074,9 +3074,9 @@ void pleExtentsTest(MetalBackend &backend) {
                                  ops::NgramEmbedding::addHistory(graph, b[0], b[1], b[2], shape, rows);
                                });
   // Two lanes' commit, each its history before and after its path.
-  splash::test::requireExtents(
+  plouf::test::requireExtents(
       backend,
-      Extents{{0, uint64_t{2 * splash::ops::kNarrowLaneRows} * width * 2, 2, "n-gram embedding convolution input"},
+      Extents{{0, uint64_t{2 * plouf::ops::kNarrowLaneRows} * width * 2, 2, "n-gram embedding convolution input"},
               {1, history, 2, "n-gram embedding history"},
               {2, history, 2, "n-gram embedding history"},
               {3, history, 2, "n-gram embedding next history"},
@@ -3086,17 +3086,17 @@ void pleExtentsTest(MetalBackend &backend) {
       [&](CommandGraph &graph, const Buffers &b) {
         const std::array<MetalBuffer, 2> in{b[1], b[2]}, out{b[3], b[4]};
         ops::NgramEmbedding::addCommit(graph, b[0], in, out, b[5], shape, b[6],
-                                       {2, 2 * splash::ops::kNarrowLaneRows, splash::ops::kNarrowLaneRows});
+                                       {2, 2 * plouf::ops::kNarrowLaneRows, plouf::ops::kNarrowLaneRows});
       });
   NgramHashParams params{};
   params.ngram = 3;
   params.heads_per_ngram = 8;
   const uint32_t heads = 16;
-  const std::array<ops::LaneRows, 3> blocks{{{0, splash::ops::kNarrowLaneRows},
-                                             {splash::ops::kNarrowLaneRows, splash::ops::kNarrowLaneRows},
-                                             {2 * splash::ops::kNarrowLaneRows, 3}}};
-  const uint64_t hashRows = 2 * splash::ops::kNarrowLaneRows + 3;
-  splash::test::requireExtents(backend,
+  const std::array<ops::LaneRows, 3> blocks{{{0, plouf::ops::kNarrowLaneRows},
+                                             {plouf::ops::kNarrowLaneRows, plouf::ops::kNarrowLaneRows},
+                                             {2 * plouf::ops::kNarrowLaneRows, 3}}};
+  const uint64_t hashRows = 2 * plouf::ops::kNarrowLaneRows + 3;
+  plouf::test::requireExtents(backend,
                                Extents{{0, hashRows * 4, 4, "n-gram hash token"},
                                        {1, hashRows * sizeof(ops::TreeRow), sizeof(ops::TreeRow),
                                         "n-gram hash tree row"},
@@ -3111,7 +3111,7 @@ void pleExtentsTest(MetalBackend &backend) {
   const MetalBuffer norm = scratch(backend, uint64_t{width} * 4);
   // The key, query and convolution norms in turn in bf16.
   for (uint32_t bfloat16 = 0; bfloat16 < 3; ++bfloat16)
-    splash::test::rejects(
+    plouf::test::rejects(
         [&] {
           ops::NgramEmbedding::addGate(refused, scratch(backend, inputBytes), scratch(backend, inputBytes),
                                        scratch(backend, floatBytes), {norm, bfloat16 != 0}, {norm, bfloat16 != 1},
@@ -3122,9 +3122,9 @@ void pleExtentsTest(MetalBackend &backend) {
   // And in turn of another epsilon than its kernels compute.
   for (uint32_t other = 0; other < 3; ++other) {
     const auto of = [&](uint32_t which) {
-      return ops::NormWeights{norm, true, which == other ? SPLASH_RMS_EPSILON_E5 : SPLASH_RMS_EPSILON};
+      return ops::NormWeights{norm, true, which == other ? PLOUF_RMS_EPSILON_E5 : PLOUF_RMS_EPSILON};
     };
-    splash::test::rejects(
+    plouf::test::rejects(
         [&] {
           ops::NgramEmbedding::addGate(refused, scratch(backend, inputBytes), scratch(backend, inputBytes),
                                        scratch(backend, floatBytes), of(0), of(1), of(2),
@@ -3144,7 +3144,7 @@ int main(int argc, const char *argv[]) {
       const bool bitwise = argc == 3 && std::string(argv[2]) == "bitwise";
       if (argc != 2 && !bitwise) throw std::runtime_error("usage: qwen4-kernels METALLIB [bitwise]");
       MetalBackend backend(argv[1]);
-      const bool exact = !splash::test::shaderValidation();
+      const bool exact = !plouf::test::shaderValidation();
       if (bitwise) {
         // Uninstrumented: the norm's kernels alone, exact.
         if (!exact) throw std::runtime_error("bitwise runs without shader validation");
@@ -3191,14 +3191,14 @@ int main(int argc, const char *argv[]) {
         qsaTest(backend, {8200, 8, 1500, 1800, 1, 2048});
         // Sequences of 8 rows on a full batch of lanes and on three, sparse
         // and causal rows among them.
-        qsaTest(backend, {2050, 8, 512, 0, SPLASH_MAXIMUM_BATCH_WIDTH, 1021});
+        qsaTest(backend, {2050, 8, 512, 0, PLOUF_MAXIMUM_BATCH_WIDTH, 1021});
         qsaTest(backend, {700, 8, 160, 120, 3, 2});
         // Rows 2045 to 2060 at Flash-Next's budget, the indexer's semantics
         // across the dense-to-sparse transition: up to 2050 every block, from
         // 2051 (513 complete blocks) the top 512, the tail in either case;
         // lanes on both sides of it.
         qsaTest(backend, {2061, 16, 512, 0, 1, 1023});
-        qsaTest(backend, {2047, 8, 512, 0, SPLASH_MAXIMUM_BATCH_WIDTH, 509});
+        qsaTest(backend, {2047, 8, 512, 0, PLOUF_MAXIMUM_BATCH_WIDTH, 509});
         // Past 32 768 blocks, where each select thread owns two bitmap words.
         qsaTest(backend, {140000, 8, 512, 0, 1, 2047});
         // Batches of 64-row tiles: two tiles past a threshold inside a run of
@@ -3212,7 +3212,7 @@ int main(int argc, const char *argv[]) {
         qsaTest(backend, {2100, 136, 512, 0, 3, 1021, false, 72});
         // With YaRN: a full batch of lanes, and a row at the end of the
         // 1,010,000 tokens it serves, past 252,000 blocks.
-        qsaTest(backend, {2050, 8, 512, 0, SPLASH_MAXIMUM_BATCH_WIDTH, 1021, true});
+        qsaTest(backend, {2050, 8, 512, 0, PLOUF_MAXIMUM_BATCH_WIDTH, 1021, true});
         qsaTest(backend, {1'010'000, 8, 512, 0, 1, 2047, true});
         // A verify block's tree against its paths run as chains: past a
         // small budget, where rows drop blocks of their own, and around

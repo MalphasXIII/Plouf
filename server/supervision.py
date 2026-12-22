@@ -69,7 +69,7 @@ class Thresholds:
 THRESHOLDS = Thresholds.of(wire.SUPERVISION)
 
 # Start failures a relaunch would meet again whatever this Mac's memory or
-# disk: a setting the engine refuses, a Mac that cannot run Splash, model
+# disk: a setting the engine refuses, a Mac that cannot run Plouf, model
 # files it cannot serve, which every relaunch reads again, and a start whose
 # commands another process's GPU memory starved, which a retry would take
 # from that process.

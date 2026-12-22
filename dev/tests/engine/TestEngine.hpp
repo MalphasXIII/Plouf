@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A governor of its own for each engine a test builds without one, over an
 // ample limit and host, so that its memory is the KV storage and the model
@@ -105,4 +105,4 @@ private:
   std::function<void()> written_;
 };
 
-} // namespace splash::test
+} // namespace plouf::test

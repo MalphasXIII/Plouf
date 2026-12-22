@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // GDN recurrent layers as a running state holds them (GdnStateFormat) and as
 // a cached state stores them: per layer, every value's int8 code, row by row,
@@ -27,7 +27,7 @@ struct StateCodecShape final {
   }
   [[nodiscard]] constexpr uint64_t codesBytes() const noexcept { return state_codec_layer_bytes(rows, columns); }
   [[nodiscard]] constexpr bool valid() const noexcept {
-    return layers && rows && columns && columns % SPLASH_STATE_CODEC_BLOCK == 0 && validFormat(format) &&
+    return layers && rows && columns && columns % PLOUF_STATE_CODEC_BLOCK == 0 && validFormat(format) &&
            stateLayerBytes >= stateBytes() && codesLayerBytes >= codesBytes();
   }
 };
@@ -48,4 +48,4 @@ public:
                       StateCodecShape shape);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

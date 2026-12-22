@@ -87,7 +87,7 @@ class HttpTransportTests(HarnessTestCase):
             "POST",
             "/v1/chat/completions",
             chat_body(reasoning_effort="none"),
-            {"Content-Type": "application/vnd.splash+json; charset=utf-8"},
+            {"Content-Type": "application/vnd.plouf+json; charset=utf-8"},
         )
         self.assertEqual(status, 200)
 
@@ -930,7 +930,7 @@ class UnixSocketTests(HarnessTestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(directory.cleanup)
-        self.path = os.path.join(directory.name, "splash.sock")
+        self.path = os.path.join(directory.name, "plouf.sock")
 
     def get(self, path, host="127.0.0.1:18081", at=None):
         connection = socket.socket(socket.AF_UNIX)
@@ -1004,7 +1004,7 @@ class UnixSocketTests(HarnessTestCase):
         server = api.FrontendServer(("127.0.0.1", 0), None, bind_and_activate=False)
         self.addCleanup(server.server_close)
         for address, local in (("127.0.0.2", True), ("192.168.1.50", False)):
-            server.server_address = (address, 8000)
+            server.server_address = (address, 8050)
             self.assertIs(server.local_only, local)
 
     def test_a_server_that_has_not_listened_yet_keeps_its_path(self):
@@ -1182,7 +1182,7 @@ class UnixSocketTests(HarnessTestCase):
     def test_a_socket_its_sandbox_keeps_the_server_from_asking_is_replaced(self):
         """A server whose sandbox gives it no outbound connection is not
         permitted to ask the socket at its path, and takes the path all the
-        same: no Splash server is behind the socket while this one holds the
+        same: no Plouf server is behind the socket while this one holds the
         lock (the socket a killed server left stayed, and every start after
         it was refused as at an address in use)."""
         with socket.socket(socket.AF_UNIX) as killed:
@@ -1207,21 +1207,21 @@ class UnixSocketTests(HarnessTestCase):
         """Over a UNIX socket the server answers to the loopback names and
         --allowed-host's alone: its path, which no Host header carries, adds
         none (its first character was accepted as a Host: `s` for a server
-        started at a relative splash.sock)."""
+        started at a relative plouf.sock)."""
         self.enterContext(contextlib.chdir(os.path.dirname(self.path)))
         self.harness(
-            FakeRuntime(), host="unix:splash.sock", allowed_hosts=["relay.example"]
+            FakeRuntime(), host="unix:plouf.sock", allowed_hosts=["relay.example"]
         )
         for host, code in (
             ("s", 403),
-            ("splash.sock", 403),
-            ("localhost:8000", 200),
+            ("plouf.sock", 403),
+            ("localhost:8050", 200),
             ("[::1]", 200),
             ("relay.example", 200),
         ):
             with self.subTest(host=host):
                 self.assertEqual(
-                    self.get("/health", host=host, at="splash.sock")[0], code
+                    self.get("/health", host=host, at="plouf.sock")[0], code
                 )
 
 

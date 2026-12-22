@@ -8,7 +8,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 namespace {
 
@@ -609,4 +609,4 @@ void KvPool::setExtentReclaimable(uint32_t extentIndex,
   --list.count;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

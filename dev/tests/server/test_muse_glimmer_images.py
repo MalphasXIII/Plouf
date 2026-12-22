@@ -85,7 +85,7 @@ def reference_pixels(image):
     pinned as it returned them), with the filter the processor names
     (LANCZOS, resample 1 of the release's processor_config.json). Its own
     resize runs in torchvision, which no test here has: this is the same
-    filter in Pillow, which says what Splash's pixels are, not that
+    filter in Pillow, which says what Plouf's pixels are, not that
     torchvision's are equal. An image of a size SIZES lacks is a KeyError:
     add the size as the reference resizes it."""
     from PIL import Image
@@ -147,7 +147,7 @@ class MuseSizeTest(unittest.TestCase):
         for height, width in sizes:
             expected = reference(height, width, TOKEN, MAX_TOKENS)
             # The reference sizes a strip of one row of tokens longer than
-            # its cap past the cap, which Splash refuses, and nothing else.
+            # its cap past the cap, which Plouf refuses, and nothing else.
             over = expected[0] * expected[1] > MAX_TOKENS * TOKEN * TOKEN
             try:
                 size = images.muse_size(height, width, images.MAX_PIXELS)

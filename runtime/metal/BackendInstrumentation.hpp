@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::metal {
+namespace plouf::metal {
 
 // GPU time of one dispatch committed as its own command while profiling.
 struct DispatchTiming {
@@ -44,7 +44,7 @@ struct CapturedCommand {
 
 // What tests and benchmarks observe of a MetalBackend beyond its serving
 // API. Only the instrumented build of MetalBackend.mm
-// (SPLASH_BACKEND_INSTRUMENTATION) defines these; production binaries never
+// (PLOUF_BACKEND_INSTRUMENTATION) defines these; production binaries never
 // link it.
 class BackendInstrumentation final {
 public:
@@ -116,4 +116,4 @@ public:
   [[nodiscard]] static std::vector<DispatchSnapshot> takeSnapshots(MetalBackend &backend);
 };
 
-} // namespace splash::metal
+} // namespace plouf::metal

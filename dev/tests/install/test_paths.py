@@ -1,5 +1,5 @@
 """install/paths.py: where a source checkout and a packaged install keep their
-data, the directory SPLASH_DATA_DIR names for the models and the key of both,
+data, the directory PLOUF_DATA_DIR names for the models and the key of both,
 and the runtime directory of the servers' locks, which it never moves, as a
 program started in a given environment reads them."""
 
@@ -44,11 +44,11 @@ class PathsTests(unittest.TestCase):
 
     def run_paths(self, packaged, data_dir=None):
         """paths.py as a program reads it whose HOME is the test's and whose
-        SPLASH_DATA_DIR is `data_dir`, None leaving it out: none of this
+        PLOUF_DATA_DIR is `data_dir`, None leaving it out: none of this
         account's data, and none of the variable the tests run with."""
         environment = {"HOME": str(self.home)}
         if data_dir is not None:
-            environment["SPLASH_DATA_DIR"] = data_dir
+            environment["PLOUF_DATA_DIR"] = data_dir
         return subprocess.run(
             [sys.executable, "-I", "-c", READ, str(self.tree(packaged))],
             env=environment,
@@ -64,7 +64,7 @@ class PathsTests(unittest.TestCase):
 
     def test_a_checkout_keeps_models_and_locks_in_its_tree(self):
         tree = self.tree(packaged=False)
-        support = self.home / "Library/Application Support/Splash"
+        support = self.home / "Library/Application Support/Plouf"
         for data_dir in (None, ""):
             with self.subTest(data_dir=data_dir):
                 self.assertEqual(
@@ -78,7 +78,7 @@ class PathsTests(unittest.TestCase):
                 )
 
     def test_a_packaged_install_keeps_its_data_in_application_support(self):
-        support = self.home / "Library/Application Support/Splash"
+        support = self.home / "Library/Application Support/Plouf"
         for data_dir in (None, ""):
             with self.subTest(data_dir=data_dir):
                 self.assertEqual(
@@ -91,12 +91,12 @@ class PathsTests(unittest.TestCase):
                     },
                 )
 
-    def test_splash_data_dir_holds_the_models_and_key_not_the_runtime(self):
+    def test_plouf_data_dir_holds_the_models_and_key_not_the_runtime(self):
         # The servers' locks and serve records stay where they are without
         # it: every server, an upgrade and a build see them all; so do the
         # records of whose each Hub cache pin is, for every models root.
         nobody = Path(pwd.getpwnam("nobody").pw_dir)
-        support = self.home / "Library/Application Support/Splash"
+        support = self.home / "Library/Application Support/Plouf"
         runtime = {
             False: self.tree(packaged=False) / "build/runtime",
             True: support / "runtime",
@@ -119,10 +119,10 @@ class PathsTests(unittest.TestCase):
                         },
                     )
 
-    def test_a_relative_splash_data_dir_is_refused(self):
+    def test_a_relative_plouf_data_dir_is_refused(self):
         # Relative, it would move with each program's working directory; a
         # user without a home leaves it relative.
-        for data_dir in ("data", "./data", "data/splash", "~nosuchuser-splash/x"):
+        for data_dir in ("data", "./data", "data/plouf", "~nosuchuser-plouf/x"):
             for packaged in (False, True):
                 with self.subTest(data_dir=data_dir, packaged=packaged):
                     result = self.run_paths(packaged, data_dir)
@@ -130,14 +130,14 @@ class PathsTests(unittest.TestCase):
                     self.assertEqual(result.stdout, "")
                     self.assertEqual(
                         result.stderr,
-                        "error: SPLASH_DATA_DIR must be an absolute path, "
+                        "error: PLOUF_DATA_DIR must be an absolute path, "
                         f"not {data_dir!r}\n",
                     )
 
-    def test_splash_refuses_a_relative_splash_data_dir_before_anything(self):
+    def test_plouf_refuses_a_relative_plouf_data_dir_before_anything(self):
         result = subprocess.run(
             [sys.executable, "-I", str(REPO / "install/launcher.py"), "--help"],
-            env={**os.environ, "HOME": str(self.home), "SPLASH_DATA_DIR": "data"},
+            env={**os.environ, "HOME": str(self.home), "PLOUF_DATA_DIR": "data"},
             cwd=self.root,
             capture_output=True,
             text=True,
@@ -146,7 +146,7 @@ class PathsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(
             result.stderr,
-            "error: SPLASH_DATA_DIR must be an absolute path, not 'data'\n",
+            "error: PLOUF_DATA_DIR must be an absolute path, not 'data'\n",
         )
         self.assertEqual(list(self.root.iterdir()), [self.home])
 

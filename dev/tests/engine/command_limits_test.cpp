@@ -33,8 +33,8 @@
 
 namespace {
 
-using namespace splash;
-using splash::test::require;
+using namespace plouf;
+using plouf::test::require;
 
 constexpr uint32_t kChunk = model::ExecutionLimits::prefillTokenBudget;
 constexpr uint64_t kLayerPairs = 534'774'784;

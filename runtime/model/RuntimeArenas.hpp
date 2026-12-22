@@ -24,7 +24,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 inline constexpr uint32_t kLaneCount = ExecutionLimits::maximumBatchWidth;
 // The most rows of a decode lane, its verify block's. A decode step's packed
@@ -36,7 +36,7 @@ inline constexpr uint32_t kDecodeRows = ExecutionLimits::targetVerifyRows;
 inline constexpr uint32_t kDraftRows = ExecutionLimits::draftQueryRows;
 // Per-lane sampling uniforms handed to the sampler each cycle, in the
 // layout of metal/abi/Sampling.h.
-inline constexpr uint32_t kSamplingUniformCount = SPLASH_SAMPLING_UNIFORMS;
+inline constexpr uint32_t kSamplingUniformCount = PLOUF_SAMPLING_UNIFORMS;
 inline constexpr uint32_t kDraftProposalTokens = ExecutionLimits::draftProposalTokens;
 inline constexpr uint32_t kPrefillRows = ExecutionLimits::prefillTokenBudget;
 // A prefill group (QwenTarget::addPrefill): a command of up to this many
@@ -542,7 +542,7 @@ enum class PrefillTensor : uint32_t {
   // layer's convolution and recurrent state, and the auxiliary
   // (PrefillArena::groupCell).
   GroupCell,
-  // Each sequence's rows of the chunk (SplashLaneRows), which the host
+  // Each sequence's rows of the chunk (PloufLaneRows), which the host
   // writes and the attention layers read (ops::AttentionRows).
   LaneLayout,
   Count,
@@ -737,7 +737,7 @@ enum class DecodeTensor : uint32_t {
   // Sampling.h AcceptBatchParams) and the K/V path commit reads.
   RetainedRows,
   AcceptedCount,
-  // Each lane's rows of a step (SplashLaneRows), which the step's selector
+  // Each lane's rows of a step (PloufLaneRows), which the step's selector
   // writes (ops::DraftSelector::addVerifyRows), or a first token's selection.
   LaneLayout,
   DraftInputTokens,
@@ -1099,4 +1099,4 @@ private:
   uint64_t bytes_ = 0;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

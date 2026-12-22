@@ -28,7 +28,7 @@
 #include <system_error>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // A model's records and configurations are kilobytes of JSON: a file past
@@ -272,7 +272,7 @@ template <class Layout> bool readsModelType(const Layout &layout, std::string_vi
   return layout.modelType == type || std::ranges::find(Layout::otherModelTypes, type) != Layout::otherModelTypes.end();
 }
 
-// The refusal of a model of none of the families Splash serves: what tells it
+// The refusal of a model of none of the families Plouf serves: what tells it
 // from the family its config's model type names, or that it names none. Each
 // family is named, and after it the model the README lists for it where that
 // is another name, so a user finds the model they read of.
@@ -708,7 +708,7 @@ constexpr uint32_t kFp8BlockSize = 128;
 // Model Optimizer writes them by default (no weight_scale_encoding); a
 // projection it leaves unquantized loads as Q8_0 or as stored, as --weights
 // says (model/SafetensorsImage.hpp). Its activation and KV cache quantization
-// play no part: the kernels read activations in bf16 and keep Splash's own KV
+// play no part: the kernels read activations in bf16 and keep Plouf's own KV
 // formats.
 void requireModelOptimizerQuantization(NSDictionary *quantization, std::vector<gguf::IntegerScheme> &) {
   const auto requireAlgorithm = [](NSDictionary *entry, const std::string &label) {
@@ -801,7 +801,7 @@ void requireCompressedTensorsQuantization(NSDictionary *quantization, std::vecto
                                       (stated(scheme, @"type") ? requireString(scheme, @"type", label + " type")
                                                                : std::string("rotation")) +
                                       " transform at " + location +
-                                      "; Splash loads transforms at a weight's input or output (weight_input, "
+                                      "; Plouf loads transforms at a weight's input or output (weight_input, "
                                       "weight_output), which its stored values hold");
       }
     }
@@ -873,7 +873,7 @@ void requireCompressedTensorsQuantization(NSDictionary *quantization, std::vecto
     }
     if ((!integer && [weights[@"symmetric"] isEqual:@NO]) || [weights[@"actorder"] isEqual:@"group"] ||
         [weights[@"actorder"] isEqual:@"dynamic"] || [weights[@"actorder"] isEqual:@YES])
-      throw std::invalid_argument(label + " is asymmetric or ordered by activation groups; Splash loads "
+      throw std::invalid_argument(label + " is asymmetric or ordered by activation groups; Plouf loads "
                                   "compressed-tensors weights in their stored column order, asymmetric ones as "
                                   "integers");
   }
@@ -910,7 +910,7 @@ void requireGptqQuantization(NSDictionary *quantization, std::vector<gguf::Integ
     schemes.back().symmetric = flag(@"sym");
     if (flag(@"desc_act") && !flag(@"static_groups") && schemes.back().group)
       throw std::invalid_argument(label + " desc_act: GPTQ ordered by activation groups its columns out of order; "
-                                          "Splash loads GPTQ whose groups' columns are consecutive (desc_act false, "
+                                          "Plouf loads GPTQ whose groups' columns are consecutive (desc_act false, "
                                           "or static_groups)");
   };
   require(quantization, "quantization_config");
@@ -1084,7 +1084,7 @@ OqhManifest readOqh(NSDictionary *config, const TargetLayout &target) {
   if (!config[@"omlx_oqh"]) return {};
   NSDictionary *block = requireObject(config, @"omlx_oqh", "omlx_oqh");
   if (requireWhole(block[@"version"], "omlx_oqh version") != 2)
-    throw std::invalid_argument("unsupported oQh version; Splash reads omlx_oqh version 2");
+    throw std::invalid_argument("unsupported oQh version; Plouf reads omlx_oqh version 2");
   const auto *layout = std::get_if<Qwen4ExpLayout>(&target);
   if (!layout || *layout != kQwen4_35BLayout)
     throw std::invalid_argument("oQh version 2 requires Qwen4-35B-A3B");
@@ -1126,7 +1126,7 @@ void requireQuantization(NSDictionary *config, std::vector<gguf::IntegerScheme> 
     methods += (methods.empty() ? "" : &known == std::end(kQuantizationMethods) - 1 ? " or " : ", ") +
                std::string(known.name);
   throw std::invalid_argument("quantization_config quant_method " + method +
-                              " is no method Splash loads: it loads checkpoints of quant_method " + methods +
+                              " is no method Plouf loads: it loads checkpoints of quant_method " + methods +
                               ", MLX checkpoints (" + std::string(safetensors::kMlxAffineFormats) + ", " +
                               std::string(safetensors::kMlxFloatFormats) +
                               "), unquantized BF16 or F16 checkpoints and supported GGUFs");
@@ -1154,7 +1154,7 @@ DFlashDraftLayout readDraftLayout(NSDictionary *draft, const QwenTargetDimension
   requireNumbers(draft, "checkpoint", "draft config",
                  {{"hidden_size", target.hiddenSize},
                   {"vocab_size", target.vocabularySize},
-                  {"head_dim", SPLASH_DRAFT_HEAD_DIMENSION},
+                  {"head_dim", PLOUF_DRAFT_HEAD_DIMENSION},
                   {"sliding_window", ExecutionLimits::draftContextTokens},
                   {"rms_norm_eps", target.rmsEpsilon}});
   // Its attention heads, a pair the kernels are built for (draftLayout
@@ -1220,10 +1220,10 @@ DFlashDraftLayout readDraftLayout(NSDictionary *draft, const QwenTargetDimension
       throw std::invalid_argument("draft config dflash_config " + std::string(key.UTF8String) +
                                   " is unsupported: the draft kernels run none");
   requireNumbers(flash, "checkpoint", "draft config dflash_config",
-                 {{"conv_group_size", SPLASH_DRAFT_CONVOLUTION_GROUP},
-                  {"conv_kernel_size", SPLASH_DRAFT_CONVOLUTION_TAPS},
-                  {"selector_rank", SPLASH_DRAFT_SELECTOR_RANK},
-                  {"selector_top_k", SPLASH_DRAFT_CANDIDATES},
+                 {{"conv_group_size", PLOUF_DRAFT_CONVOLUTION_GROUP},
+                  {"conv_kernel_size", PLOUF_DRAFT_CONVOLUTION_TAPS},
+                  {"selector_rank", PLOUF_DRAFT_SELECTOR_RANK},
+                  {"selector_top_k", PLOUF_DRAFT_CANDIDATES},
                   {"mask_token_id", target.maskToken}});
   // Scales the draft kernels do not take, 1 where a config states them: its
   // logits' multiplier before any softcap (output_multiplier) and its token
@@ -1329,7 +1329,7 @@ void validateMuseGlimmerVisionConfig(NSDictionary *vision, const ops::VisionLayo
                   {"patch_temporal", ops::kVideoGroupFrames},
                   {"pos_emb_height", layout.positionGridSide},
                   {"pos_emb_width", layout.positionGridSide},
-                  {"layer_norm_eps", SPLASH_MUSE_GLIMMER_VISION_NORM_EPSILON},
+                  {"layer_norm_eps", PLOUF_MUSE_GLIMMER_VISION_NORM_EPSILON},
                   {"video_compression_ratio", layout.videoPool * layout.videoPool}});
   requireEqual(requireString(vision, @"hidden_act", "vision config hidden_act"), "gelu", sourceName(source),
                "vision config hidden_act");
@@ -1342,7 +1342,7 @@ void validateMuseGlimmerVisionConfig(NSDictionary *vision, const ops::VisionLayo
       sourceName(source), "vision config layer_types");
   if (vision[@"rope_parameters"])
     requireNumbers(requireObject(vision, @"rope_parameters", "vision config rope_parameters"), sourceName(source),
-                   "vision config rope_parameters", {{"rope_theta", SPLASH_MUSE_GLIMMER_VISION_ROPE_THETA}});
+                   "vision config rope_parameters", {{"rope_theta", PLOUF_MUSE_GLIMMER_VISION_ROPE_THETA}});
 }
 
 // The vision tower's config, config.json's vision_config, which the
@@ -1376,7 +1376,7 @@ void validateVisionConfig(NSDictionary *vision, const ops::VisionLayout &layout,
                     {"mlp_ratio", double(layout.intermediateSize) / layout.hiddenSize},
                     {"projection_hidden_dim", layout.mergedHiddenSize},
                     {"posemb_grid_size", layout.positionGridSide},
-                    {"layer_norm_eps", SPLASH_INKLING_VISION_NORM_EPSILON}});
+                    {"layer_norm_eps", PLOUF_INKLING_VISION_NORM_EPSILON}});
     // Its patches' side and merge, which transformers stores as patch_size
     // and spatial_merge_size, the release's names its aliases: either, or
     // both alike.
@@ -1404,7 +1404,7 @@ void validateVisionConfig(NSDictionary *vision, const ops::VisionLayout &layout,
                      "vision config rope_type");
       if (rope[@"rope_theta"])
         requireNumbers(rope, sourceName(source), "vision config rope_parameters",
-                       {{"rope_theta", SPLASH_INKLING_VISION_ROPE_THETA}});
+                       {{"rope_theta", PLOUF_INKLING_VISION_ROPE_THETA}});
     }
     return;
   }
@@ -1578,7 +1578,7 @@ bool ModelDescriptor::valid() const noexcept {
                 (ropeScaling.originalContextTokens == layout.nativeContextTokens &&
                  capabilities.maximumContextTokens <= layout.yarnContextTokens)) &&
                capabilities.sparseKv == sparseKvShape(layout) &&
-               (!capabilities.sparseKv || capabilities.sparseKv->blockTokens == SPLASH_ATTENTION_BLOCK_TOKENS) &&
+               (!capabilities.sparseKv || capabilities.sparseKv->blockTokens == PLOUF_ATTENTION_BLOCK_TOKENS) &&
                vision.tower == layout.visionTower && vision.outputHiddenSize == layout.hiddenSize &&
                capabilities.imagePatchPixels == vision.patchSize && capabilities.videoPool == vision.videoPool &&
                layout.hiddenSize == draft.hiddenSize &&
@@ -1689,13 +1689,13 @@ std::optional<std::string> kvFormatRefusal(const ModelDescriptor &model, kv::For
       trained += (trained.empty() ? "" : " and ") + std::string(family.family);
   });
   return "--kv-format " + std::string(kv::formatName(format)) +
-         (trained.empty() ? " is no KV format Splash serves" : " is the KV format " + trained + " was trained with") +
+         (trained.empty() ? " is no KV format Plouf serves" : " is the KV format " + trained + " was trained with") +
          "; " + std::string(model.family()) + " takes " + kv::formatChoices(model.kvFormats());
 }
 
 namespace {
 
-// A PEFT LoRA adapter's configuration, of the plain kind Splash applies: a
+// A PEFT LoRA adapter's configuration, of the plain kind Plouf applies: a
 // rank and alpha for every module, or a module's own from rank_pattern and
 // alpha_pattern, B (A x) alone. A variant that changes what a module
 // computes (DoRA, a bias) or what the adapter holds beside its modules is
@@ -1711,7 +1711,7 @@ LoraAdapterLayout describeLoraAdapter(NSDictionary *config) {
       requireBoolean(config, @"init_lora_weights", label + " init_lora_weights");
     } else if (![@[@"gaussian", @"eva", @"orthogonal", @"mica", @"nora"] containsObject:[init lowercaseString]]) {
       throw std::invalid_argument("unsupported LoRA init_lora_weights: export a standard PEFT LoRA adapter "
-                                  "for the original base model before loading it in Splash");
+                                  "for the original base model before loading it in Plouf");
     }
   }
   const auto set = [&](NSString *key) {
@@ -1726,9 +1726,9 @@ LoraAdapterLayout describeLoraAdapter(NSDictionary *config) {
   };
   // Every such key the adapter sets, named at once; PEFT's target_parameters
   // are the routed experts' fused weights (a MoE's mlp.experts), on which
-  // Splash runs no update. layers_to_transform and layers_pattern are none:
+  // Plouf runs no update. layers_to_transform and layers_pattern are none:
   // they choose the layers PEFT trains, whose modules alone the adapter's
-  // file holds, and the file's modules are what Splash applies.
+  // file holds, and the file's modules are what Plouf applies.
   std::string variants;
   for (NSString *key in @[@"use_dora", @"bias", @"lora_bias", @"fan_in_fan_out",
                          @"modules_to_save", @"use_qalora", @"trainable_token_indices",
@@ -1743,14 +1743,14 @@ LoraAdapterLayout describeLoraAdapter(NSDictionary *config) {
           for (id parameter in (NSArray *)parameters)
             if ([parameter isKindOfClass:[NSString class]]) list += (list.empty() ? "" : ", ") + std::string([parameter UTF8String]);
         named += " (" + (list.empty() ? std::string("parameters") : list) +
-                 ": LoRA of routed experts, which Splash runs none of; it applies lm_head and the decoder layers' "
+                 ": LoRA of routed experts, which Plouf runs none of; it applies lm_head and the decoder layers' "
                  "self_attn q_proj, k_proj, v_proj, o_proj and gate_proj, linear_attn in_proj_qkv, in_proj_z, "
                  "in_proj_b, in_proj_a and out_proj, mlp gate_proj, up_proj and down_proj, and mlp.shared_expert's)";
       }
       variants += (variants.empty() ? "" : ", ") + named;
     }
   if (!variants.empty())
-    throw std::invalid_argument("the LoRA adapter sets " + variants + ", which Splash does not apply");
+    throw std::invalid_argument("the LoRA adapter sets " + variants + ", which Plouf does not apply");
   const double rank = requireNumber(config[@"r"], label + " r").doubleValue;
   const double alpha = requireNumber(config[@"lora_alpha"], label + " lora_alpha").doubleValue;
   if (rank < 1 || rank > LoraAdapterLayout::kMaximumRank || rank != std::floor(rank) || !std::isfinite(alpha) ||
@@ -1781,7 +1781,7 @@ LoraAdapterLayout describeLoraAdapter(NSDictionary *config) {
             return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '.';
           }))
         throw std::invalid_argument("the LoRA adapter's " + std::string(key.UTF8String) + " key \"" + text +
-                                    "\" is not a module name Splash matches");
+                                    "\" is not a module name Plouf matches");
       take(text, requireNumber(((NSDictionary *)value)[name], label + " " + key.UTF8String + " " + text).doubleValue);
     }
   };
@@ -1827,7 +1827,7 @@ ModelDescriptor inspectModelRoot(const std::filesystem::path &root) {
       // (model/LoraAdapter.hpp): a family whose layers hold others takes
       // none (QwenTargetDimensions::loraAdapters).
       if (!std::visit([](const auto &layout) { return layout.loraAdapters; }, result.target))
-        throw std::invalid_argument("Splash applies no LoRA adapter to " + std::string(result.family()));
+        throw std::invalid_argument("Plouf applies no LoRA adapter to " + std::string(result.family()));
       result.lora = loraAdapterLayout(root / "lora");
     }
     return result;
@@ -1897,4 +1897,4 @@ void checkVisionSource(std::string_view targetFormat, std::string_view visionFor
 
 std::span<const std::string_view> visionTensorPrefixes() noexcept { return vision::kCheckpointPrefixes; }
 
-} // namespace splash::model
+} // namespace plouf::model

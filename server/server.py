@@ -539,7 +539,7 @@ class FrontendHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def version_string(self):
-        return "Splash"
+        return "Plouf"
 
     def do_GET(self):
         self._dispatch("GET")
@@ -600,7 +600,7 @@ class FrontendHandler(BaseHTTPRequestHandler):
                 "id": name,
                 "object": "model",
                 "created": 0,
-                "owned_by": "splash",
+                "owned_by": "plouf",
                 "max_model_len": self.app.max_context,
                 "context_length": self.app.max_context,
                 "vision": self.app.vision,
@@ -1034,7 +1034,7 @@ class FrontendHandler(BaseHTTPRequestHandler):
         # chat and text completion streams until the request starts, the
         # Responses stream once output has begun.
         self.start_event_stream()
-        self._write_sse(b": splash-keepalive\n\n")
+        self._write_sse(b": plouf-keepalive\n\n")
 
     def guarded_stream(self, job, run, send_error):
         """Run a dialect's stream. A failure cancels the job; once the
@@ -1345,7 +1345,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "model_root",
         metavar="MODEL_DIRECTORY",
-        help="the directory of a model Splash prepared, or a selection link to "
+        help="the directory of a model Plouf prepared, or a selection link to "
         "one: the server holds and serves the directory it names at startup",
     )
     parser.add_argument(
@@ -1355,7 +1355,7 @@ def parse_args(argv=None):
         metavar="OWNER/REPO",
     )
     parser.add_argument("--port", type=int, default=serve_options.DEFAULT_PORT)
-    parser.add_argument("--binary", default=str(ROOT / "build" / "splash"))
+    parser.add_argument("--binary", default=str(ROOT / "build" / "plouf"))
     # The launcher's, not a serve option: where the app follows a start and
     # reads why one failed (serve_record).
     parser.add_argument("--serve-record", type=Path, metavar="PATH")
@@ -1431,7 +1431,7 @@ def _stop_with(pid):
     """Stops the server with SIGTERM once process `pid` has ended: one stop,
     which a server already stopping ignores.
 
-    The desktop app passes its own process ID as SPLASH_APP_PID, so a model
+    The desktop app passes its own process ID as PLOUF_APP_PID, so a model
     it started gives its memory back when the app crashes, rather than at
     the app's next launch. A process already gone stops the server at once:
     kqueue returns its watch at once, as an error event.
@@ -1453,20 +1453,18 @@ def _stop_with(pid):
 
 def _thinking_end(tokenizer, text, chat_format):
     """The tokens of --thinking-end-text (thinking_end_tokens). The app
-    passes its one Thinking end text to every model it starts (SPLASH_APP_PID)
+    passes its one Thinking end text to every model it starts (PLOUF_APP_PID)
     whose thinking a budget caps: a Qwen model's, whose prompt opens it
     (ChatFormat.prompt_switches_reasoning), the one the app gave it alone
     before, and Inkling 2's and Flint's, which open their own. One of those two
     whose tokenizer cannot end thinking with the text starts without it, its
     close alone ending thinking, and says why in one line, so that a text
     written for a Qwen model never stops it from starting. A text a Qwen model
-    cannot use stops its start, as does one given to splash serve itself."""
+    cannot use stops its start, as does one given to plouf serve itself."""
     try:
         return thinking_end_tokens(tokenizer, text, chat_format)
     except ThinkingEndError as error:
-        if chat_format.prompt_switches_reasoning or not os.environ.get(
-            "SPLASH_APP_PID"
-        ):
+        if chat_format.prompt_switches_reasoning or not os.environ.get("PLOUF_APP_PID"):
             raise
         print_status(
             f"Warning · the Thinking end text is left out: {error}", error=True
@@ -1497,7 +1495,7 @@ def _drain(server, backend, seconds):
         finally:
             server.shutdown()
 
-    threading.Thread(target=finish, name="splash-drain", daemon=True).start()
+    threading.Thread(target=finish, name="plouf-drain", daemon=True).start()
     server.serve_forever()
 
 
@@ -1543,7 +1541,7 @@ def main():
         # The launcher blocks both across its exec: one sent while this module
         # imported arrives here and ends the startup cleanly.
         signal.pthread_sigmask(signal.SIG_UNBLOCK, (signal.SIGINT, signal.SIGTERM))
-        if app := os.environ.get("SPLASH_APP_PID"):
+        if app := os.environ.get("PLOUF_APP_PID"):
             _stop_with(int(app))
         _raise_descriptor_limit()
         # The requests the server and the engine admit at once.

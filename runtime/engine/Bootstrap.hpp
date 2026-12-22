@@ -18,7 +18,7 @@
 #include <string_view>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 enum class RuntimeBootstrapStage {
     ResourceAssembly,
@@ -216,4 +216,4 @@ private:
     std::function<double()> loopMaxTick_;
 };
 
-}  // namespace splash::engine
+}  // namespace plouf::engine

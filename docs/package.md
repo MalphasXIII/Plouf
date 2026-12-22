@@ -15,27 +15,27 @@ make package-check RELEASE_VERSION=$VERSION
 ```
 
 `make package` writes the runtime archive,
-`dist/splash-<version>-arm64-macos26.tar.gz`, its checksum beside it
-(`<archive>.sha256`) and the formula, `dist/splash.rb`; `make package-bottle`
+`dist/plouf-<version>-arm64-macos26.tar.gz`, its checksum beside it
+(`<archive>.sha256`) and the formula, `dist/plouf.rb`; `make package-bottle`
 adds the bottle to `dist/` and its block to the formula. These commands do not
 publish. Build bottles on the oldest supported macOS. Bottle/check commands use
 a temporary tap and remove their installation; they refuse to replace an
-existing Splash installation. The install check requires a poured bottle and
+existing Plouf installation. The install check requires a poured bottle and
 runs the bundled launcher without a compiler or separate Python installation.
 
 To publish, make the archive and the bottle from a clean checkout of the
 verified release commit, its notes committed: a release carries only an
 archive whose `release.json` says `make package` built it from a clean
-checkout of that commit. Tag that commit in `incoai/splash` with the version
+checkout of that commit. Tag that commit in `MalphasXIII/Plouf` with the version
 (no `v` prefix), preserving existing history and tags, and make the release
 with `make release-app` ([releases](#releases)). Its folder carries the runtime
 archive, its `.sha256` file and the bottle beside the desktop app's disk images
-and appcast, and `dist/splash.rb` as `Formula/splash.rb`, which the pull
-request in `incoai/homebrew-tap` takes beside the app's cask; the formula's
+and appcast, and `dist/plouf.rb` as `Formula/plouf.rb`, which the pull
+request in `MalphasXIII/homebrew-tap` takes beside the app's cask; the formula's
 URLs must point to the published release assets. After the tap update merges,
 verify a fresh install and an upgrade from the previous release through the
 public tap, including a real model request and preservation of user data. Run
-`brew audit --strict --online incoai/tap/splash`.
+`brew audit --strict --online MalphasXIII/tap/plouf`.
 
 Before publishing, verify that the models the README names and the draft
 repositories of `families.FAMILIES` are publicly accessible. Check the installed
@@ -45,7 +45,7 @@ is not an installation check.
 The runtime package allowlists engine, Python, server and launcher files; tests,
 benchmarks and developer documents are excluded. It ships its modules'
 bytecode, compiled at the build, as the runtime writes none and each process
-would otherwise compile what it imports (a one-shot `splash --version` starts
+would otherwise compile what it imports (a one-shot `plouf --version` starts
 in 47 ms instead of 170, the server's imports take 0.53 s instead of 1.14); it
 is checked by no time stamp, as the signed runtime's sources never change, and
 each build writes the same bytes. User model links survive upgrades; downloads
@@ -53,17 +53,17 @@ remain in the Hugging Face cache.
 
 ## Desktop app
 
-`app/` is the Splash desktop app, a SwiftUI app for the Mac distributed as a
+`app/` is the Plouf desktop app, a SwiftUI app for the Mac distributed as a
 disk image:
 
 ```sh
-make app RELEASE_VERSION=$VERSION   # dist/Splash.app, signed ad hoc
-make dmg RELEASE_VERSION=$VERSION   # and dist/Splash-<version>.dmg
+make app RELEASE_VERSION=$VERSION   # dist/Plouf.app, signed ad hoc
+make dmg RELEASE_VERSION=$VERSION   # and dist/Plouf-<version>.dmg
 ```
 
 `dev/tools/package_app.py` builds the app with `swift build`, puts the runtime
 `make package` ships, staged by the same function, under
-`Contents/Resources/splash`, signs each of its Mach-O files and then the app,
+`Contents/Resources/plouf`, signs each of its Mach-O files and then the app,
 and verifies them. Without `SIGN_IDENTITY` the signature is ad hoc, without the
 hardened runtime, which cannot load the wheels' libraries under an ad hoc
 signature: such a disk image is for local testing, opened with Open Anyway in
@@ -73,15 +73,15 @@ only a release is notarized ([releases](#releases)).
 
 The app adds no second way to serve. It runs the packaged runtime's own
 commands, each in a process group of its own, as a terminal runs a foreground
-job, with its output appended to a log in `~/Library/Logs/Splash`:
+job, with its output appended to a log in `~/Library/Logs/Plouf`:
 `install/models.py --model ID prepare --json-progress` downloads a model, and
-`splash serve --model ID --port PORT --offline` serves an installed one, with
+`plouf serve --model ID --port PORT --offline` serves an installed one, with
 the launch options picked in the app that differ from the server's defaults,
 ready once that process's [serve record](server.md#serve-record) says it is,
 which the app reads in its own home's Application Support, the account's
 whatever `HOME` says, and so runs the runtime's commands with that home as
 their `HOME`, where a packaged runtime keeps its locks and serve records
-(`install/paths.py`), whatever data directory `SPLASH_DATA_DIR` names,
+(`install/paths.py`), whatever data directory `PLOUF_DATA_DIR` names,
 or that it already starts a failed engine again, which the Server shows as
 recovering; while the engine warms up,
 the record counts its steps, and the Server shows them with why the first
@@ -96,16 +96,16 @@ and the Chat's composer start and switch them too. The toolbar's switch
 opens the Chat, whose sidebar of conversations ⌘B hides, and the Server's
 button at its end the Server: it shows the model that runs, a spinner while
 one starts and a ring for a download's progress. Models, locks and
-downloads are the ones a packaged `splash` uses, in `~/Library/Application
-Support/Splash`, its models in the data directory `SPLASH_DATA_DIR` names where
+downloads are the ones a packaged `plouf` uses, in `~/Library/Application
+Support/Plouf`, its models in the data directory `PLOUF_DATA_DIR` names where
 it names one, and the Hugging Face cache, where the user's login shell has
-them: as it launches, the app reads that shell's `SPLASH_DATA_DIR` and Hugging
+them: as it launches, the app reads that shell's `PLOUF_DATA_DIR` and Hugging
 Face variables, the cache's and the token's among them, for every program it
-runs, and stops, saying why, where `SPLASH_DATA_DIR` names no absolute path,
+runs, and stops, saying why, where `PLOUF_DATA_DIR` names no absolute path,
 which every program of the runtime refuses. The app offers
 `install/suggested-models.tsv`, per model the variant meant for the Mac's
 memory with its download size and a few words about the model, and starts
-coding agents with `splash AGENT --port PORT`, typed into a new terminal of the
+coding agents with `plouf AGENT --port PORT`, typed into a new terminal of the
 window's drawer in the folder the agents work in, the last one chosen, whose
 environment holds the running server's API key. The app keeps the launch options in
 \`LaunchOption.all\`. It sets the model and offline mode itself. The command
@@ -126,7 +126,7 @@ Enter `owner/repo` or paste the Hugging Face repository URL for a
 append its path, for example `owner/repo:de/peft`. The menu also lists
 previous downloads so other models can reuse them.
 
-A successful download selects the folder for that model. Splash checks
+A successful download selects the folder for that model. Plouf checks
 compatibility with the target when it next starts. To undo the choice,
 select **None** for LoRA or **Automatic** for the draft. **Choose Chat
 Template…** selects a Jinja file. Local GGUFs can also use a vision projector.
@@ -149,7 +149,7 @@ Options → Advanced → Inference** includes Loop for supported models.
 A Qwen4-35B-A3B start fetches the selected [loop adapter](models.md#loop-adapters)
 before starting offline.
 
-**Energy Mode** sets \`--gpu-share\` for Splash. High Performance (the default)
+**Energy Mode** sets \`--gpu-share\` for Plouf. High Performance (the default)
 allows 100% of GPU time, Balanced 75% and Power Saver 50%. The change reaches
 the running server at once through `POST /v1/gpu-share`, and asks no
 restart, unless the server refuses it, as an earlier version's does, when it
@@ -160,21 +160,21 @@ needs (`ServeOption.needs`), the options none of its models can use and the
 context they serve; a model's family is its assembly record's, and a model
 whose family is not known yet gets every option. It offers only the models of
 those families: one of another, which a newer or development build installs
-into the models folder every Splash on the Mac shares, could only fail to
+into the models folder every Plouf on the Mac shares, could only fail to
 start. The API key reaches the server as
-`SPLASH_API_KEY`, from the Keychain, which takes it as its field is left or
+`PLOUF_API_KEY`, from the Keychain, which takes it as its field is left or
 a start uses it, and nothing starts while the Keychain does not give it. Copy
 API Address gives the loopback address, or, while the server listens on all
 networks, this Mac's `.local` name, which the app then adds to its Host
 names. The server
 stops as SIGTERM stops it once the app has ended, by a crash too, since the app
-passes its process ID as `SPLASH_APP_PID`; the app's next launch stops one still
+passes its process ID as `PLOUF_APP_PID`; the app's next launch stops one still
 running, as it does a download, by the process ID and start time it keeps. An
 app before 1.6 kept the ID alone, and the server's port: the next launch stops
 that server if the ID still holds the port's lock, and that download if the ID
 still runs the download command above; it leaves any other process alone and
 forgets the record. It serves model files on this Mac
-the user adds with `splash serve --model local/NAME
+the user adds with `plouf serve --model local/NAME
 --model-dir PATH`, NAME being the file's or folder's name made a repository
 name, with the file options chosen in the model’s menu, and at
 launch it runs `install/cached.py`. Since it starts models `--offline`, an
@@ -205,7 +205,7 @@ has it, the log keeping the starts before it; one that failed for want of
 memory offers the start that would fit, under a memory limit that holds the
 model or with the context length on Auto. Its chat is its own, not the chat page: it streams
 `/v1/chat/completions` and keeps each conversation as a JSON file in
-`~/Library/Application Support/Splash/Chats`, its attachments as files of their
+`~/Library/Application Support/Plouf/Chats`, its attachments as files of their
 own in that folder's `Attachments`, so a conversation outlives a switch of
 models. A message attaches images and PDFs, a PDF shown by its name and pages,
 where the model takes them, and is held back where the limits `/v1/models`
@@ -241,17 +241,17 @@ where it would cut off requests the model is answering, a download or a program
 a terminal runs; one from a script, the system as it logs out, a signal or an
 update quits at once. Its icon is `app/AppIcon.icon`, an Icon Composer document
 `actool` compiles, which needs the full Xcode; its mark, three arcs of water
-springing from a rippled surface, is the menu bar's too (`SplashMark`), and the
+springing from a rippled surface, is the menu bar's too (`PloufMark`), and the
 chat page's (`server/favicon.svg`). `make check-app` runs its tests, one at a
-time; with `SPLASH_RUNTIME` naming a packaged runtime and `SPLASH_APP_MODELS`
+time; with `PLOUF_RUNTIME` naming a packaged runtime and `PLOUF_APP_MODELS`
 installed models, they also drive the app end to end and, with
-`SPLASH_APP_SNAPSHOTS`, render its windows to that folder.
+`PLOUF_APP_SNAPSHOTS`, render its windows to that folder.
 
 ### Updates
 
 The app updates itself with [Sparkle](https://sparkle-project.org), the
 release `app/Package.swift` pins. It checks the appcast of the latest GitHub
-release, `https://github.com/incoai/splash/releases/latest/download/appcast.xml`
+release, `https://github.com/MalphasXIII/Plouf/releases/latest/download/appcast.xml`
 (`APPCAST_URL` in `dev/tools/package_app.py`), a URL every app shipped keeps,
 and opens a disk image it downloads only once it has checked who signed it:
 the release key, an EdDSA key whose public half is `SPARKLE_PUBLIC_KEY` there,
@@ -267,9 +267,9 @@ The release key is made once, on the Mac that publishes releases, with the
 tools `swift build` unpacks into `app/.build/artifacts/sparkle/Sparkle/bin`:
 
 ```sh
-app/.build/artifacts/sparkle/Sparkle/bin/generate_keys --account ai.inco.splash
-app/.build/artifacts/sparkle/Sparkle/bin/generate_keys --account ai.inco.splash \
-    -x /Volumes/OFFLINE/splash-release-key
+app/.build/artifacts/sparkle/Sparkle/bin/generate_keys --account io.github.malphasxiii.plouf
+app/.build/artifacts/sparkle/Sparkle/bin/generate_keys --account io.github.malphasxiii.plouf \
+    -x /Volumes/OFFLINE/plouf-release-key
 ```
 
 The first keeps the private key in the login keychain and prints the public
@@ -277,7 +277,7 @@ one, which goes into `SPARKLE_PUBLIC_KEY`, and into `RELEASE_KEY` in
 `dev/tests/tools/test_package_app.py`, which holds it to that value, as every
 app shipped keeps it; the second exports the private key for a backup kept
 offline, such as on an encrypted drive, never in the checkout;
-`generate_keys --account ai.inco.splash -f FILE` imports it on another Mac. A
+`generate_keys --account io.github.malphasxiii.plouf -f FILE` imports it on another Mac. A
 lost key can be replaced with a new one: the apps shipped also take a disk
 image the same team signed, if its app carries the new key's public half and
 the new key signed it in the appcast (Sparkle's key rotation). With both the
@@ -285,7 +285,7 @@ key and that team's Developer ID lost, they update no more.
 
 Each release carries `appcast.xml` beside its disk images, which
 `make release-app` writes ([releases](#releases)) with `dev/tools/appcast.py`:
-Sparkle's `generate_appcast` offers `Splash-<version>.dmg` from the release
+Sparkle's `generate_appcast` offers `Plouf-<version>.dmg` from the release
 tagged `<version>`, with `RELEASE_NOTES`, a Markdown file, and what it reads
 from the app in the disk image: the build number Sparkle compares
 (`CFBundleVersion`), the version it shows and `LSMinimumSystemVersion`. It
@@ -313,7 +313,7 @@ git tag -a $VERSION -m $VERSION    # on the release commit
 make release-app RELEASE_VERSION=$VERSION \
     RELEASE_NOTES=docs/release-notes/$VERSION.md \
     SIGN_IDENTITY="Developer ID Application: NAME (TEAMID)" \
-    NOTARY_PROFILE=splash-notary
+    NOTARY_PROFILE=plouf-notary
 ```
 
 `make release-app` (`dev/tools/release_app.py`) first lists what keeps the
@@ -330,7 +330,7 @@ While a renewed certificate and the one it renews are both valid, their
 identities share a name, and `SIGN_IDENTITY` is the SHA-1 that
 `security find-identity -v -p codesigning` lists for the one to sign with.
 
-It signs `dist/Splash.app` with the hardened runtime and a secure timestamp,
+It signs `dist/Plouf.app` with the hardened runtime and a secure timestamp,
 runs the notary service's checks on it (`syspolicy_check notary-submission`),
 which warn of each Mach-O file in `Resources` and stop the release on anything
 worse, notarizes it and staples its ticket, builds the disk image from it, then
@@ -343,24 +343,24 @@ team its signature names, stopping unless it is `SIGN_IDENTITY`'s. A run that
 stops once it has begun keeps what it made, the notary logs among it, in a
 folder it names.
 
-It writes `dist/release/<version>` and uploads nothing: `Splash-<version>.dmg`
-and the same file as `Splash.dmg`, which
-`https://github.com/incoai/splash/releases/latest/download/Splash.dmg` names,
+It writes `dist/release/<version>` and uploads nothing: `Plouf-<version>.dmg`
+and the same file as `Plouf.dmg`, which
+`https://github.com/MalphasXIII/Plouf/releases/latest/download/Plouf.dmg` names,
 the command line's archive, `.sha256` file and bottle, `SHA256SUMS` of the disk
 images and archives, `appcast.xml`, `notes.md`, the notary logs and, unless it
-is a release candidate, `Formula/splash.rb` and `Casks/splash-app.rb` for
-`incoai/homebrew-tap`. The cask's `zap` removes the app's chats, logs, caches
+is a release candidate, `Formula/plouf.rb` and `Casks/plouf-app.rb` for
+`MalphasXIII/homebrew-tap`. The cask's `zap` removes the app's chats, logs, caches
 and settings, not the models, locks and runtime the command line keeps in
-`~/Library/Application Support/Splash`, nor the Hugging Face cache. It prints
+`~/Library/Application Support/Plouf`, nor the Hugging Face cache. It prints
 what publishing takes, from the folder, so that a copy of it can be published
-from another Mac, one with `gh` signed in with write access to `incoai/splash`
-and `incoai/homebrew-tap`, and Homebrew with `incoai/tap` tapped: the tag, a
-draft release of the folder's files, published once its `Splash.dmg` opens on
+from another Mac, one with `gh` signed in with write access to `MalphasXIII/Plouf`
+and `MalphasXIII/homebrew-tap`, and Homebrew with `MalphasXIII/tap` tapped: the tag, a
+draft release of the folder's files, published once its `Plouf.dmg` opens on
 a clean Mac, and the tap's pull request.
 
 `DRY_RUN=1` rehearses a release without a tag, Developer ID, notary
 credentials or release key. It lists what would stop the release, at its start
-and its end, replaces `dist/Splash.app` with an ad hoc build, runs the notary
+and its end, replaces `dist/Plouf.app` with an ad hoc build, runs the notary
 service's checks on it, prints the commands it leaves out, the signature of the
 app's 70-odd files as one, and writes `dist/release/<version>-dry-run`,
 replacing an earlier one, which a release never reads. That folder has no
@@ -381,7 +381,7 @@ The setup, once, on a personal Apple Developer account:
    app-specific password from account.apple.com:
 
    ```sh
-   xcrun notarytool store-credentials splash-notary --apple-id EMAIL --team-id TEAMID
+   xcrun notarytool store-credentials plouf-notary --apple-id EMAIL --team-id TEAMID
    ```
 
    `--key AuthKey_ID.p8 --key-id ID --issuer UUID` in place of `--apple-id`
@@ -401,8 +401,8 @@ under the legal name the organization enrolled with. Its Account Holder
 creates it from a certificate signing request made on the Mac that signs, not
 as a cloud-managed certificate, whose private key stays with Apple, and
 exports its `.p12`. The notary credentials are stored for the organization's
-team under a profile of their own, such as `splash-notary-inco`, which keeps
-the personal one. The bundle ID, `ai.inco.splash`, the release key, which
+team under a profile of their own, such as `plouf-notary-inco`, which keeps
+the personal one. The bundle ID, `io.github.malphasxiii.plouf`, the release key, which
 moves with its backup to the Mac that publishes, and `APPCAST_URL` must not
 change: the apps shipped know the app by them.
 
@@ -415,9 +415,9 @@ swap and Gatekeeper pre-scan, as its installer is still the personal team's,
 so the first launch may show Verifying; later updates are the organization's
 alone. Some of what macOS grants the app is tied to its team and is asked for
 once more. Anyone who saved an API key is asked, at the first launch of the
-organization's app, to let Splash read it: Always Allow ends it, Allow asks
+organization's app, to let Plouf read it: Always Allow ends it, Allow asks
 again at each launch, and Deny keeps models from starting until Try Again or
-until the Splash item is removed in Keychain Access. So is access to model
+until the Plouf item is removed in Keychain Access. So is access to model
 files in Desktop, Documents, Downloads or on other disks and, with the
 firewall on and Listen on All Networks, to accept connections. The first
 organization release's notes say so.
@@ -428,16 +428,16 @@ with the last personal release, an API key saved and a model added from
 Downloads or another disk, point Sparkle at its appcast:
 
 ```sh
-defaults write ai.inco.splash SUFeedURL \
-    https://github.com/incoai/splash/releases/download/x.y.z-rc.1/appcast.xml
+defaults write io.github.malphasxiii.plouf SUFeedURL \
+    https://github.com/MalphasXIII/Plouf/releases/download/x.y.z-rc.1/appcast.xml
 ```
 
 Check for Updates… then installs it and relaunches; each prompt comes once, and
-the model serves. `defaults delete ai.inco.splash SUFeedURL` ends the
+the model serves. `defaults delete io.github.malphasxiii.plouf SUFeedURL` ends the
 rehearsal, and `x.y.z` follows once it passes.
 
 Before publishing, check that a release carries the intended team:
-`make release-app` prints it, and `codesign -dv dist/Splash.app` shows it as
+`make release-app` prints it, and `codesign -dv dist/Plouf.app` shows it as
 `TeamIdentifier`. Do not revoke the personal certificate: every app it signed
 would stop opening; left to expire, its releases keep opening by their secure
 timestamp. Keep its `.p12` offline until then, as a disk image it signs is the
@@ -452,7 +452,7 @@ repository:
 
 ```sh
 make package RELEASE_VERSION=$VERSION
-make publish-test RELEASE_VERSION=$VERSION TEST_RELEASE_REPO=owner/splash-releases
+make publish-test RELEASE_VERSION=$VERSION TEST_RELEASE_REPO=owner/plouf-releases
 ```
 
 `make publish-test` (`dev/tools/publish_test.py`) uploads the archive, its
@@ -461,16 +461,16 @@ names this version, to `TEST_RELEASE_REPO` with the developer's own
 `hf auth login`, creating the repository as a private one if it does not
 exist; `publish_test.py --no-latest` uploads without moving `latest`. It
 prints the command testers run with a read token for the repository in
-`SPLASH_TOKEN`: curl reads the token's header from its standard input, so the
+`PLOUF_TOKEN`: curl reads the token's header from its standard input, so the
 token is in no command line or URL. After `--no-latest`, the command names this
-version in `SPLASH_VERSION`. The installer requires an Apple Silicon Mac on
+version in `PLOUF_VERSION`. The installer requires an Apple Silicon Mac on
 macOS 26.4 or newer. It downloads the version `latest` names, or
-`SPLASH_VERSION`, checks its SHA-256, unpacks it under
-`~/Library/Application Support/Splash/app`, points `current` at it, writes a
-`splash` command into `/opt/homebrew/bin` or `/usr/local/bin` when writable,
-else `~/.local/bin` (`SPLASH_BIN_DIR` chooses), and removes older versions. It
-refuses to replace a `splash` command it did not write, and to switch versions
+`PLOUF_VERSION`, checks its SHA-256, unpacks it under
+`~/Library/Application Support/Plouf/app`, points `current` at it, writes a
+`plouf` command into `/opt/homebrew/bin` or `/usr/local/bin` when writable,
+else `~/.local/bin` (`PLOUF_BIN_DIR` chooses), and removes older versions. It
+refuses to replace a `plouf` command it did not write, and to switch versions
 while a server runs. Running it again upgrades; installed models stay. To try
 an archive before uploading it, serve `dist/` (`python3 -m http.server`) and
-run the installer with `SPLASH_BASE_URL` naming that server, `SPLASH_VERSION`
-and any `SPLASH_TOKEN`.
+run the installer with `PLOUF_BASE_URL` naming that server, `PLOUF_VERSION`
+and any `PLOUF_TOKEN`.

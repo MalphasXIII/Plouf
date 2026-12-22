@@ -12,7 +12,7 @@
 #include <span>
 #include <stdexcept>
 
-namespace splash::video {
+namespace plouf::video {
 
 // A file the decoder reads but cannot take as a video: one AVFoundation
 // cannot open, or that holds no video track, no frame, or a frame it cannot
@@ -51,4 +51,4 @@ struct Frame final {
 void decode(const std::filesystem::path &path, std::span<const uint64_t> indices,
             const std::function<void(const Frame &)> &take);
 
-} // namespace splash::video
+} // namespace plouf::video

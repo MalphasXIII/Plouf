@@ -28,7 +28,7 @@
 #include <utility>
 #include <variant>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 uint8_t hexNibble(char value) {
@@ -556,7 +556,7 @@ std::array<uint8_t, 32> parseSha256(std::string_view value) {
 
 std::string startMemoryRefusal(std::string_view why) {
   return "not enough free memory to start (" + std::string(why) +
-         "): close other applications for the best performance, or pass --max-memory to limit Splash's memory";
+         "): close other applications for the best performance, or pass --max-memory to limit Plouf's memory";
 }
 
 void requireLoadedModel(const model::LoadedModel &loaded) {
@@ -614,7 +614,7 @@ std::string persistentCacheNamespace(const RuntimeCacheIdentity &identity,
   const model::GdnStateLayout &gdn = states.target;
   const model::DraftStateLayout &draft = states.draft;
   std::ostringstream canonical;
-  canonical << "splash-persistent-cache-v" << kPersistentCacheFormat << '\n'
+  canonical << "plouf-persistent-cache-v" << kPersistentCacheFormat << '\n'
             << identity.modelLayoutSha256 << '\n'
             << "kv " << kv::kPageTokens << ' ' << kv.attentionLayers << ' ' << kv.kvHeads << ' '
             << kv.headDimension << ' ' << kv::formatName(kv.format)
@@ -622,10 +622,10 @@ std::string persistentCacheNamespace(const RuntimeCacheIdentity &identity,
             // caches they wrote.
             << (kv.valuesTokenMajor ? " values-token-major" : "");
   // A block index's pooled keys (kv::Layout::indexDimension), bf16, one a
-  // block of SPLASH_ATTENTION_BLOCK_TOKENS tokens. A change to how a block's
+  // block of PLOUF_ATTENTION_BLOCK_TOKENS tokens. A change to how a block's
   // key is pooled, normalized or rotated changes this line.
   if (kv.indexDimension)
-    canonical << " index " << kv.indexDimension << " bf16 block " << SPLASH_ATTENTION_BLOCK_TOKENS;
+    canonical << " index " << kv.indexDimension << " bf16 block " << PLOUF_ATTENTION_BLOCK_TOKENS;
   // A sliding window (kv::Layout::windowTokens), which also orders a page's
   // regions in its slot (kv::Layout::region) and labels a slot with its
   // page's form (KvSlotLabel). A layout without one keeps the line it had.
@@ -642,15 +642,15 @@ std::string persistentCacheNamespace(const RuntimeCacheIdentity &identity,
             // format holds them (--cached-states exact), named apart from
             // 1.6.x's line for it; without GDN layers there are none.
             << (!gdn.layers        ? ""
-                : gdn.cachedCodes ? " codes int8 block " + std::to_string(SPLASH_STATE_CODEC_BLOCK) + " bf16"
+                : gdn.cachedCodes ? " codes int8 block " + std::to_string(PLOUF_STATE_CODEC_BLOCK) + " bf16"
                                   : " exact " + std::string(ops::formatName(gdn.format)));
   // A family's state after the GDN layers' (Qwen3.8-Flash-Next's PLE history
   // and QSA pending keys, model::QwenHybridLayout::gdnStateLayout).
   if (gdn.auxiliaryBytes) canonical << " auxiliary " << gdn.auxiliaryBytes;
   canonical << '\n'
             << "draft " << draft.layers << ' ' << draft.kvHeads << ' ' << draft.headDimension << ' '
-            << SPLASH_DRAFT_SLIDING_WINDOW << '\n'
-            << "context " << draft.contextWidth << " q4 " << SPLASH_DRAFT_CONTEXT_GROUP << '\n';
+            << PLOUF_DRAFT_SLIDING_WINDOW << '\n'
+            << "context " << draft.contextWidth << " q4 " << PLOUF_DRAFT_CONTEXT_GROUP << '\n';
   // Without YaRN the line is left out, so the caches written before it
   // existed stay valid. The factor takes the digits that read back as the
   // same double, so no two factors share a namespace.
@@ -1788,4 +1788,4 @@ AneFfnModel aneFfnModel(metal::MetalBackend &backend, const model::LoadedModel &
   return model;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

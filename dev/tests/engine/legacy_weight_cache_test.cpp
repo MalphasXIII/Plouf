@@ -1,4 +1,4 @@
-// While the prepared weights Splash 1.1 kept remain, the runtime says how much
+// While the prepared weights Upstream 1.1 kept remain, the runtime says how much
 // they hold and how to free them, counting no file outside the directory; a
 // missing or empty directory and a link at the path go unmentioned.
 #include "LegacyWeightCache.hpp"
@@ -12,18 +12,18 @@
 #include <stdexcept>
 #include <string>
 
-using splash::reportLegacyWeightCache;
-using splash::test::require;
+using plouf::reportLegacyWeightCache;
+using plouf::test::require;
 
 namespace {
 
 std::string report(const std::filesystem::path &path) {
-  return splash::test::capturedStderr([&] { reportLegacyWeightCache(path); });
+  return plouf::test::capturedStderr([&] { reportLegacyWeightCache(path); });
 }
 
 // A sparse file of `bytes` size that takes no disk.
 void sparseFile(const std::filesystem::path &path, std::uintmax_t bytes) {
-  splash::test::writeFile(path, "");
+  plouf::test::writeFile(path, "");
   std::filesystem::resize_file(path, bytes);
 }
 
@@ -32,7 +32,7 @@ void testTheCacheIsReportedWithItsSize(const std::filesystem::path &root) {
   std::filesystem::create_directories(cache / "inputs-1/target");
   sparseFile(cache / "inputs-1/target/layer-14.bin", 3ULL << 30);
   // Read-only, as 1.1 wrote its files.
-  splash::test::writeFile(cache / "inputs-1/sha256", "digest");
+  plouf::test::writeFile(cache / "inputs-1/sha256", "digest");
   std::filesystem::permissions(cache / "inputs-1/sha256", std::filesystem::perms::owner_read);
   // Links inside point at what the directory does not hold.
   const std::filesystem::path outside = root / "outside";
@@ -41,7 +41,7 @@ void testTheCacheIsReportedWithItsSize(const std::filesystem::path &root) {
   std::filesystem::create_symlink(outside / "model.bin", cache / "inputs-1/source");
   std::filesystem::create_directory_symlink(outside, cache / "inputs-1/linked");
   const std::string log = report(cache);
-  require(log.find("Splash 1.1's prepared weights in " + cache.string() + " hold 3.0 GiB") !=
+  require(log.find("Upstream 1.1's prepared weights in " + cache.string() + " hold 3.0 GiB") !=
                   std::string::npos &&
               log.find("rm -rf \"" + cache.string() + "\" frees them") != std::string::npos,
           "the cache was not reported with its size and how to free it: " + log);
@@ -63,7 +63,7 @@ void testAnEmptyOrMissingCacheOrALinkGoesUnmentioned(const std::filesystem::path
 
 int main() {
   try {
-    const splash::test::TemporaryDirectory directory("legacy-weight-cache");
+    const plouf::test::TemporaryDirectory directory("legacy-weight-cache");
     testTheCacheIsReportedWithItsSize(directory.path());
     testAnEmptyOrMissingCacheOrALinkGoesUnmentioned(directory.path());
     std::cout << "legacy weight cache tests passed\n";

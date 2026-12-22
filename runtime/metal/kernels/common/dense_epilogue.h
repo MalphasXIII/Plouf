@@ -14,8 +14,8 @@ template <DenseEpilogue Epilogue, typename Output>
 inline void dense_epilogue_store(float sum, device const bfloat *bias, device const bfloat *scale, device Output *out,
                                  uint column) {
   float value = sum + float(bias[column]);
-  if constexpr (Epilogue == DenseGeluTanh) value = splash_gelu_tanh(value);
-  else if constexpr (Epilogue == DenseGeluErf) value = splash_gelu_erf(value);
+  if constexpr (Epilogue == DenseGeluTanh) value = plouf_gelu_tanh(value);
+  else if constexpr (Epilogue == DenseGeluErf) value = plouf_gelu_erf(value);
   if constexpr (Epilogue == DenseScaledResidual) value = value * float(scale[column]) + float(*out);
   else if constexpr (Epilogue == DenseResidual) value += float(*out);
   *out = Output(value);

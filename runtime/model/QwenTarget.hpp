@@ -25,15 +25,15 @@
 #include <variant>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 class AneFfn;
-} // namespace splash::ops
+} // namespace plouf::ops
 
-namespace splash::kv {
+namespace plouf::kv {
 class PageStorage;
-} // namespace splash::kv
+} // namespace plouf::kv
 
-namespace splash::model {
+namespace plouf::model {
 
 // Every Qwen family binds these mixer tensors per layer, a GDN or an
 // attention; their FFNs differ.
@@ -349,7 +349,7 @@ struct QwenTargetPrefillBuffers final {
   metal::MetalBuffer ropeSin;
   // The RoPE inverse frequencies the tables were made of (rotaryPairs).
   metal::MetalBuffer ropeInverseFrequencies;
-  // Each sequence's rows of the chunk (SplashLaneRows), as the host writes
+  // Each sequence's rows of the chunk (PloufLaneRows), as the host writes
   // them, which the attention layers read (ops::AttentionRows).
   metal::MetalBuffer laneRows;
   ops::MoeScratch moe;
@@ -406,7 +406,7 @@ struct QwenPrefillLayers final {
 // A decode step's verify input as its draft's selector lays it out on the
 // device (ops::DraftSelector::addVerifyRows): each of the step's rows' token
 // and tree row (metal/abi/VerifyTree.h), each lane's rows of the step
-// (SplashLaneRows), and the step's rows.
+// (PloufLaneRows), and the step's rows.
 struct QwenVerifyInput final {
   metal::MetalBuffer tokens;
   metal::MetalBuffer treeRows;
@@ -423,7 +423,7 @@ struct QwenVerifyInput final {
 struct QwenTargetCommitBuffers final {
   // Each lane's accepted path, a row mask of its block (metal/abi/
   // VerifyTree.h), as acceptance wrote it, and its rows of the step as the
-  // device holds them (SplashLaneRows).
+  // device holds them (PloufLaneRows).
   metal::MetalBuffer retainedRows;
   metal::MetalBuffer laneRows;
   std::vector<metal::MetalBuffer> auxiliaryIn;
@@ -435,7 +435,7 @@ struct QwenTargetCommitBuffers final {
 // The state after the first rows of the path a lane accepted of its verify,
 // folded into a cached state's cell (addStateFold): the lane's retained rows
 // (the path, a row mask of its block, as acceptance wrote it) and its rows of
-// the step as the device holds them (SplashLaneRows); for the GDN state, the
+// the step as the device holds them (PloufLaneRows); for the GDN state, the
 // state of the cell the verify wrote, which holds the state before its rows,
 // and that cell's tape, where its rows are; for a family's auxiliary state,
 // the lane's before the step, which its commit reads
@@ -664,7 +664,7 @@ protected:
     const QwenTargetPrefillBuffers &buffers;
     std::span<const QwenTargetPrefillSequence> sequences;
     uint32_t rows;
-    std::span<const SplashKvLayer> kvLayers;
+    std::span<const PloufKvLayer> kvLayers;
     SpilledKvReads &spilled;
     bool singleStep = false;
     // Each sequence's chunk, in sequence order, and a lane table of their
@@ -989,4 +989,4 @@ template <class Layout>
              : operators.sequenceAttentionWorkspace(geometry.attentionQueryHeads, geometry.kvLayout);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

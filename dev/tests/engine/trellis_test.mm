@@ -22,7 +22,7 @@
 #include <vector>
 
 namespace {
-using namespace splash;
+using namespace plouf;
 using metal::CommandGraph;
 using metal::MetalBackend;
 using metal::MetalBuffer;
@@ -66,7 +66,7 @@ struct Planes {
 // an image section by model::addOqhTasks, which restores every stripe to FITQ order (orderTiles).
 Planes load(uint32_t code, uint32_t k, uint32_t n, uint32_t rotation, const std::vector<uint32_t> &words,
             const std::vector<uint32_t> &signs, const std::vector<float> &scales) {
-  const test::TemporaryDirectory directory("splash-trellis");
+  const test::TemporaryDirectory directory("plouf-trellis");
   const std::string name = "projection";
   test::writeOqhProjection(directory.path(), name, code, n, k, words, signs, scales);
   const model::OqhManifest manifest{{name, model::oqhCode(test::fitqCode(code).name)}};
@@ -338,8 +338,8 @@ void mixed(MetalBackend &backend) {
           sharedBuffer(backend, linear.storageRows(count, p.shape()) * stride * ops::elementBytes(destination));
       const ops::LinearScratchSize bytes = linear.scratchSize(p.shape(), count);
       if (step == ops::StepKind::Prefill) {
-        const auto full = linear.plan(p, SPLASH_PREFILL_TOKEN_BUDGET, ops::LinearEpilogue::None);
-        require(full.storageRows() == SPLASH_PREFILL_TOKEN_BUDGET, "full prefill chunk plan");
+        const auto full = linear.plan(p, PLOUF_PREFILL_TOKEN_BUDGET, ops::LinearEpilogue::None);
+        require(full.storageRows() == PLOUF_PREFILL_TOKEN_BUDGET, "full prefill chunk plan");
       }
       CommandGraph graph;
       ops::LinearScratch scratch;
@@ -374,7 +374,7 @@ void mixed(MetalBackend &backend) {
 int main(int argc, char **argv) {
   @autoreleasepool {
     if (argc != 2) {
-      std::cerr << "usage: trellis <splash.metallib>\n";
+      std::cerr << "usage: trellis <plouf.metallib>\n";
       return 2;
     }
     try {

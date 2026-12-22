@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // The volume a disk tier's files live on, as fstatfs says.
 struct DiskVolume final {
@@ -186,4 +186,4 @@ private:
   uint64_t heldCapBytes_ = kNoCap;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

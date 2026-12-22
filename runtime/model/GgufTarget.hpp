@@ -17,7 +17,7 @@
 #include "model/QwenHybridLayout.hpp"
 #include "model/TargetImages.hpp"
 
-namespace splash::model {
+namespace plouf::model {
 
 // The .gguf files of a target directory: its one GGUF, or every part of a
 // split one, the parts of one name (NAME-0000K-of-0000N.gguf, K = 1..N), in
@@ -79,4 +79,4 @@ private:
   std::shared_ptr<Planned> planned_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -17,7 +17,7 @@
 #include <utility>
 #include <variant>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // A prefill sequence binds every GDN layer's state cells, in and out, and so
@@ -673,4 +673,4 @@ template std::unique_ptr<QwenTarget> makeQwenTarget(const Qwen3_6MoeWeights &, c
 template std::unique_ptr<QwenTarget> makeQwenTarget(const FlintWeights &, const QwenTargetGeometry &,
                                                     metal::MetalBackend &, const ops::ExecutionPlans &, uint32_t);
 
-} // namespace splash::model
+} // namespace plouf::model

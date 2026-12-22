@@ -16,12 +16,12 @@ struct DraftContextGroup {
 inline bool draft_context_group(constant DraftContextWindowParams &params,
                                 uint threadgroup_index, uint simd_group,
                                 thread DraftContextGroup &result) {
-  result.groups = params.width / SPLASH_DRAFT_CONTEXT_GROUP;
-  const uint task = threadgroup_index * SPLASH_DRAFT_CONTEXT_SIMDGROUPS + simd_group;
+  result.groups = params.width / PLOUF_DRAFT_CONTEXT_GROUP;
+  const uint task = threadgroup_index * PLOUF_DRAFT_CONTEXT_SIMDGROUPS + simd_group;
   result.row = task / result.groups;
   result.group = task % result.groups;
   result.slot =
-      (params.start_position + result.row) % SPLASH_DRAFT_SLIDING_WINDOW;
+      (params.start_position + result.row) % PLOUF_DRAFT_SLIDING_WINDOW;
   return result.row < params.rows;
 }
 
@@ -30,7 +30,7 @@ inline void draft_context_store(device const bfloat *context, device uchar *wind
                                 constant DraftContextWindowParams &params,
                                 DraftContextGroup at, uint lane) {
   device const bfloat *values = context + ulong(at.row) * params.width +
-                                at.group * SPLASH_DRAFT_CONTEXT_GROUP + 2 * lane;
+                                at.group * PLOUF_DRAFT_CONTEXT_GROUP + 2 * lane;
   const float2 x = float2(float(values[0]), float(values[1]));
   const float low = simd_min(min(x.x, x.y));
   const float high = simd_max(max(x.x, x.y));
@@ -43,7 +43,7 @@ inline void draft_context_store(device const bfloat *context, device uchar *wind
     code = uint2(clamp(rint(steps), 0.0f, 15.0f));
   }
   device uchar *codes = window + ulong(at.slot) * (params.width / 2);
-  codes[at.group * (SPLASH_DRAFT_CONTEXT_GROUP / 2) + lane] =
+  codes[at.group * (PLOUF_DRAFT_CONTEXT_GROUP / 2) + lane] =
       uchar(code.x | (code.y << 4));
   if (lane == 0) {
     device half2 *groups = reinterpret_cast<device half2 *>(

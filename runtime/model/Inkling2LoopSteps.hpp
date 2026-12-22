@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // The scratch of a step's rows (a prefill chunk's or a decode step's), bf16
 // rows of hiddenSize unless said: the block stack's planes and the pass
@@ -121,4 +121,4 @@ private:
   std::vector<ops::RelativeAttentionBias> biases_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

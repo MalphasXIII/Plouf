@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 struct BlockIdentity final {
   uint64_t lo = 0;
@@ -947,4 +947,4 @@ private:
   mutable uint64_t leafVisits_ = 0;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

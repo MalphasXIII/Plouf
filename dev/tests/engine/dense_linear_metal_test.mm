@@ -54,23 +54,23 @@
 
 namespace {
 
-using splash::DeviceCapabilities;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::ops::DenseEpilogue;
-using splash::ops::DenseLinear;
-using splash::ops::DenseWeights;
-using splash::ops::elementBytes;
-using splash::ops::FloatOutput;
-using splash::ops::QuantizedSegment;
-using splash::ops::KernelCalibration;
-using splash::ops::LayerNormWeights;
-using splash::ops::Normalization;
-using splash::test::bf16ToFloat;
-using splash::test::floatToBf16;
-using splash::test::require;
-using splash::test::sharedBuffer;
+using plouf::DeviceCapabilities;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::ops::DenseEpilogue;
+using plouf::ops::DenseLinear;
+using plouf::ops::DenseWeights;
+using plouf::ops::elementBytes;
+using plouf::ops::FloatOutput;
+using plouf::ops::QuantizedSegment;
+using plouf::ops::KernelCalibration;
+using plouf::ops::LayerNormWeights;
+using plouf::ops::Normalization;
+using plouf::test::bf16ToFloat;
+using plouf::test::floatToBf16;
+using plouf::test::require;
+using plouf::test::sharedBuffer;
 
 constexpr uint16_t kNan = 0x7FC0;
 
@@ -361,7 +361,7 @@ void testProjectionExtents(MetalBackend &backend, const DenseLinear &dense) {
   const MetalBuffer bias = sharedBuffer(backend, size_t(outputs) * 2);
   const MetalBuffer input = sharedBuffer(backend, size_t(DenseLinear::paddedRows(rows)) * inputs * 2);
   const MetalBuffer output = sharedBuffer(backend, size_t(rows) * outputs * 4);
-  using splash::test::requireExtent;
+  using plouf::test::requireExtent;
   requireExtent(backend, input, input.sizeBytes(), 2, "dense input", [&](CommandGraph &g, const MetalBuffer &v) {
     dense.add(g, {weight, bias}, outputs, inputs, v, output, rows);
   });
@@ -393,7 +393,7 @@ void testProjectionExtents(MetalBackend &backend, const DenseLinear &dense) {
     dense.add(g, {weight, bias, v}, outputs, inputs, input, output, rows, DenseEpilogue::ScaledResidual);
   });
   for (const auto [o, i] : {std::pair{192U, 384U}, std::pair{256U, 192U}, std::pair{0U, 384U}})
-    splash::test::rejects([&] { DenseLinear::requireWeights({weight, bias}, o, i, "dense"); }, "not whole multiples",
+    plouf::test::rejects([&] { DenseLinear::requireWeights({weight, bias}, o, i, "dense"); }, "not whole multiples",
                           "dense weights of " + std::to_string(o) + " x " + std::to_string(i) + " were accepted");
 }
 
@@ -448,7 +448,7 @@ void testLayerNorm(MetalBackend &backend) {
   const MetalBuffer input = sharedBuffer(backend, size_t(rows) * width * 4);
   const MetalBuffer weight = sharedBuffer(backend, size_t(width) * 2), bias = sharedBuffer(backend, size_t(width) * 2);
   const MetalBuffer output = sharedBuffer(backend, size_t(rows) * width * 2);
-  using splash::test::requireExtent;
+  using plouf::test::requireExtent;
   requireExtent(backend, input, input.sizeBytes(), 4, "norm input", [&](CommandGraph &g, const MetalBuffer &v) {
     Normalization::addLayer(g, v, {weight, bias}, output, width, rows, 1e-5F);
   });
@@ -501,7 +501,7 @@ int main(int argc, char **argv) {
         other.formatId = GGUF_FMT_Q40;
         const MetalBuffer bias = bf16Buffer(backend, std::vector<float>(128, 0.0F));
         DenseLinear::requireWeights({{}, bias, {}, q4.segment}, 128, 128, "dense");
-        splash::test::rejects([&] { DenseLinear::requireWeights({{}, bias, {}, other}, 128, 128, "dense"); },
+        plouf::test::rejects([&] { DenseLinear::requireWeights({{}, bias, {}, other}, 128, 128, "dense"); },
                               "dense is not Q8_0 or Q4_1 planes of 128 x 128",
                               "planes of a format no dense instance is compiled for were accepted");
       }

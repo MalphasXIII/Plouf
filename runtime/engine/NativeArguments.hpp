@@ -9,7 +9,7 @@
 #include <optional>
 #include <stdexcept>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // A command line the native process cannot run.
 class UsageError final : public std::runtime_error {
@@ -52,7 +52,7 @@ struct NativeArguments final {
   // next process, instead of temporary ones.
   bool persistentCache = false;
   // --cache-dir: where persistent caches live; empty for the default,
-  // ~/Library/Caches/Splash/prefix-cache.
+  // ~/Library/Caches/Plouf/prefix-cache.
   std::filesystem::path cacheRoot;
   kv::Format kvFormat = kv::Format::Int8;
   ops::GdnStateFormat stateFormat = ops::GdnStateFormat::Float32;
@@ -76,11 +76,11 @@ struct NativeArguments final {
   // automatically while it holds a request.
   bool preventIdleSleep = true;
   // --ane on|off: whether a dense target's prefill FFN may split with the
-  // Neural Engine when that is faster (splash serve --disable-ane turns it
+  // Neural Engine when that is faster (plouf serve --disable-ane turns it
   // off).
   bool neuralEngine = true;
   // --ane-calibration again: the split's start calibrates again instead of
-  // taking this Mac's record (splash serve --recalibrate-ane,
+  // taking this Mac's record (plouf serve --recalibrate-ane,
   // AneFfnSetting::recalibrate).
   bool recalibrateAne = false;
   // --ple-memory BYTES|auto|off and --expert-memory BYTES|auto|off: a
@@ -124,4 +124,4 @@ struct NativeArguments final {
 [[nodiscard]] NativeArguments parseNativeArguments(int argc,
                                                    const char *const *argv);
 
-} // namespace splash::engine
+} // namespace plouf::engine

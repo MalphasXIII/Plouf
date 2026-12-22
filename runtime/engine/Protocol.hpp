@@ -16,7 +16,7 @@
 // The engine decodes client frames and encodes engine events;
 // server/protocol.py does the reverse. dev/tests/engine/protocol_golden.txt
 // pins the bytes both sides agree on.
-namespace splash::protocol {
+namespace plouf::protocol {
 
 inline constexpr uint16_t kProtocolVersion = 20;
 // A frame is its header, the magic "SPLH", the u16 protocol version, the
@@ -164,9 +164,9 @@ inline constexpr uint32_t kMaximumThinkingEndTokens = 64;
 inline constexpr uint32_t kMaximumThinkingStartTokens = 8;
 // A spent header budget's rows exclude its recipient after the header's
 // tokens before it, the start less its recipient and close: the most a start
-// holds fits the sampling kernel's context (SPLASH_EXCLUSION_CONTEXT_TOKENS,
+// holds fits the sampling kernel's context (PLOUF_EXCLUSION_CONTEXT_TOKENS,
 // ops::SamplingPolicy::excludedAfter), or a request would throw as it ran.
-static_assert(kMaximumThinkingStartTokens - 2 <= SPLASH_EXCLUSION_CONTEXT_TOKENS);
+static_assert(kMaximumThinkingStartTokens - 2 <= PLOUF_EXCLUSION_CONTEXT_TOKENS);
 
 // The request flags word holds the RequestFlag bits and these two: one asks
 // for PromptProgressEvents while the prompt prefills, the other says that
@@ -470,7 +470,7 @@ enum class StartFailureKind : uint8_t {
   // The model's files, which the start cannot serve: a model root without
   // them, or files the loader refuses.
   Model = 6,
-  // This Mac cannot run Splash.
+  // This Mac cannot run Plouf.
   Device = 7,
   // A start command failed for want of GPU memory
   // (MTLCommandBufferErrorOutOfMemory): another process holds what the
@@ -565,4 +565,4 @@ private:
   std::optional<ProtocolIssue> terminalIssue_;
 };
 
-} // namespace splash::protocol
+} // namespace plouf::protocol

@@ -31,49 +31,49 @@ inline constexpr uint32_t kRaggedChunkRows = 263;
 // The most rows a test's MoE step runs, which its buffers hold: the ragged
 // chunk's, or a decode step's of the most lanes where it holds more.
 inline constexpr uint32_t kMaximumRows =
-    std::max(kRaggedChunkRows, splash::model::ExecutionLimits::stepRows(SPLASH_MAXIMUM_BATCH_WIDTH));
+    std::max(kRaggedChunkRows, plouf::model::ExecutionLimits::stepRows(PLOUF_MAXIMUM_BATCH_WIDTH));
 
 inline float bf16(double value) { return float(__bf16(float(value))); }
 
-inline splash::metal::MetalBuffer upload(splash::metal::MetalBackend &backend, const void *data, uint64_t bytes,
+inline plouf::metal::MetalBuffer upload(plouf::metal::MetalBackend &backend, const void *data, uint64_t bytes,
                                          const char *label) {
-  splash::metal::MetalBuffer buffer = backend.allocateBuffer(bytes, splash::metal::BufferStorage::Shared, label);
+  plouf::metal::MetalBuffer buffer = backend.allocateBuffer(bytes, plouf::metal::BufferStorage::Shared, label);
   std::memcpy(buffer.contents(), data, bytes);
   return buffer;
 }
 
-inline splash::metal::MetalBuffer zeros(splash::metal::MetalBackend &backend, uint64_t bytes, const char *label) {
+inline plouf::metal::MetalBuffer zeros(plouf::metal::MetalBackend &backend, uint64_t bytes, const char *label) {
   if (!bytes) return {};
-  splash::metal::MetalBuffer buffer = backend.allocateBuffer(bytes, splash::metal::BufferStorage::Shared, label);
+  plouf::metal::MetalBuffer buffer = backend.allocateBuffer(bytes, plouf::metal::BufferStorage::Shared, label);
   std::memset(buffer.contents(), 0, bytes);
   return buffer;
 }
 
 // The segments of a repacked [rows, K] tensor in format f and of [rows, K] floats.
-inline splash::ops::QuantizedSegment planeSegment(splash::metal::MetalBackend &backend, gguf_reference::Fmt f,
+inline plouf::ops::QuantizedSegment planeSegment(plouf::metal::MetalBackend &backend, gguf_reference::Fmt f,
                                                   const gguf_reference::Packed &planes, uint32_t rows, uint32_t K) {
-  return splash::ops::QuantizedSegment::planes(
+  return plouf::ops::QuantizedSegment::planes(
       f, rows, K, upload(backend, planes.w0.data(), planes.w0.size(), "gguf-plane0"),
       kQuantFormats[f].plane1_bytes ? upload(backend, planes.w1.data(), planes.w1.size(), "gguf-plane1")
-                                    : splash::metal::MetalBuffer{},
+                                    : plouf::metal::MetalBuffer{},
       upload(backend, planes.meta.data(), planes.meta.size(), "gguf-meta"));
 }
-inline splash::ops::QuantizedSegment floatSegment(splash::metal::MetalBackend &backend,
+inline plouf::ops::QuantizedSegment floatSegment(plouf::metal::MetalBackend &backend,
                                                   const std::vector<float> &values, uint32_t rows, uint32_t K) {
-  return splash::ops::QuantizedSegment::floats(rows, K, upload(backend, values.data(), values.size() * sizeof(float),
+  return plouf::ops::QuantizedSegment::floats(rows, K, upload(backend, values.data(), values.size() * sizeof(float),
                                                                "gguf-floats"));
 }
 
 // A GGUF tensor [rows, K]: its segment, its reference fp32 values and, quantized, its native rows.
 struct Tensor {
-  splash::ops::QuantizedSegment segment;
+  plouf::ops::QuantizedSegment segment;
   std::vector<float> values;
   std::vector<uint8_t> native;
   uint32_t rows = 0, columns = 0;
   [[nodiscard]] const float *row(uint64_t n) const { return values.data() + n * columns; }
 };
 
-inline Tensor quantized(splash::metal::MetalBackend &backend, gguf_reference::Fmt f, uint32_t rows, uint32_t K,
+inline Tensor quantized(plouf::metal::MetalBackend &backend, gguf_reference::Fmt f, uint32_t rows, uint32_t K,
                         std::mt19937 &rng) {
   Tensor t;
   t.native = gguf_reference::makeNative(f, rows, K, rng);
@@ -83,7 +83,7 @@ inline Tensor quantized(splash::metal::MetalBackend &backend, gguf_reference::Fm
   return t;
 }
 
-inline Tensor floating(splash::metal::MetalBackend &backend, uint32_t rows, uint32_t K, float scale,
+inline Tensor floating(plouf::metal::MetalBackend &backend, uint32_t rows, uint32_t K, float scale,
                        std::mt19937 &rng) {
   std::normal_distribution<float> normal(0.0f, scale);
   Tensor t;
@@ -103,7 +103,7 @@ inline std::vector<float> activations(uint64_t elements, std::mt19937 &rng) {
   return values;
 }
 
-inline splash::metal::MetalBuffer bfloatBuffer(splash::metal::MetalBackend &backend, const std::vector<float> &values,
+inline plouf::metal::MetalBuffer bfloatBuffer(plouf::metal::MetalBackend &backend, const std::vector<float> &values,
                                                const char *label) {
   std::vector<__bf16> bits(values.begin(), values.end());
   return upload(backend, bits.data(), bits.size() * 2, label);
@@ -117,13 +117,13 @@ inline splash::metal::MetalBuffer bfloatBuffer(splash::metal::MetalBackend &back
 // segments (ops::residentExpertChunks), and the formats of the six
 // projections.
 struct Model {
-  splash::ops::MoeShape shape;
+  plouf::ops::MoeShape shape;
   Tensor router, sharedGate;
   std::array<Tensor, 3> routed;   // gate, up, down: experts * N rows
   std::array<Tensor, 3> shared;   // sharedSlices * N rows
   std::vector<float> bias;        // a biased selection's, one an expert
   std::vector<float> scales;      // [3][experts] (ops::BlockMoeWeights::expertScales)
-  splash::ops::BlockMoeWeights weights;
+  plouf::ops::BlockMoeWeights weights;
   std::array<gguf_reference::Fmt, 6> formats{};
 
   // Routed expert e's scale of projection z's products (0 gate, 1 up, 2
@@ -147,7 +147,7 @@ inline gguf_reference::Fmt fitting(size_t i, uint32_t K) {
 }
 
 // The model of `shape` in `formats` (gate, up, down, shared gate, up, down).
-inline Model makeModel(splash::metal::MetalBackend &backend, const splash::ops::MoeShape &shape,
+inline Model makeModel(plouf::metal::MetalBackend &backend, const plouf::ops::MoeShape &shape,
                        const std::array<gguf_reference::Fmt, 6> &formats, std::mt19937 &rng) {
   const uint32_t hidden = shape.hiddenSize, intermediate = shape.expertIntermediateSize;
   const uint32_t n[3] = {intermediate, intermediate, hidden}, k[3] = {hidden, hidden, intermediate};
@@ -161,7 +161,7 @@ inline Model makeModel(splash::metal::MetalBackend &backend, const splash::ops::
     // A block without a shared expert has no shared segments.
     if (shape.sharedSlices) m.shared[p] = quantized(backend, m.formats[3 + p], shape.sharedSlices * n[p], k[p], rng);
   }
-  splash::ops::BlockMoeWeights gguf;
+  plouf::ops::BlockMoeWeights gguf;
   gguf.router = m.router.segment;
   gguf.sharedScalarGate = m.sharedGate.segment;
   gguf.gate = {m.routed[0].segment, m.shared[0].segment};
@@ -179,9 +179,9 @@ inline Model makeModel(splash::metal::MetalBackend &backend, const splash::ops::
     for (uint32_t e = 0; e < shape.experts; ++e) m.bias.push_back(spread(rng));
     gguf.selectionBias = upload(backend, m.bias.data(), m.bias.size() * sizeof(float), "moe-selection-bias");
   }
-  gguf.slotTable = splash::model::residentExpertSlots(backend, shape.experts);
+  gguf.slotTable = plouf::model::residentExpertSlots(backend, shape.experts);
   gguf.slots = shape.experts;
-  gguf.chunks = splash::ops::residentExpertChunks(gguf);
+  gguf.chunks = plouf::ops::residentExpertChunks(gguf);
   m.weights = gguf;
   return m;
 }
@@ -189,7 +189,7 @@ inline Model makeModel(splash::metal::MetalBackend &backend, const splash::ops::
 // two formats, cyclically, and the shared expert's in the three after them,
 // each the next that fits its rows; with upInGateFormats, up in the gate's
 // formats; with oneFormat, all six in f.
-inline std::array<gguf_reference::Fmt, 6> modelFormats(const splash::ops::MoeShape &shape, int f,
+inline std::array<gguf_reference::Fmt, 6> modelFormats(const plouf::ops::MoeShape &shape, int f,
                                                        bool upInGateFormats, bool oneFormat = false) {
   const uint32_t k[3] = {shape.hiddenSize, shape.hiddenSize, shape.expertIntermediateSize};
   std::array<gguf_reference::Fmt, 6> formats{};
@@ -202,7 +202,7 @@ inline std::array<gguf_reference::Fmt, 6> modelFormats(const splash::ops::MoeSha
   return formats;
 }
 // The model of `shape` and format f (modelFormats).
-inline Model makeModel(splash::metal::MetalBackend &backend, const splash::ops::MoeShape &shape, int f,
+inline Model makeModel(plouf::metal::MetalBackend &backend, const plouf::ops::MoeShape &shape, int f,
                        bool upInGateFormats, std::mt19937 &rng) {
   return makeModel(backend, shape, modelFormats(shape, f, upInGateFormats), rng);
 }
@@ -212,7 +212,7 @@ inline Model makeModel(splash::metal::MetalBackend &backend, const splash::ops::
 // add a group's products in another order than the staged tile's.
 inline bool readByEntry(const Model &m) {
   return std::any_of(m.formats.begin(), m.formats.begin() + (m.shape.sharedSlices ? 6 : 3),
-                     [](gguf_reference::Fmt f) { return splash::ops::gridLookup(f); });
+                     [](gguf_reference::Fmt f) { return plouf::ops::gridLookup(f); });
 }
 
 // The weights of `m` with its routed experts copied into a floor chunk of
@@ -221,22 +221,22 @@ inline bool readByEntry(const Model &m) {
 // s of chunk 0 below floorSlots and at slot (s - floorSlots) % chunkSlots of
 // chunk 1 + (s - floorSlots) / chunkSlots from it on, each chunk one buffer
 // of its nine regions in turn, as an expert store lays them out.
-inline splash::ops::BlockMoeWeights chunkedWeights(splash::metal::MetalBackend &backend, const Model &m,
+inline plouf::ops::BlockMoeWeights chunkedWeights(plouf::metal::MetalBackend &backend, const Model &m,
                                                    uint32_t floorSlots, uint32_t chunkSlots) {
   constexpr uint64_t kRegionAlignment = 16 << 10;
-  const std::vector<splash::metal::MetalBuffer> &resident = *m.weights.chunks.planes();
+  const std::vector<plouf::metal::MetalBuffer> &resident = *m.weights.chunks.planes();
   const uint32_t slots = m.weights.slots;
   // Each region's bytes per slot, in the chunks' order.
   std::array<uint64_t, MOE_EXPERT_CHUNK_ADDRESSES> slotBytes{};
   for (uint32_t z = 0; z < 3; ++z) {
-    const splash::ops::QuantizedSegment &routed = m.routed[z].segment;
+    const plouf::ops::QuantizedSegment &routed = m.routed[z].segment;
     const QuantFormat &format = kQuantFormats[routed.formatId];
     const uint64_t groups = uint64_t{routed.outputSize / slots} * (routed.inputSize / 32);
     slotBytes[3 * z] = groups * format.plane0_bytes;
     slotBytes[3 * z + 1] = groups * format.plane1_bytes;
     slotBytes[3 * z + 2] = groups / format.meta_groups * format.meta_bytes;
   }
-  std::vector<splash::metal::MetalBuffer> planes;
+  std::vector<plouf::metal::MetalBuffer> planes;
   for (uint32_t first = 0; first < slots; first += first ? chunkSlots : floorSlots) {
     const uint64_t held = std::min(first ? chunkSlots : floorSlots, slots - first);
     std::array<uint64_t, MOE_EXPERT_CHUNK_ADDRESSES> at{};
@@ -245,22 +245,22 @@ inline splash::ops::BlockMoeWeights chunkedWeights(splash::metal::MetalBackend &
       at[entry] = bytes;
       bytes += (held * slotBytes[entry] + kRegionAlignment - 1) / kRegionAlignment * kRegionAlignment;
     }
-    const splash::metal::MetalBuffer chunk = zeros(backend, bytes, "moe-chunk");
+    const plouf::metal::MetalBuffer chunk = zeros(backend, bytes, "moe-chunk");
     for (size_t entry = 0; entry < at.size(); ++entry)
       if (slotBytes[entry])
         std::memcpy(static_cast<uint8_t *>(chunk.contents()) + at[entry],
                     static_cast<const uint8_t *>(resident[entry].contents()) + first * slotBytes[entry],
                     held * slotBytes[entry]);
     for (size_t z = 0; z < 3; ++z) {
-      const splash::metal::MetalBuffer meta = backend.view(chunk, at[3 * z + 2], held * slotBytes[3 * z + 2]);
+      const plouf::metal::MetalBuffer meta = backend.view(chunk, at[3 * z + 2], held * slotBytes[3 * z + 2]);
       planes.push_back(backend.view(chunk, at[3 * z], held * slotBytes[3 * z]));
       planes.push_back(slotBytes[3 * z + 1] ? backend.view(chunk, at[3 * z + 1], held * slotBytes[3 * z + 1])
                                             : meta);
       planes.push_back(meta);
     }
   }
-  splash::ops::BlockMoeWeights weights = m.weights;
-  weights.chunks = splash::ops::ExpertChunks::of(std::move(planes), floorSlots, chunkSlots, slots,
+  plouf::ops::BlockMoeWeights weights = m.weights;
+  weights.chunks = plouf::ops::ExpertChunks::of(std::move(planes), floorSlots, chunkSlots, slots,
                                                  weights.gate.routed, weights.up.routed, weights.down.routed);
   return weights;
 }
@@ -275,14 +275,14 @@ inline std::string formatNames(const Model &m) {
 
 // A step's buffers, and the fp32 values of its input and residual rows.
 struct Buffers {
-  splash::ops::MoeBuffers moe;
+  plouf::ops::MoeBuffers moe;
   std::vector<float> input, residual;
 };
 
 // The scratch `plan` runs in, zeroed.
-inline void allocate(splash::metal::MetalBackend &backend, Buffers &b, const splash::ops::MoePlan &plan) {
+inline void allocate(plouf::metal::MetalBackend &backend, Buffers &b, const plouf::ops::MoePlan &plan) {
   const auto &w = plan.workspace();
-  for (const splash::ops::MoeScratchField &field : splash::ops::kMoeScratchFields)
+  for (const plouf::ops::MoeScratchField &field : plouf::ops::kMoeScratchFields)
     b.moe.scratch.*field.buffer = zeros(backend, w.*field.bytes, "moe-scratch");
 }
 

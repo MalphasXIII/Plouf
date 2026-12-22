@@ -1,7 +1,7 @@
 #pragma once
 
 // The lane counts the tests of a batch run and the lanes' values they lay
-// out, for any ceiling (SPLASH_MAXIMUM_BATCH_WIDTH).
+// out, for any ceiling (PLOUF_MAXIMUM_BATCH_WIDTH).
 
 #include "ops/LaneRows.hpp"
 
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // The lane counts from 1 to `most` a test runs: every count to eight, the
 // lanes the tests' patterns were written for; 9, whose step of a verify block
@@ -65,4 +65,4 @@ template <class Pattern>
   return result;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

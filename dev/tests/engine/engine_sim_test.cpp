@@ -37,7 +37,7 @@
 #include <utility>
 #include <vector>
 
-using namespace splash;
+using namespace plouf;
 
 namespace {
 
@@ -989,14 +989,14 @@ std::string numbers(const LoadLevel &level, double milliseconds) {
 // prefill kept it waiting as a batch has other lanes (Scheduler::overdueAfter);
 // led after a few units of G they came within 7.1 s. By default four clients
 // for five minutes on the 48 GB Mac, at eight lanes and at 24, and the M6, and
-// the short prompts; SPLASH_SIM_LOAD replays other levels for the benchmark's
+// the short prompts; PLOUF_SIM_LOAD replays other levels for the benchmark's
 // 15 minutes, as Mac:clients, or Mac:clients:lanes where memory holds fewer
 // than the server's, and a comma between them (48g:8, m6:16, 48g-qwen4:64:54),
-// and notes each; SPLASH_SIM_LOAD_SEED seeds the clients' waits.
+// and notes each; PLOUF_SIM_LOAD_SEED seeds the clients' waits.
 constexpr uint32_t kHeldLanes = 54;
 constexpr double kMeanWaits = 2.25, kChatMilliseconds = 6'000.0;
 void testALoadMixBoundsItsUnits() {
-  const char *seeded = std::getenv("SPLASH_SIM_LOAD_SEED");
+  const char *seeded = std::getenv("PLOUF_SIM_LOAD_SEED");
   const uint32_t seed = seeded ? static_cast<uint32_t>(std::stoul(seeded)) : 0;
   struct Level final {
     const LoadMac *mac = nullptr;
@@ -1009,14 +1009,14 @@ void testALoadMixBoundsItsUnits() {
                             {&kLoadMacs[1], 4, kLoadMacs[1].lanes, 300'000.0},
                             {&kLoadMacs[3], 64, kHeldLanes, 300'000.0},
                             {&kLoadMacs[4], 4, kLoadMacs[4].lanes, 300'000.0, kChatMilliseconds}};
-  if (const char *named = std::getenv("SPLASH_SIM_LOAD")) {
+  if (const char *named = std::getenv("PLOUF_SIM_LOAD")) {
     levels.clear();
     for (const auto part : std::views::split(std::string_view(named), ',')) {
       const std::string level(part.begin(), part.end());
       const size_t colon = level.find(':'), second = level.find(':', colon + 1);
       const auto mac =
           std::ranges::find(kLoadMacs, level.substr(0, colon), [](const LoadMac &m) { return std::string(m.name); });
-      require(colon != std::string::npos && mac != kLoadMacs.end(), "SPLASH_SIM_LOAD names no Mac at " + level);
+      require(colon != std::string::npos && mac != kLoadMacs.end(), "PLOUF_SIM_LOAD names no Mac at " + level);
       const auto number = [&](size_t at) { return static_cast<uint32_t>(std::stoul(level.substr(at + 1))); };
       levels.push_back({&*mac, number(colon), second == std::string::npos ? mac->lanes : number(second), 900'000.0});
     }
@@ -1700,7 +1700,7 @@ void testTwoColdPromptsShareTheLongPromptShare() {
 // critical pressure and the 5 s after it where none yields at twice the limit but one a promotion runs beside a higher
 // priority or one of its priority it ranks above (Scheduler::promoteStarved), and each request ends as it does where
 // the limit and the host hold every request, at twice the limit: with the same output and finish reason (the fake
-// model's tokens do not depend on the K/V it reads). SPLASH_SIM_RELEASE_SEEDS runs more seeds than the four.
+// model's tokens do not depend on the K/V it reads). PLOUF_SIM_RELEASE_SEEDS runs more seeds than the four.
 void testRandomSchedulesWithReleasesEndAsWithoutThem() {
   Machine tight = kStudio18GLegacy;
   tight.name = "studio-17g";
@@ -1710,7 +1710,7 @@ void testRandomSchedulesWithReleasesEndAsWithoutThem() {
   ample.limitBytes *= 2;
   ample.hostBytes *= 2;
   uint64_t releases = 0, promotedTotal = 0, tightReplayed = 0, ampleReplayed = 0;
-  const char *seeds = std::getenv("SPLASH_SIM_RELEASE_SEEDS");
+  const char *seeds = std::getenv("PLOUF_SIM_RELEASE_SEEDS");
   const uint32_t count = seeds ? static_cast<uint32_t>(std::stoul(seeds)) : 4;
   for (uint32_t seed = 1; seed <= count; ++seed) {
     std::mt19937 random(seed);

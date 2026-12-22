@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct PoolState final {
   std::string_view name;          // a literal, for /status and logs; nothing branches on it
@@ -43,4 +43,4 @@ public:
   [[nodiscard]] virtual metal::AllocationResult grow(const metal::AllocationAdmission &admit) = 0;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

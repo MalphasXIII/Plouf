@@ -7,7 +7,7 @@
 #include <span>
 #include <stdexcept>
 
-namespace splash::model {
+namespace plouf::model {
 
 // YaRN, the RoPE scaling that stretches a target's native window by a factor
 // (servedFor). The rotary frequencies whose wavelengths fit the native
@@ -92,4 +92,4 @@ inline void rotaryInverseFrequencies(float theta, uint32_t pairs, const RopeScal
   }
 }
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // A state boundary a command captures (ModelBatchItem::stateCaptures), or
 // the one a prefill command ends at whose state apply takes from the lane
@@ -18,4 +18,4 @@ struct LaneCapture final {
   bool fromLane = false;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

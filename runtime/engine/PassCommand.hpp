@@ -9,7 +9,7 @@
 #include <optional>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // A prefill command between its passes (BatchPlan::passes), the one owner of
 // its life: its progress as planning reads it (PlanInputs::passes), its plan
@@ -70,4 +70,4 @@ private:
   std::optional<Command> command_;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

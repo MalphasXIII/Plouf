@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Replaces a method of the class of `object`, every object's of that class,
 // while it lives.
@@ -116,4 +116,4 @@ private:
     MethodReplacement replacement_{probe(), @selector(useResources:count:usage:), reinterpret_cast<IMP>(recordUse)};
 };
 
-} // namespace splash::test
+} // namespace plouf::test

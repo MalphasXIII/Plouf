@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <cstdint>
 
-namespace splash::model {
+namespace plouf::model {
 
 // Gives units back with `releaseOne`, which returns a unit's bytes or zero
 // once it has none to give, until their bytes reach `bytes`; returns them.
@@ -113,4 +113,4 @@ private:
   QwenStateStorage &states_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

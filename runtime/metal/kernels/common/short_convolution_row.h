@@ -5,12 +5,12 @@
 
 #include <metal_stdlib>
 
-// Where a verify block's row at `depth` of its path `path` (SplashTreeRow)
+// Where a verify block's row at `depth` of its path `path` (PloufTreeRow)
 // reads its input k rows back: its ancestor's place among the lane's rows,
 // or, past the lane's first row, a negative place t, the row
 // SHORT_CONVOLUTION_STATE_ROWS + t of the lane's state.
 __attribute__((always_inline)) inline int short_convolution_back(uint path, int depth, int k) {
-  return depth >= k ? int(splash_path_row(path, uint(depth - k))) : depth - k;
+  return depth >= k ? int(plouf_path_row(path, uint(depth - k))) : depth - k;
 }
 
 // The static taps of a thread's channels, by lag: lag k's weigh the inputs k

@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace splash::model {
+namespace plouf::model {
 
 bool SsdReaders::Batch::claim(size_t &index) noexcept {
   index = next_.fetch_add(1, std::memory_order_acq_rel);
@@ -230,4 +230,4 @@ void SsdReaders::readerLoop() {
   }
 }
 
-} // namespace splash::model
+} // namespace plouf::model

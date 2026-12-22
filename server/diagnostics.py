@@ -54,9 +54,7 @@ class _Console:
         # engine's relay holds go out at the latest.
         self._relays = set()
         self._holds = {}
-        writer = threading.Thread(
-            target=self._write, name="splash-console", daemon=True
-        )
+        writer = threading.Thread(target=self._write, name="plouf-console", daemon=True)
         # It starts with the stop signals blocked, and keeps them so: a signal
         # sent to the process goes to a thread that has it unblocked, and the
         # launcher blocks them in its own across a spawn or an exec so that one
@@ -121,7 +119,7 @@ class _Console:
                     self._changed.notify_all()
 
         thread = threading.Thread(
-            target=forward, name="splash-engine-console", daemon=True
+            target=forward, name="plouf-engine-console", daemon=True
         )
         # Listed before it starts: it may end at once.
         with self._changed:

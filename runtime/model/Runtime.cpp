@@ -1,7 +1,7 @@
 #include "model/Runtime.hpp"
 #include <cstdlib>
 #include <string_view>
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
 #include "metal/abi/GDN.h"
 #include "model/RuntimeInstrumentation.hpp"
 #endif
@@ -59,7 +59,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 using metal::BufferStorage;
@@ -799,7 +799,7 @@ struct Runtime::Impl {
   // itself, or continues the last cycle's tail, which ran them and wrote
   // what they read (continuesDraftAhead).
   enum class DraftLayers : uint8_t { Run, RanAhead };
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
   // Whether a streamed-expert target's cycles plan a draft's block a lane
   // (RuntimeInstrumentation::planBlocks).
   bool blockPlans = false;
@@ -851,7 +851,7 @@ struct Runtime::Impl {
                    geometry.target.draftVocabulary, geometry.target.draftLogitFinish(), geometry.target.stopTokens,
                    geometry.target.narrowDraftVocabulary),
         aneFfn(value.aneFfn), blockCache(value.blockCache), historyStream(value.historyStream),
-        limits(splash::model::commandLimits(geometry, aneFfn ? aneFfn->minimumRows() : 0)) {
+        limits(plouf::model::commandLimits(geometry, aneFfn ? aneFfn->minimumRows() : 0)) {
     if (states.layout() != model.stateLayout(states.layout().target.format, states.layout().target.cachedCodes) ||
         kvPages.layout() != model.targetKvLayout(kvPages.layout().format) || !blockCache != !historyStream) {
       throw std::invalid_argument(
@@ -867,7 +867,7 @@ struct Runtime::Impl {
       decodeArena->writeConstants();
       targetModel->writeScratchConstants();
     });
-    constexpr uint64_t tableBytes = uint64_t{kMaximumPageTableEntries} * sizeof(SplashKvPage);
+    constexpr uint64_t tableBytes = uint64_t{kMaximumPageTableEntries} * sizeof(PloufKvPage);
     for (uint32_t lane = 0; lane < geometry.target.lanes; ++lane) {
       const MetalBuffer tables = decodeArena->get(lane, DecodeTensor::PageTable);
       std::vector<MetalBuffer> &views = laneTableViews.emplace_back();
@@ -1505,7 +1505,7 @@ struct Runtime::Impl {
   // BatchPlan::layer, an even share of the layers left over the passes left
   // (model::passLayers), all of them for a command that runs whole.
   [[nodiscard]] QwenPrefillLayers passLayers(const BatchPlan &plan) const noexcept {
-    const LayerRange layers = splash::model::passLayers(plan.layer, plan.passes - plan.pass, limits.layers);
+    const LayerRange layers = plouf::model::passLayers(plan.layer, plan.passes - plan.pass, limits.layers);
     return {layers.first, layers.end};
   }
 
@@ -1805,7 +1805,7 @@ struct Runtime::Impl {
     uploadSamplingUniforms(entry, lane);
   }
 
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
   // While capturing, a host step before the policy that copies the logits
   // the target's forward left in each of the command's `lanes` batch lanes:
   // its first token's row for a selection, its rows as the step's selector
@@ -1850,7 +1850,7 @@ struct Runtime::Impl {
       policies[lane.lane] = samplingPolicy(*lane.entry);
       stateLanes[lane.lane] = lane.entry->stateLane;
     }
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
     encodeTargetLogitsCapture(graph, width, false);
 #endif
     sampling.addInitial(graph, std::span(policies).first(width),
@@ -2162,7 +2162,7 @@ struct Runtime::Impl {
     for (uint32_t c = 0; c < chunks.size(); ++c) {
       PrefillChunk &chunk = chunks[c];
       // Each sequence's rows of the chunk, which its attention layers read.
-      auto *layout = contents<SplashLaneRows>(prefillArena->get(PrefillTensor::LaneLayout, c), "prompt lane rows");
+      auto *layout = contents<PloufLaneRows>(prefillArena->get(PrefillTensor::LaneLayout, c), "prompt lane rows");
       for (size_t s = 0; s < chunk.sequences.size(); ++s)
         layout[s] = {chunk.sequences[s].rowBegin, chunk.sequences[s].part.tokenCount};
       for (PrefillSequence &sequence : chunk.sequences)
@@ -2369,7 +2369,7 @@ struct Runtime::Impl {
   void addDraftContext(CommandGraph &graph, std::span<const PrefillChunk> chunks, uint32_t index) {
     const PrefillChunk &chunk = chunks[index];
     if (!chunk.capturedRows) return;
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
     if (replacedCaptures) {
       const uint32_t width = geometry.target.capturedHiddenSize();
       for (const PrefillSequence &sequence : chunk.sequences)
@@ -2746,7 +2746,7 @@ struct Runtime::Impl {
   // its host chain (`proposals`), no deeper than depths[lane], and the rows
   // of the trees it verifies, the best by the acceptance model's estimates
   // that the step holds, none past an anchor estimated below `floor`.
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
   // A plain step's rows (RuntimeInstrumentation::skipDraft): each lane's
   // `rows` rows from row lane x rows, a chain that all hold its anchor, laid
   // out as draft_verify_rows lays out a chain of the lane's tree (row d at
@@ -2756,21 +2756,21 @@ struct Runtime::Impl {
   void layOutAnchors(std::span<Request *const> entries, uint32_t rows) {
     const auto width = static_cast<uint32_t>(entries.size());
     auto *tokens = contents<uint32_t>(decodeArena->batchSlice(DecodeTensor::InputTokens, width), "verify input tokens");
-    auto *tree = contents<SplashTreeRow>(decodeArena->batchSlice(DecodeTensor::TreeRows, width), "verify tree rows");
+    auto *tree = contents<PloufTreeRow>(decodeArena->batchSlice(DecodeTensor::TreeRows, width), "verify tree rows");
     auto *sources = contents<uint32_t>(decodeArena->batchSlice(DecodeTensor::VerifySources, width), "verify sources");
     for (uint32_t lane = 0; lane < width; ++lane) {
       const uint32_t first = lane * rows;
       for (uint32_t depth = 0; depth < rows; ++depth) {
         tokens[first + depth] = *laneEntry(entries, lane).pendingToken;
         tree[first + depth] = {(2u << depth) - 1u,
-                               static_cast<uint16_t>(depth ? depth - 1 : SPLASH_TREE_ROOT),
+                               static_cast<uint16_t>(depth ? depth - 1 : PLOUF_TREE_ROOT),
                                static_cast<uint16_t>(depth)};
         sources[first + depth] = depth;
       }
       *contents<ops::LaneRows>(decodeArena->get(lane, DecodeTensor::LaneLayout), "lane rows") = {first, rows};
       *contents<uint32_t>(decodeArena->get(lane, DecodeTensor::DraftTreeSizes), "draft tree size") = rows;
       std::fill_n(contents<uint8_t>(decodeArena->get(lane, DecodeTensor::DraftTreeDraws), "draft tree draws"),
-                  rows * SPLASH_TREE_CHILDREN, uint8_t{0xff});
+                  rows * PLOUF_TREE_CHILDREN, uint8_t{0xff});
     }
   }
 #endif
@@ -2846,7 +2846,7 @@ struct Runtime::Impl {
       if (stop && !plan.temperature)
         break;
       tokens[i] = token;
-      tree[i] = {(2u << i) - 1u, static_cast<uint16_t>(i ? i - 1 : SPLASH_TREE_ROOT), static_cast<uint16_t>(i)};
+      tree[i] = {(2u << i) - 1u, static_cast<uint16_t>(i ? i - 1 : PLOUF_TREE_ROOT), static_cast<uint16_t>(i)};
       scores[2 * i] = i ? -1.0F : 1.0F;
       scores[2 * i + 1] = 1.0F;
       ++size;
@@ -2854,7 +2854,7 @@ struct Runtime::Impl {
         break;
     }
     *contents<uint32_t>(d(DecodeTensor::DraftTreeSizes), "tree size") = size;
-    std::fill_n(contents<uint8_t>(d(DecodeTensor::DraftTreeDraws), "draws"), size * SPLASH_TREE_CHILDREN, uint8_t{0xff});
+    std::fill_n(contents<uint8_t>(d(DecodeTensor::DraftTreeDraws), "draws"), size * PLOUF_TREE_CHILDREN, uint8_t{0xff});
     std::fill_n(contents<float>(d(DecodeTensor::DraftTreeCaps), "caps"), size, 1.0F);
   }
 
@@ -2895,7 +2895,7 @@ struct Runtime::Impl {
       // whose tokens the target selects (proposeForcedChain); a constrained
       // lane's grammar finds each row's mask along the row's path
       // (ConstrainedDecodeTicket).
-      tree.children = proposals[lane].forced ? 0 : SPLASH_TREE_CHILDREN;
+      tree.children = proposals[lane].forced ? 0 : PLOUF_TREE_CHILDREN;
       grammarOnly = grammarOnly && proposals[lane].forced && entry.constraint == ConstraintMode::TokenMask;
       tree.chain = std::min(proposals[lane].chain, tree.depth);
       entry.lookupChain.resize(std::min<size_t>(entry.lookupChain.size(), tree.chain));
@@ -2911,7 +2911,7 @@ struct Runtime::Impl {
         tree.temperature = policy.temperature;
         tree.noise = entry.cycleNoise;
       }
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
       if (const auto draws = treeDraws.find(entry.id); draws != treeDraws.end()) {
         tree.temperature = draws->second.first;
         tree.noise = draws->second.second;
@@ -3007,7 +3007,7 @@ struct Runtime::Impl {
   // the last's to continue.
   bool continuesDraftAhead(std::span<const ModelBatchItem> items) {
     const std::optional<DraftAhead> ahead = std::exchange(draftAhead, std::nullopt);
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
     if (plainRows)
       return false;
 #endif
@@ -3057,11 +3057,11 @@ struct Runtime::Impl {
   // draft's rows are dead, so its lane grows no tree and its chances are its
   // tokens' alone (laneCurve).
   LaneProposals proposeForcedChain(uint32_t lane, std::span<const uint32_t> tokens, uint32_t depth) {
-    const auto chain = static_cast<uint32_t>(std::min<size_t>({tokens.size(), depth, SPLASH_TREE_CHAIN_TOKENS}));
+    const auto chain = static_cast<uint32_t>(std::min<size_t>({tokens.size(), depth, PLOUF_TREE_CHAIN_TOKENS}));
     std::copy_n(tokens.begin(), chain,
                 contents<uint32_t>(decodeArena->get(lane, DecodeTensor::ChainTokens), "chain tokens"));
     std::fill_n(contents<float>(decodeArena->get(lane, DecodeTensor::ChainRates), "chain rates"),
-                chain * SPLASH_TREE_AGREEMENTS, 1.0F);
+                chain * PLOUF_TREE_AGREEMENTS, 1.0F);
     return {chain, true, std::vector<float>(chain, 1.0F)};
   }
 
@@ -3085,7 +3085,7 @@ struct Runtime::Impl {
     const LookupIndex &index = entry.lookup;
     if (index.tokens().size() != entry.tokens.size() + 1 || index.tokens().back() != *entry.pendingToken)
       throw std::logic_error("a lookup index does not hold its request's tokens");
-    const auto count = std::min(depth, SPLASH_TREE_CHAIN_TOKENS);
+    const auto count = std::min(depth, PLOUF_TREE_CHAIN_TOKENS);
     const auto original = index.proposals(count);
     const auto chain = counters.plouf.multi ? index.consensus(count) : original;
     if (counters.plouf.enabled && !original.empty()) {
@@ -3104,8 +3104,8 @@ struct Runtime::Impl {
     float chance = 1.0F;
     for (uint32_t at = 0; at < chain.size(); ++at) {
       tokens[at] = chain[at];
-      for (uint32_t agreement = 0; agreement < SPLASH_TREE_AGREEMENTS; ++agreement)
-        rates[at * SPLASH_TREE_AGREEMENTS + agreement] =
+      for (uint32_t agreement = 0; agreement < PLOUF_TREE_AGREEMENTS; ++agreement)
+        rates[at * PLOUF_TREE_AGREEMENTS + agreement] =
             lookupAcceptance.rate(samples, length, at, static_cast<LookupAgreement>(agreement));
       chance *= lookupAcceptance.rate(samples, length, at, LookupAgreement::Unknown);
       proposals.chances.push_back(chance);
@@ -3208,7 +3208,7 @@ struct Runtime::Impl {
     if (!costLine)
       return stepCosts->choose(std::span(chances).first(lanes), contexts, cycleBoundMilliseconds);
     StepCosts::Choice choice = costLine->choose(std::span(chances).first(lanes), holds, constrained);
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
     if (blockPlans)
       choice.step = StepCosts::block(holds);
 #endif
@@ -3277,7 +3277,7 @@ struct Runtime::Impl {
       policies[lane] = samplingPolicy(*entries[lane]);
       stateLanes[lane] = entries[lane]->stateLane;
     }
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
     encodeTargetLogitsCapture(graph, lanes, true);
 #endif
     sampling.addVerify(graph, std::span(policies).first(lanes), samplingBuffers(lanes), step,
@@ -3453,7 +3453,7 @@ struct Runtime::Impl {
     encodeBatchAcceptance(graph, entries, maximumRetained, step);
     encodeKvPathCommit(graph, entries, items, step);
     encodeTargetStateCommit(graph, entries, step);
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
     // A plain step leaves the draft's context and the captures alone.
     if (plainRows)
       return;
@@ -3588,7 +3588,7 @@ struct Runtime::Impl {
           contents<ops::TreeRow>(decodeArena->get(lane, DecodeTensor::DraftTrees), "draft trees"), size);
       const std::span<const uint32_t> candidates(
           contents<uint32_t>(decodeArena->get(lane, DecodeTensor::Candidates), "draft candidates"),
-          uint64_t{kDraftProposalTokens} * SPLASH_DRAFT_CANDIDATES);
+          uint64_t{kDraftProposalTokens} * PLOUF_DRAFT_CANDIDATES);
       const LookupOutcome outcome =
           lookupOutcome(entry.lookupChain, treeTokens, tree, std::min(laneResult.rows.rows, size),
                         {retainedTokens(laneResult), laneResult.retained}, candidates);
@@ -3700,7 +3700,7 @@ struct Runtime::Impl {
     counters.lastDecodeGpuSeconds = timing.gpuSeconds;
     counters.totalDecodeGpuSeconds += timing.gpuSeconds;
     counters.lastDecodeWallSeconds = timing.wallSeconds;
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
     if (!stepChoices.empty() && !stepChoices.back().wallMilliseconds) {
       RuntimeInstrumentation::StepChoice &choice = stepChoices.back();
       choice.wallMilliseconds = timing.wallSeconds * 1000.0;
@@ -3723,7 +3723,7 @@ struct Runtime::Impl {
     if (costLine && planned && commits) {
       const double sample = sampled();
       costLine->observe(step.lanes, constrained, laid, retained, sample);
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
       stepChoices.back().sampleMilliseconds = sample;
 #endif
     } else if (stepCosts && planned && commits && laid == step.rows) {
@@ -3784,7 +3784,7 @@ struct Runtime::Impl {
               contents<uint32_t>(impl_.decodeArena->all(DecodeTensor::InputTokens),
                                  "constrained verify rows") +
               block.first;
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
           if (const auto replaced = impl_.treeTokens.extract(entry.id))
             for (const auto &[row, token] : replaced.mapped()) {
               if (!row || row >= block.rows)
@@ -4536,7 +4536,7 @@ Runtime::decodeAsync(const BatchPlan &plan,
                                                      std::span(logicalPositions).first(width), constrained,
                                                      plan.cycleBoundMilliseconds);
   const ops::StepRows step = choice.step;
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
   if ((impl_->stepCosts || impl_->costLine) && !impl_->forcedStep) {
     uint32_t chances = 0;
     for (const std::vector<float> &curve : curves)
@@ -4574,7 +4574,7 @@ Runtime::decodeAsync(const BatchPlan &plan,
     std::copy_n(contents<uint32_t>(impl_->decodeArena->get(lane, DecodeTensor::ChainTokens), "chain tokens"), chain,
                 path.begin() + 1);
     impl_->prepareDecodeLane(entry, item, lane, std::span(path).first(1 + chain), layers);
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
     if (!impl_->plainRows)
 #endif
       impl_->prepareDecodeCapture(entry, item, laneResult);
@@ -4583,7 +4583,7 @@ Runtime::decodeAsync(const BatchPlan &plan,
 
   const std::span<Impl::Request *const> entries(requests.data(), width);
   CommandGraph draft = impl_->newGraph(Impl::GraphSite::DecodeDraft);
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
   // A plain step runs no draft: the host lays its rows out.
   if (impl_->plainRows) {
     if (constrained)
@@ -4643,7 +4643,7 @@ Runtime::decodeAsync(const BatchPlan &plan,
                  constrained](CommandTiming timing) mutable {
     return impl->finalizeDecode(lanes, items, timing, *reads, step, planned, constrained);
   };
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
   // A plain step has no draft part: its command is the target's alone.
   if (impl_->plainRows) {
     CommandTicket command = impl_->backend.submitCommandAsync(targetPart(), std::move(completion));
@@ -5271,7 +5271,7 @@ WarmupStepResult Runtime::warmupDecodeBatch(uint32_t width) {
       const double level = impl_->stepCosts->level(width, replays);
       stale = StepCosts::stale(level);
       const double table = impl_->stepCosts->points(width).back().milliseconds;
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
       impl_->levelRatio = level;
 #endif
       std::ostringstream times;
@@ -5450,7 +5450,7 @@ ModelMemoryActual Runtime::actualRuntimeMemory() const {
 
 void Runtime::setAneFfn(ops::AneFfn *split) {
   impl_->aneFfn = split;
-  impl_->limits = splash::model::commandLimits(impl_->geometry, split ? split->minimumRows() : 0);
+  impl_->limits = plouf::model::commandLimits(impl_->geometry, split ? split->minimumRows() : 0);
 }
 
 void Runtime::withPrefillFfn(const PrefillFfnUse &use) {
@@ -5573,7 +5573,7 @@ std::unique_ptr<RuntimeModel> createRuntime(RuntimeContext context) {
   return std::make_unique<Runtime>(std::move(context));
 }
 
-#ifdef SPLASH_RUNTIME_INSTRUMENTATION
+#ifdef PLOUF_RUNTIME_INSTRUMENTATION
 std::vector<uint32_t> RuntimeInstrumentation::lastTableRows(const Runtime &runtime, uint32_t lane) {
   return runtime.impl_->targetModel->verifyTableRows(runtime.impl_->laneRows(lane));
 }
@@ -5603,16 +5603,16 @@ std::span<const uint32_t> RuntimeInstrumentation::lastTargetPositions(const Runt
 // lane.
 RuntimeInstrumentation::DraftLattice RuntimeInstrumentation::lastDraftLattice(const Runtime &runtime, uint32_t lane,
                                                                               uint32_t lanes) {
-  constexpr uint64_t positions = SPLASH_DRAFT_PROPOSAL_TOKENS, candidates = SPLASH_DRAFT_CANDIDATES;
+  constexpr uint64_t positions = PLOUF_DRAFT_PROPOSAL_TOKENS, candidates = PLOUF_DRAFT_CANDIDATES;
   if (!lanes || lane >= lanes || lanes > kLaneCount) throw std::invalid_argument("invalid draft lattice lane");
   const DecodeArena &arena = *runtime.impl_->decodeArena;
   const uint64_t cells = positions * candidates, table = cells * candidates;
   const auto *ids = contents<uint32_t>(arena.all(DecodeTensor::Candidates), "draft candidates") + lane * cells;
   const auto *unary = contents<float>(arena.all(DecodeTensor::Unary), "draft unary scores") + lane * cells;
   const auto *edges = contents<float>(arena.all(DecodeTensor::TopPartialValues), "draft edges") +
-                      lanes * positions * SPLASH_DRAFT_SAMPLING_MOST_SHARDS * candidates + lane * table;
+                      lanes * positions * PLOUF_DRAFT_SAMPLING_MOST_SHARDS * candidates + lane * table;
   const auto *next = contents<float>(arena.all(DecodeTensor::DraftTreeNext), "draft tree next") +
-                     uint64_t{lane} * SPLASH_TARGET_VERIFY_ROWS * candidates;
+                     uint64_t{lane} * PLOUF_TARGET_VERIFY_ROWS * candidates;
   return {{ids, ids + cells}, {unary, unary + cells}, {edges, edges + table}, {next, next + candidates}};
 }
 
@@ -5708,8 +5708,8 @@ RuntimeInstrumentation::LaneTables RuntimeInstrumentation::laneTables(const Runt
   const Runtime::Impl &impl = *runtime.impl_;
   const Runtime::Impl::LaneTables tables = impl.laneTables(impl.requests.at(requestId).stateLane);
   const auto entries = [](const MetalBuffer &table) {
-    return table ? std::span<const SplashKvPage>(contents<SplashKvPage>(table, "lane table"), kMaximumPageTableEntries)
-                 : std::span<const SplashKvPage>();
+    return table ? std::span<const PloufKvPage>(contents<PloufKvPage>(table, "lane table"), kMaximumPageTableEntries)
+                 : std::span<const PloufKvPage>();
   };
   return {entries(tables.pages.front()), entries(tables.index)};
 }
@@ -5719,4 +5719,4 @@ size_t RuntimeInstrumentation::imageEntries(const Runtime &runtime) {
 }
 #endif
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -12,11 +12,11 @@
 #include <string>
 #include <string_view>
 
-namespace splash::json {
+namespace plouf::json {
 class Writer;
-} // namespace splash::json
+} // namespace plouf::json
 
-namespace splash::engine {
+namespace plouf::engine {
 
 inline constexpr uint64_t kMiB = 1024ULL * 1024;
 inline constexpr uint64_t kGiB = 1024ULL * 1024 * 1024;
@@ -520,4 +520,4 @@ evaluateEngineMemoryPlan(const DeviceCapabilities &device,
                          const ModelMemoryProfile &model,
                          uint64_t maximumMemoryBytes);
 
-} // namespace splash::engine
+} // namespace plouf::engine

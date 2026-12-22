@@ -14,7 +14,7 @@
 #include <tuple>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 using metal::CommandGraph;
@@ -30,7 +30,7 @@ constexpr uint64_t kFloatBytes = 4;
 // attention.
 constexpr VisionLayout kTower = kMuseGlimmerVisionLayout;
 static_assert(kTower.heads * kTower.headDimension == kTower.hiddenSize &&
-                  kTower.headDimension == splash_dense_attention_padded(kTower.headDimension) &&
+                  kTower.headDimension == plouf_dense_attention_padded(kTower.headDimension) &&
                   kTower.mergedHiddenSize == kTower.hiddenSize * kTower.spatialMerge * kTower.spatialMerge,
               "Muse Glimmer vision kernels' assumptions");
 // A window's side in patches, the position table's (the reference's
@@ -147,7 +147,7 @@ void MuseGlimmerVision::encode(CommandGraph &graph, ImageGrid grid, const MetalB
   const uint32_t merged = grid.mergedTokens();
   const uint32_t hiddenSize = layout.hiddenSize, heads = layout.heads, head = layout.headDimension;
   const uint32_t projector = layout.projectorHiddenSize;
-  const float epsilon = static_cast<float>(SPLASH_MUSE_GLIMMER_VISION_NORM_EPSILON);
+  const float epsilon = static_cast<float>(PLOUF_MUSE_GLIMMER_VISION_NORM_EPSILON);
   const float scale = 1.0F / std::sqrt(static_cast<float>(head));
   const VisionGridParams gridParams{grid.height, grid.width};
   const MuseGlimmerGridParams frameParams{grid.height, grid.width, grid.frames, grid.pool};
@@ -232,4 +232,4 @@ void MuseGlimmerVision::encode(CommandGraph &graph, ImageGrid grid, const MetalB
              merged);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

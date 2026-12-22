@@ -52,7 +52,7 @@ class StreamKeepaliveTests(HarnessTestCase):
                 chat_body(stream=True, reasoning_effort="none"),
             )
             try:
-                self.assertEqual(response.readline(), b": splash-keepalive\n")
+                self.assertEqual(response.readline(), b": plouf-keepalive\n")
                 self.assertFalse(plan.started.is_set())
                 plan.start_release.set()
                 role = json.loads(next_sse_data(response))
@@ -86,7 +86,7 @@ class StreamKeepaliveTests(HarnessTestCase):
                     try:
                         # A comment until the request starts, then a chunk
                         # that adds nothing.
-                        self.assertEqual(response.readline(), b": splash-keepalive\n")
+                        self.assertEqual(response.readline(), b": plouf-keepalive\n")
                         plan.start_release.set()
                         chunk = json.loads(next_sse_data(response))
                         if path == "/v1/chat/completions":
@@ -218,8 +218,8 @@ class StreamKeepaliveTests(HarnessTestCase):
         before_output, _, after_output = raw.partition(
             b"event: response.output_item.added\n"
         )
-        self.assertNotIn(b": splash-keepalive", before_output)
-        self.assertEqual(after_output.count(b": splash-keepalive"), 2)
+        self.assertNotIn(b": plouf-keepalive", before_output)
+        self.assertEqual(after_output.count(b": plouf-keepalive"), 2)
         self.assertEqual(kinds[-1], "response.completed")
         response = parsed[-1]["response"]
         self.assertEqual(response["id"], "resp_prefill-heartbeat")
@@ -283,7 +283,7 @@ class StreamKeepaliveTests(HarnessTestCase):
             ).tool_calls
         # All native events were immediately available, but the JSON array
         # remained buffered across several heartbeat periods.
-        self.assertGreaterEqual(snapshots[-3].count(b": splash-keepalive"), 3)
+        self.assertGreaterEqual(snapshots[-3].count(b": plouf-keepalive"), 3)
         self.assertNotIn(b"questions", snapshots[-3])
         self.assertEqual(
             json.loads(calls[0]["function"]["arguments"]), {"questions": ["a" * 24]}

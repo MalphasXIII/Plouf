@@ -19,7 +19,7 @@
 #include <string>
 #include <system_error>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // A source is a model's own file, so its failures name it.
@@ -252,4 +252,4 @@ void SourceTensor::read(uint64_t at, std::span<uint8_t> destination, SourceRead 
   file->readData(offset + at, destination, read);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

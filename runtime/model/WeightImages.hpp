@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // The source bytes a load task reads, or stages, at most.
 inline constexpr uint64_t kLoadStepBytes = 4 << 20;
@@ -152,4 +152,4 @@ void writeGdnDecay(const uint8_t *values, uint64_t count, bool bfloat16, uint8_t
 // that its writer writes: the alignment between sections and any padding.
 void zeroUnwritten(std::span<uint8_t> image, std::vector<std::pair<uint64_t, uint64_t>> extents);
 
-} // namespace splash::model
+} // namespace plouf::model

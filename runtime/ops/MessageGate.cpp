@@ -10,7 +10,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 // Why the kernels do not take gates of these weights and `hidden` values a
@@ -179,4 +179,4 @@ PreparedInput MessageGate::add(metal::CommandGraph &graph, const MessageGateBuff
   return {};
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

@@ -7,12 +7,12 @@ using namespace metal;
 // Muse Glimmer's full-attention KV: one simdgroup holds a token's 32
 // consecutive dimensions. Both parameters round to FP16 before the codes
 // are chosen. The offset is in code units, so it is added before scaling.
-struct SplashQ4Lane {
+struct PloufQ4Lane {
   uint code;
   half2 scale;
 };
 
-inline SplashQ4Lane splash_q4_quantize_lane(bfloat value) {
+inline PloufQ4Lane plouf_q4_quantize_lane(bfloat value) {
 #pragma clang fp reassociate(off) contract(off)
   const float x = float(value);
   // Canonicalize a negative zero minimum even under fast math.
@@ -30,13 +30,13 @@ inline SplashQ4Lane splash_q4_quantize_lane(bfloat value) {
 }
 
 // The lower dimension of a pair is in the low nibble.
-inline bfloat2 splash_q4_expand(uchar packed, half2 scale) {
+inline bfloat2 plouf_q4_expand(uchar packed, half2 scale) {
 #pragma clang fp reassociate(off) contract(off)
   const float2 codes = float2(packed & 15u, packed >> 4);
   return bfloat2((codes + float(scale.y)) * float(scale.x));
 }
 
-inline bfloat4 splash_q4_expand4(ushort packed, half2 scale) {
+inline bfloat4 plouf_q4_expand4(ushort packed, half2 scale) {
 #pragma clang fp reassociate(off) contract(off)
   const float4 codes = float4((ushort4(packed) >> ushort4(0, 4, 8, 12)) & ushort(15));
   return bfloat4((codes + float(scale.y)) * float(scale.x));

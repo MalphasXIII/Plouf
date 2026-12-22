@@ -9,7 +9,7 @@
 //
 // TOKENS holds little-endian uint32 token ids, read as they are: no BOS, no
 // chat template. --expert-memory and --ple-memory hold a MoE target's
-// routed experts and a PLE table as splash serve's do
+// routed experts and a PLE table as plouf serve's do
 // (tools/LoadOptions.hpp): auto, the default, as serve's memory plan holds
 // them on this Mac (tools::planStreamedParts), off whole, a SIZE through a
 // store of SIZE. For each window a cold
@@ -43,7 +43,7 @@
 // 1 in place of those its target captured
 // (RuntimeInstrumentation::replaceCapturedRows): fp32 rows laid out as
 // --captures yes writes them, each value a bf16, such as a reference's
-// captured rows, so that Splash's draft and the reference's read the same.
+// captured rows, so that Plouf's draft and the reference's read the same.
 
 #include "Bfloat16.hpp"
 #include "engine/MemoryGovernor.hpp"
@@ -79,8 +79,8 @@
 #include <variant>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
@@ -345,7 +345,7 @@ int main(int argc, char **argv) {
       if (const std::optional<std::string> refusal = model::kvFormatRefusal(descriptor, format))
         throw std::invalid_argument(*refusal);
       ops::ExecutionPlans operators(backend.capabilities(), int8Activations.value_or(descriptor.activations()));
-      // The routed experts and the PLE table as splash serve's plan holds
+      // The routed experts and the PLE table as plouf serve's plan holds
       // them, unless --expert-memory or --ple-memory says otherwise.
       tools::planStreamedParts(backend, root, descriptor, operators, format, stateFormat,
                                model::ExecutionLimits::defaultLanes, 0, streamed, loadOptions);

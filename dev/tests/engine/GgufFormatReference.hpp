@@ -43,14 +43,14 @@ inline Fmt fmtNamed(const std::string &name) {
   while (f < FMT_COUNT && name != fmtName(f)) ++f;
   return Fmt(f);
 }
-// Whether a run covers format f: every format, or those SPLASH_TEST_FORMATS
+// Whether a run covers format f: every format, or those PLOUF_TEST_FORMATS
 // names (their kQuantFormats names, comma-separated, spaces around each
 // ignored), so that a format's suites fit one hold of a shared GPU. An empty
 // list covers every format; a name of no format throws, so that a mistyped
 // list never passes having run none.
 inline bool testedFormat(uint32_t f) {
   static const std::vector<bool> tested = [] {
-    const char *names = std::getenv("SPLASH_TEST_FORMATS");
+    const char *names = std::getenv("PLOUF_TEST_FORMATS");
     const std::string list = names ? names : "";
     if (list.find_first_not_of(" ,") == std::string::npos) return std::vector<bool>(FMT_COUNT, true);
     std::vector<bool> named(FMT_COUNT, false);
@@ -61,14 +61,14 @@ inline bool testedFormat(uint32_t f) {
       at = end + 1;
       if (name.empty()) continue;
       const Fmt format = fmtNamed(name);
-      if (format == FMT_COUNT) throw std::invalid_argument("SPLASH_TEST_FORMATS names no format: '" + name + "'");
+      if (format == FMT_COUNT) throw std::invalid_argument("PLOUF_TEST_FORMATS names no format: '" + name + "'");
       named[format] = true;
     }
     return named;
   }();
   return tested[f];
 }
-// How many of `all` formats a run covers, as a section says it: "55", or "3 of 55" where SPLASH_TEST_FORMATS names
+// How many of `all` formats a run covers, as a section says it: "55", or "3 of 55" where PLOUF_TEST_FORMATS names
 // some of them.
 inline std::string formatCount(size_t covered, size_t all) {
   return covered == all ? std::to_string(all) : std::to_string(covered) + " of " + std::to_string(all);
@@ -242,7 +242,7 @@ std::vector<uint8_t> makeFloat16Native(Fmt f, uint32_t N, uint32_t K, std::mt199
     if (i % 256 == 0) deviation = 8 * h2f(scale());
     float x = unit(rng) * deviation;
     if (bfloat16(f) && i % 61 == 0) x *= 1e-4f;
-    const uint16_t bits = bfloat16(f) ? splash::test::floatToBf16(x) : f2h(x);
+    const uint16_t bits = bfloat16(f) ? plouf::test::floatToBf16(x) : f2h(x);
     memcpy(v.data() + 2 * i, &bits, 2);
   }
   return v;
@@ -620,7 +620,7 @@ inline void groupPack(Fmt f, const uint8_t *row, uint32_t g, float vals[32], uin
     case BF16: case F16: case BF1664: case F1664: {   // value 32 j + k of the block, times g = 1
       for (int k = 0; k < 32; ++k) {
         uint16_t x; memcpy(&x, blk + 2 * (32 * j + k), 2);
-        vals[k] = bfloat16(f) ? splash::test::bf16ToFloat(x) : h2f(x);
+        vals[k] = bfloat16(f) ? plouf::test::bf16ToFloat(x) : h2f(x);
         memcpy(p0 + 2 * quant_slot(k), &x, 2);
       }
       return;

@@ -27,19 +27,19 @@
 
 namespace {
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::ops::RowCopy;
-using splash::ops::RowRegion;
-using splash::ops::StopTokens;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::ops::RowCopy;
+using plouf::ops::RowRegion;
+using plouf::ops::StopTokens;
 
-constexpr uint32_t kRows = splash::model::ExecutionLimits::draftQueryRows;
+constexpr uint32_t kRows = plouf::model::ExecutionLimits::draftQueryRows;
 constexpr uint32_t kProposals =
-    splash::model::ExecutionLimits::draftProposalTokens;
+    plouf::model::ExecutionLimits::draftProposalTokens;
 constexpr uint32_t kLanes =
-    splash::model::ExecutionLimits::maximumBatchWidth;
+    plouf::model::ExecutionLimits::maximumBatchWidth;
 
 MetalBuffer shared(MetalBackend &backend, uint64_t bytes, const char *label) {
   return backend.allocateBuffer(bytes, BufferStorage::Shared, label);
@@ -49,11 +49,11 @@ template <class T> T *contents(const MetalBuffer &buffer) {
   return static_cast<T *>(buffer.contents());
 }
 
-using splash::test::checkedLanes;
-using splash::test::rejects;
-using splash::test::require;
-using splash::test::requireExtent;
-using splash::test::tiled;
+using plouf::test::checkedLanes;
+using plouf::test::rejects;
+using plouf::test::require;
+using plouf::test::requireExtent;
+using plouf::test::tiled;
 
 // A lane's block in runWidth: its anchor and its draft's proposals.
 constexpr uint32_t kBlock = kProposals + 1;
@@ -63,19 +63,19 @@ constexpr uint32_t kStopToken = 248044;
 constexpr StopTokens kFourStops{248046, 150001, 150003, kStopToken};
 
 // Each lane's rows of `blocks` as a chain.
-MetalBuffer chainRows(MetalBackend &backend, std::span<const splash::ops::LaneRows> blocks, uint32_t rows) {
-  MetalBuffer buffer = shared(backend, uint64_t{rows} * sizeof(splash::ops::TreeRow), "accept-tree");
-  auto *tree = contents<splash::ops::TreeRow>(buffer);
-  for (const splash::ops::LaneRows &block : blocks)
+MetalBuffer chainRows(MetalBackend &backend, std::span<const plouf::ops::LaneRows> blocks, uint32_t rows) {
+  MetalBuffer buffer = shared(backend, uint64_t{rows} * sizeof(plouf::ops::TreeRow), "accept-tree");
+  auto *tree = contents<plouf::ops::TreeRow>(buffer);
+  for (const plouf::ops::LaneRows &block : blocks)
     for (uint32_t row = 0; row < block.rows; ++row)
-      tree[block.first + row] = splash::test::chainRow(row);
+      tree[block.first + row] = plouf::test::chainRow(row);
   return buffer;
 }
 
-// `blocks` as a step's proposer writes them on the device (SplashLaneRows).
-MetalBuffer laneRows(MetalBackend &backend, std::span<const splash::ops::LaneRows> blocks) {
-  MetalBuffer buffer = shared(backend, blocks.size() * sizeof(splash::ops::LaneRows), "accept-lane-rows");
-  std::ranges::copy(blocks, contents<splash::ops::LaneRows>(buffer));
+// `blocks` as a step's proposer writes them on the device (PloufLaneRows).
+MetalBuffer laneRows(MetalBackend &backend, std::span<const plouf::ops::LaneRows> blocks) {
+  MetalBuffer buffer = shared(backend, blocks.size() * sizeof(plouf::ops::LaneRows), "accept-lane-rows");
+  std::ranges::copy(blocks, contents<plouf::ops::LaneRows>(buffer));
   return buffer;
 }
 
@@ -92,7 +92,7 @@ void runWidth(MetalBackend &backend, uint32_t width,
               const std::vector<uint32_t> &rowsReference = kAllRows,
               uint32_t stopToken = kStopToken, const StopTokens &stops = kFourStops) {
   require(width >= 1 && width <= kLanes, "invalid test width");
-  std::array<splash::ops::LaneRows, kLanes> blocks{};
+  std::array<plouf::ops::LaneRows, kLanes> blocks{};
   for (uint32_t lane = 0; lane < kLanes; ++lane)
     blocks[lane] = {lane * kBlock, rowsReference[lane]};
   MetalBuffer input = shared(backend, kLanes * kBlock * sizeof(uint32_t), "accept-input");
@@ -130,7 +130,7 @@ void runWidth(MetalBackend &backend, uint32_t width,
   }
   const std::vector<uint32_t> selected(targetTokens, targetTokens + kLanes * kBlock);
 
-  const splash::ops::Sampling sampling(248320);
+  const plouf::ops::Sampling sampling(248320);
   CommandGraph graph;
   sampling.addAcceptance(graph, {input, tree, output, retained, accepted, retainedRows, lanes},
                          {width, width * kBlock, kBlock}, std::span(remainingReference).first(width), stops);
@@ -241,10 +241,10 @@ struct PackedChains {
 // then other tokens; it walks its rows, which check one proposal fewer, and
 // retains at most remaining[l] tokens.
 void packedLanes(MetalBackend &backend, const PackedChains &chains) {
-  using splash::ops::LaneRows;
-  const std::vector<LaneRows> packed = splash::test::packedRows(tiled(chains.rows, kLanes));
+  using plouf::ops::LaneRows;
+  const std::vector<LaneRows> packed = plouf::test::packedRows(tiled(chains.rows, kLanes));
   const std::vector<uint32_t> accepted = tiled(chains.accepted, kLanes), remaining = tiled(chains.remaining, kLanes);
-  const splash::ops::Sampling sampling(248320);
+  const plouf::ops::Sampling sampling(248320);
   // A run of `lanes` lanes' buffers: verify input, target tokens, retained
   // and accepted counts, and retained rows.
   struct Run final {
@@ -278,7 +278,7 @@ void packedLanes(MetalBackend &backend, const PackedChains &chains) {
           index < accepted[lane] ? 1000 + lane * 100 + index : 9000 + lane * 100 + index;
     }
   };
-  const Run all = makeRun(kLanes, static_cast<uint32_t>(splash::test::rowsEnd(packed)) + 2);
+  const Run all = makeRun(kLanes, static_cast<uint32_t>(plouf::test::rowsEnd(packed)) + 2);
   for (uint32_t lane = 0; lane < kLanes; ++lane) fill(all, lane, packed[lane].first);
   encode(all, packed, remaining);
   for (uint32_t lane = 0; lane < kLanes; ++lane) {
@@ -313,16 +313,16 @@ void packedLanes(MetalBackend &backend, const PackedChains &chains) {
 // draft's block of rows, and of a verify block's, whose walks reach rows
 // past the eighth.
 void treeAcceptance(MetalBackend &backend, uint32_t rows) {
-  using splash::ops::LaneRows;
-  using splash::ops::TreeRow;
-  constexpr uint32_t kMostRows = SPLASH_TARGET_VERIFY_ROWS;
+  using plouf::ops::LaneRows;
+  using plouf::ops::TreeRow;
+  constexpr uint32_t kMostRows = PLOUF_TARGET_VERIFY_ROWS;
   require(rows <= kMostRows, "a tree of more rows than a verify block");
   std::mt19937 random(0x74726565);
   const auto below = [&](uint32_t bound) { return static_cast<uint32_t>(random() % bound); };
   // Siblings take distinct tokens of six, or in a tree of more rows of as
   // many as a row's most children, so that every row finds one.
   const uint32_t alphabet = std::max(6U, rows - 1);
-  const splash::ops::Sampling sampling(248320);
+  const plouf::ops::Sampling sampling(248320);
   std::array<LaneRows, kLanes> blocks{};
   for (uint32_t lane = 0; lane < kLanes; ++lane)
     blocks[lane] = {lane * rows, rows};
@@ -371,7 +371,7 @@ void treeAcceptance(MetalBackend &backend, uint32_t rows) {
         const uint32_t at = lane * rows + row;
         contents<uint32_t>(input)[at] = tokens[lane][row];
         contents<TreeRow>(tree)[at] = {ancestors[lane][row],
-                                       static_cast<uint16_t>(row ? parents[lane][row] : SPLASH_TREE_ROOT),
+                                       static_cast<uint16_t>(row ? parents[lane][row] : PLOUF_TREE_ROOT),
                                        static_cast<uint16_t>(row ? contents<TreeRow>(tree)[lane * rows +
                                                                                            parents[lane][row]].depth +
                                                                        1
@@ -442,11 +442,11 @@ int main(int argc, char **argv) {
     const std::vector<uint32_t> allAccepted(kLanes, 7);
     const std::vector<uint32_t> shortRemaining = tiled(std::array<uint32_t, 8>{1, 2, 3, 8, 4, 5, 6, 7}, kLanes);
     runWidth(backend, kLanes, allAccepted, shortRemaining, 3, 3);
-    // SPLASH_NO_TOKEN, which pads a list of two stop tokens, is no stop token
+    // PLOUF_NO_TOKEN, which pads a list of two stop tokens, is no stop token
     // where acceptance retains it: a row with no selectable logit selects it,
     // and a draft that proposed it there is accepted, so the lane keeps its
     // later tokens and the runtime fails it on the sentinel.
-    runWidth(backend, kLanes, allAccepted, fullRemaining, 1, 2, kAllRows, SPLASH_NO_TOKEN,
+    runWidth(backend, kLanes, allAccepted, fullRemaining, 1, 2, kAllRows, PLOUF_NO_TOKEN,
              StopTokens{248044, 248046});
     // A lane walks only its rows, where the rows past them to the next lane's
     // are of no lane, below its budget or above it.
@@ -461,8 +461,8 @@ int main(int argc, char **argv) {
     packedLanes(backend, {{16, 5, 9, 12, 3, 7, 1, 8},
                           {14, 3, 0, 9, 2, 6, 0, 7},
                           {16, 5, 9, 7, 3, 7, 1, 8},
-                          SPLASH_TARGET_VERIFY_ROWS});
-    for (const uint32_t rows : {kRows, SPLASH_TARGET_VERIFY_ROWS})
+                          PLOUF_TARGET_VERIFY_ROWS});
+    for (const uint32_t rows : {kRows, PLOUF_TARGET_VERIFY_ROWS})
       treeAcceptance(backend, rows);
     std::cout << "dflash_batch_control_metal_test: PASS\n";
     return 0;

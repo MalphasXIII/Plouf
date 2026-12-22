@@ -35,7 +35,7 @@
 #include <string_view>
 #include <thread>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 enum class RuntimeResourceStage {
   Configuration,
@@ -481,4 +481,4 @@ struct AneFfnTiming final {
                                       const ops::ExecutionPlans &operators, kv::Format format,
                                       std::string_view buildId, AneFfnTiming timing);
 
-} // namespace splash::engine
+} // namespace plouf::engine

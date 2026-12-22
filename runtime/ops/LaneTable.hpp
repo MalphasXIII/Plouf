@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // A batched kernel's per-lane buffers as its dispatch's address table
 // (metal::CommandGraph::addresses, kernels/common/lane_table.h): each lane's
@@ -54,4 +54,4 @@ inline void requireLaneTable(const LaneTable &table, uint32_t lanes, std::initia
   }
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

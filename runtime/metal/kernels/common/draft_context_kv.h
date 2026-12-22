@@ -15,8 +15,8 @@ inline void draft_context_kv_phase(
     device bfloat *keys, device bfloat *values, uint position,
     uint head_index, uint thread_index, uint lane, uint simd_group,
     threadgroup float *reductions, threadgroup bfloat *normalized) {
-  constexpr uint HeadDim = SPLASH_DRAFT_HEAD_DIMENSION,
-                 Window = SPLASH_DRAFT_SLIDING_WINDOW;
+  constexpr uint HeadDim = PLOUF_DRAFT_HEAD_DIMENSION,
+                 Window = PLOUF_DRAFT_SLIDING_WINDOW;
   constexpr uint KWidth = KVHeads * HeadDim;
   uint slot = position % Window;
   source += head_index * HeadDim;

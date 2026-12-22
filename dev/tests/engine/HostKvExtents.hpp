@@ -15,12 +15,12 @@
 #include <utility>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // The extents of a KV pool in CPU-visible memory, for the kernel tests and
 // benchmarks that fill and read pages on the host. Page p sits in extent
 // p / extentPages at index p % extentPages, every layer's region where
-// splash_kv_offset places the layer's slot (kv::Layout::slot), on the page
+// plouf_kv_offset places the layer's slot (kv::Layout::slot), on the page
 // of its block that holds it (kv::Layout::blockPage), and the index plane
 // after them, as in production extents (kv::PageStorage); an extent of Index
 // pages holds only the index plane. Kernels reach a page
@@ -45,7 +45,7 @@ public:
   // every extent starts 16 KiB-aligned, as page entries need.
   [[nodiscard]] static uint64_t extentStride(kv::Layout layout,
                                              uint32_t extentPages) noexcept {
-    constexpr uint64_t alignment = uint64_t{SPLASH_KV_PAGE_INDEX_MASK} + 1;
+    constexpr uint64_t alignment = uint64_t{PLOUF_KV_PAGE_INDEX_MASK} + 1;
     return (extentBytes(layout, extentPages) + alignment - 1) / alignment * alignment;
   }
 
@@ -57,7 +57,7 @@ public:
     uint32_t extents = 0;
   };
   [[nodiscard]] static Geometry spread(uint32_t pages) noexcept {
-    uint32_t extentPages = std::clamp((pages + 2) / 3, 3U, SPLASH_KV_PAGE_INDEX_MASK);
+    uint32_t extentPages = std::clamp((pages + 2) / 3, 3U, PLOUF_KV_PAGE_INDEX_MASK);
     if (std::has_single_bit(extentPages)) ++extentPages;
     return {extentPages, std::max(3U, (pages + extentPages - 1) / extentPages)};
   }
@@ -66,7 +66,7 @@ public:
   // production, and as few extents as the page index allows.
   [[nodiscard]] static Geometry aligned(kv::Layout layout, uint32_t pages) noexcept {
     const uint32_t unit = layout.extentAlignmentPages();
-    const uint32_t largest = SPLASH_KV_PAGE_INDEX_MASK / unit * unit;
+    const uint32_t largest = PLOUF_KV_PAGE_INDEX_MASK / unit * unit;
     const uint32_t extentPages = std::min(largest, (pages + unit - 1) / unit * unit);
     return {extentPages, (pages + extentPages - 1) / extentPages};
   }
@@ -128,20 +128,20 @@ public:
     const Extent &extent = extents_.at(index);
     return {extent.contents, extentBytes(layout_, extentPages_, extent.form)};
   }
-  [[nodiscard]] SplashKvLayer layer(uint32_t index) const {
+  [[nodiscard]] PloufKvLayer layer(uint32_t index) const {
     if (index >= layout_.attentionLayers)
       throw std::out_of_range("host KV layer is outside the layout");
-    return splash_kv_layer(extentPages_, dataBytes(), scaleBytes(), layout_.slot(index));
+    return plouf_kv_layer(extentPages_, dataBytes(), scaleBytes(), layout_.slot(index));
   }
   // Writes the entries of `pages` to the start of a CPU-visible table, as
-  // kv::PageStorage::writeEntries: SPLASH_KV_PAGE_ABSENT for an Index page.
+  // kv::PageStorage::writeEntries: PLOUF_KV_PAGE_ABSENT for an Index page.
   void writeTable(std::span<const uint32_t> pages, void *table) const {
-    auto *entries = static_cast<SplashKvPage *>(table);
+    auto *entries = static_cast<PloufKvPage *>(table);
     for (size_t index = 0; index < pages.size(); ++index) {
       const Extent &placed = extent(pages[index]);
       entries[index] = placed.form == kv::PageForm::Index
-                           ? SPLASH_KV_PAGE_ABSENT
-                           : splash_kv_page_entry(placed.gpuAddress, pages[index] % extentPages_);
+                           ? PLOUF_KV_PAGE_ABSENT
+                           : plouf_kv_page_entry(placed.gpuAddress, pages[index] % extentPages_);
     }
   }
   // Names the extents' memory as what a GPU table of their entries reaches
@@ -165,13 +165,13 @@ public:
   void writeIndexTable(std::span<const uint32_t> pages, void *table) const {
     if (!layout_.indexDimension)
       throw std::logic_error("host KV pages of a layout without an index have no index entries");
-    auto *entries = static_cast<SplashKvPage *>(table);
+    auto *entries = static_cast<PloufKvPage *>(table);
     for (size_t index = 0; index < pages.size(); ++index) {
       const Extent &placed = extent(pages[index]);
       const uint64_t plane = placed.gpuAddress + indexPlaneOffset(placed.form);
-      if (plane & SPLASH_KV_PAGE_INDEX_MASK)
+      if (plane & PLOUF_KV_PAGE_INDEX_MASK)
         throw std::logic_error("host KV index plane leaves no room for the page index");
-      entries[index] = splash_kv_page_entry(plane, pages[index] % extentPages_);
+      entries[index] = plouf_kv_page_entry(plane, pages[index] % extentPages_);
     }
   }
   // Where a layer's block index sits in every extent's index plane, as
@@ -182,14 +182,14 @@ public:
     return uint64_t{extentPages_} * layer * layout_.indexBytesPerLayerPage();
   }
   // A page's bytes as kv::PageStorage::layerSpans and indexSpans give them:
-  // one layer's tensors, by SPLASH_KV_KEYS to SPLASH_KV_VALUE_SCALES (empty
+  // one layer's tensors, by PLOUF_KV_KEYS to PLOUF_KV_VALUE_SCALES (empty
   // scales for BF16), and each layer's block index.
   [[nodiscard]] std::array<std::span<std::byte>, 4> layerSpans(uint32_t page, uint32_t layer) const {
     if (layer >= layout_.attentionLayers)
       throw std::out_of_range("host KV layer is outside the layout");
     std::array<std::span<std::byte>, 4> result;
-    for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor)
-      result[tensor] = {slab<std::byte>(layer, tensor, page), splash_kv_page_bytes(dataBytes(), scaleBytes(), tensor)};
+    for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor)
+      result[tensor] = {slab<std::byte>(layer, tensor, page), plouf_kv_page_bytes(dataBytes(), scaleBytes(), tensor)};
     return result;
   }
   [[nodiscard]] std::vector<std::span<std::byte>> indexSpans(uint32_t page) const {
@@ -205,8 +205,8 @@ public:
   // Where one value of a KV head sits in a page's slab of values, in the
   // layout's value order (kv::Layout::valuesTokenMajor).
   [[nodiscard]] uint64_t valueElement(uint32_t head, uint32_t token, uint32_t dimension) const noexcept {
-    return layout_.valuesTokenMajor ? splash_kv_key_element(head, token, dimension, layout_.headDimension)
-                                    : splash_kv_value_element(head, token, dimension, layout_.headDimension);
+    return layout_.valuesTokenMajor ? plouf_kv_key_element(head, token, dimension, layout_.headDimension)
+                                    : plouf_kv_value_element(head, token, dimension, layout_.headDimension);
   }
   // The host address of one tensor of one page in one layer, on a page that
   // holds K/V: the layer's slot there.
@@ -220,10 +220,10 @@ public:
   // A KV head's token's row of a page's keys, token-major values or scales in
   // one layer, as T: the format's bytes a (KV head, token) (kv::Layout::
   // dataBytesPerTokenHead, scaleBytesPerTokenHead), where the kernels'
-  // SplashKvAddressing places them.
+  // PloufKvAddressing places them.
   template <typename T>
   [[nodiscard]] T *row(uint32_t layer, uint32_t tensor, uint32_t page, uint32_t head, uint32_t token) const {
-    if (tensor == SPLASH_KV_VALUES && !layout_.valuesTokenMajor)
+    if (tensor == PLOUF_KV_VALUES && !layout_.valuesTokenMajor)
       throw std::logic_error("dimension-major values hold no token's row");
     const uint64_t width = tensor % 2 ? layout_.scaleBytesPerTokenHead() : layout_.dataBytesPerTokenHead();
     return reinterpret_cast<T *>(slab<std::byte>(layer, tensor, page) +
@@ -235,14 +235,14 @@ public:
   [[nodiscard]] std::vector<std::byte *> tokenBytes(uint32_t layer, uint32_t tensor, uint32_t page, uint32_t head,
                                                     uint32_t token) const {
     std::vector<std::byte *> bytes;
-    if (tensor == SPLASH_KV_VALUES && !layout_.valuesTokenMajor) {
+    if (tensor == PLOUF_KV_VALUES && !layout_.valuesTokenMajor) {
       // A dimension-major plane transposes whole bytes (pairs of dimensions for Q4).
       const uint32_t width = layout_.dataBytesPerTokenHead();
       const uint32_t element = std::max(1U, width / layout_.headDimension), columns = width / element;
       std::byte *values = slab<std::byte>(layer, tensor, page);
       for (uint32_t column = 0; column < columns; ++column)
         for (uint32_t byte = 0; byte < element; ++byte)
-          bytes.push_back(values + splash_kv_value_element(head, token, column, columns) * element + byte);
+          bytes.push_back(values + plouf_kv_value_element(head, token, column, columns) * element + byte);
       return bytes;
     }
     const uint64_t width = tensor % 2 ? layout_.scaleBytesPerTokenHead() : layout_.dataBytesPerTokenHead();
@@ -272,12 +272,12 @@ public:
 
 private:
   void validate() const {
-    if (!layout_.valid() || !extentPages_ || extentPages_ > SPLASH_KV_PAGE_INDEX_MASK ||
+    if (!layout_.valid() || !extentPages_ || extentPages_ > PLOUF_KV_PAGE_INDEX_MASK ||
         extents_.empty())
       throw std::invalid_argument("invalid host KV extent geometry");
     for (const Extent &extent : extents_) {
       if (!extent.contents || !extent.gpuAddress ||
-          extent.gpuAddress & SPLASH_KV_PAGE_INDEX_MASK)
+          extent.gpuAddress & PLOUF_KV_PAGE_INDEX_MASK)
         throw std::invalid_argument("host KV extent is not visible or not 16 KiB-aligned");
       if (extent.form == kv::PageForm::Index && !layout_.spillable())
         throw std::invalid_argument("host KV pages of a layout that cannot spill are all Full");
@@ -299,7 +299,7 @@ private:
     return static_cast<uint32_t>(layout_.scaleBytesPerLayerPage());
   }
   [[nodiscard]] uint64_t offset(uint32_t layer, uint32_t tensor, uint32_t index) const {
-    return splash_kv_offset(extentPages_, dataBytes(), scaleBytes(), layout_.slot(layer), tensor, index);
+    return plouf_kv_offset(extentPages_, dataBytes(), scaleBytes(), layout_.slot(layer), tensor, index);
   }
 
   kv::Layout layout_;
@@ -311,4 +311,4 @@ private:
   std::vector<metal::MetalBuffer> buffers_;
 };
 
-} // namespace splash::test
+} // namespace plouf::test

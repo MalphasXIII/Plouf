@@ -15,7 +15,7 @@
 #include <thread>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 constexpr char kLock[] = "lock";
@@ -302,4 +302,4 @@ void CacheDirectory::unmark(const char *name) {
     fail("unmark cache directory");
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

@@ -10,7 +10,7 @@
 
 // Decode threadgroups are 256 threads, or 512 in the _sg16 kernels
 // (GDN::decodeSimdgroups): one simdgroup per row of the lane's block (its
-// SplashLaneRows: its first row and up to Rows rows), two rows each in a
+// PloufLaneRows: its first row and up to Rows rows), two rows each in a
 // 16-row kernel of eight simdgroups, in the prologue and the gate, and in the
 // recurrence sixteen of the head's 128 state rows, or eight, eight at a time. A
 // kernel holds up to Rows rows of each lane's block and of its pending path:
@@ -44,7 +44,7 @@
 // step reads and writes the state once. A fold alone (gdn_fold_phase) folds
 // the first rows of a step's accepted path as that next step would, for the
 // state of a page the path reaches.
-constant uint kDecodeSimdgroups = SPLASH_GDN_DECODE_SIMDGROUPS;
+constant uint kDecodeSimdgroups = PLOUF_GDN_DECODE_SIMDGROUPS;
 
 // The passes in which a threadgroup's Simdgroups simdgroups take the rows of
 // a block, a row a simdgroup in turn.
@@ -70,7 +70,7 @@ template <uint HeadDim, uint Rows> struct GdnPendingShared {
 // (values[dim * Rows + row]), as the products read them, those past the
 // block's last zeros.
 template <uint HeadDim, uint Rows> struct GdnDecodeShared {
-  static_assert(Rows % kDecodeSimdgroups == 0 && Rows <= SPLASH_TARGET_VERIFY_ROWS && Rows <= 32,
+  static_assert(Rows % kDecodeSimdgroups == 0 && Rows <= PLOUF_TARGET_VERIFY_ROWS && Rows <= 32,
                 "whole rows a simdgroup, and a lane of the simdgroup a row");
   bfloat queries[Rows * HeadDim];
   bfloat keys[Rows * HeadDim];
@@ -126,7 +126,7 @@ inline void gdn_load_pending(GdnTape tape, threadgroup GdnPendingShared<HeadDim,
 
 // The path of a block row from the anchor (metal/abi/VerifyTree.h): its
 // ancestors, of the rows before it.
-inline uint gdn_decode_path(device const SplashTreeRow *tree, uint row) {
+inline uint gdn_decode_path(device const PloufTreeRow *tree, uint row) {
   return tree[row].ancestors & ((2u << row) - 1u);
 }
 
@@ -147,11 +147,11 @@ template <uint KeyHeads, uint ValueHeads, uint HeadDim, uint ConvDim,
 inline void gdn_decode_prologue(
     device const bfloat *packed, device const bfloat *conv_weights,
     GdnConvHistory history, uint pending_path, device bfloat *conv_state_out,
-    GdnTape pending_tape, GdnTape step_tape, device const SplashTreeRow *tree,
+    GdnTape pending_tape, GdnTape step_tape, device const PloufTreeRow *tree,
     uint rows, device const float *a_scale, device const bfloat *dt_bias,
     threadgroup GdnDecodeShared<HeadDim, Rows> &shared, uint value_head, uint lane,
     uint simd_group) {
-  constexpr uint Taps = SPLASH_GDN_CONVOLUTION_TAPS;
+  constexpr uint Taps = PLOUF_GDN_CONVOLUTION_TAPS;
   constexpr uint HeadsPerKey = ValueHeads / KeyHeads;
   constexpr uint KeyWidth = KeyHeads * HeadDim;
   constexpr uint ValueWidth = ValueHeads * HeadDim;
@@ -192,7 +192,7 @@ inline void gdn_decode_prologue(
     // Pending row `token` is the pending path's row at that depth.
     if (token < uint(popcount(pending_path)))
       gdn_load_pending<KeyHeads, ValueHeads, HeadDim, Rows>(
-          pending_tape, shared.pending, token, splash_path_row(pending_path, token), value_head, lane);
+          pending_tape, shared.pending, token, plouf_path_row(pending_path, token), value_head, lane);
 
     // A simdgroup past the block's rows computes the block's last row again
     // and writes none of it: it reads no packed row of the next block's, or
@@ -564,16 +564,16 @@ inline void gdn_decode_batch_phase(
     device const float *a_scale,
     device const bfloat *dt_bias,
     device const W *gdn_norm_weight, device bfloat *gdn_hidden,
-    device const SplashTreeRow *tree,
-    device const SplashLaneRows *lane_rows, constant GDNDecodeBatchParams &params,
+    device const PloufTreeRow *tree,
+    device const PloufLaneRows *lane_rows, constant GDNDecodeBatchParams &params,
     uint2 group, uint lane, uint simd_group,
     threadgroup GdnDecodeShared<HeadDim, Rows> &shared,
     device bfloat *table, device float *sums) {
   constexpr uint ValueWidth = ValueHeads * HeadDim;
   constexpr uint KvWidth = (KeyHeads + ValueHeads) * HeadDim;
   uint batch = group.y;
-  device const uchar *current = splash_lane_buffer<const uchar>(lanes, batch, 4, 0);
-  device uchar *next = splash_lane_buffer<uchar>(lanes, batch, 4, 1);
+  device const uchar *current = plouf_lane_buffer<const uchar>(lanes, batch, 4, 0);
+  device uchar *next = plouf_lane_buffer<uchar>(lanes, batch, 4, 1);
   // The lane's block of the step's rows.
   const uint first_row = lane_rows[batch].first;
   const uint rows = lane_rows[batch].rows;
@@ -595,9 +595,9 @@ inline void gdn_decode_batch_phase(
   const uint pending = popcount(pending_path);
   const ulong tape_layer = ulong(params.layer) * gdn_tape_layer_bytes(ConvDim, KvWidth, ValueHeads);
   const GdnTape pending_tape = gdn_tape<KeyHeads, ValueHeads, HeadDim, ConvDim>(
-      splash_lane_buffer<uchar>(lanes, batch, 4, 2), tape_layer);
+      plouf_lane_buffer<uchar>(lanes, batch, 4, 2), tape_layer);
   const GdnTape step_tape = gdn_tape<KeyHeads, ValueHeads, HeadDim, ConvDim>(
-      splash_lane_buffer<uchar>(lanes, batch, 4, 3), tape_layer);
+      plouf_lane_buffer<uchar>(lanes, batch, 4, 3), tape_layer);
   const GdnConvHistory history =
       gdn_conv_history(conv_state_in, pending_tape.inputs, ConvDim, ConvDim, pending, pending_path);
 
@@ -650,8 +650,8 @@ inline void gdn_decode_batch_phase(
     device const bfloat *packed [[buffer(0)]], \
     device const bfloat *conv_weights [[buffer(1)]], device const float *a_scale [[buffer(2)]], \
     device const bfloat *dt_bias [[buffer(3)]], device const W *gdn_norm_weight [[buffer(4)]], \
-    device bfloat *gdn_hidden [[buffer(5)]], device const SplashTreeRow *tree [[buffer(6)]], \
-    device const SplashLaneRows *lane_rows [[buffer(7)]]
+    device bfloat *gdn_hidden [[buffer(5)]], device const PloufTreeRow *tree [[buffer(6)]], \
+    device const PloufLaneRows *lane_rows [[buffer(7)]]
 #define GDN_DECODE_THREADS \
     uint2 group [[threadgroup_position_in_grid]], \
     uint lane [[thread_index_in_simdgroup]], uint simd_group [[simdgroup_index_in_threadgroup]]
@@ -681,16 +681,16 @@ inline void gdn_decode_batch_phase(
                     Simdgroups) \
   }
 // Each entry over an fp32 state and, as Name_bf16_state, a bf16 one, of the
-// narrow rows (SPLASH_GDN_NARROW_ROWS) and, as ..._r16, of a verify block's,
+// narrow rows (PLOUF_GDN_NARROW_ROWS) and, as ..._r16, of a verify block's,
 // each of eight simdgroups and, as ..._sg16, of sixteen.
 #define GDN_DECODE_STATES(Kernel, Name, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, Simdgroups, ...) \
-  Kernel(Name, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, SPLASH_GDN_NARROW_ROWS, __VA_ARGS__, float, \
+  Kernel(Name, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, PLOUF_GDN_NARROW_ROWS, __VA_ARGS__, float, \
          Simdgroups) \
-  Kernel(Name##_bf16_state, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, SPLASH_GDN_NARROW_ROWS, \
+  Kernel(Name##_bf16_state, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, PLOUF_GDN_NARROW_ROWS, \
          __VA_ARGS__, bfloat, Simdgroups) \
-  Kernel(Name##_r16, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, SPLASH_TARGET_VERIFY_ROWS, __VA_ARGS__, \
+  Kernel(Name##_r16, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, PLOUF_TARGET_VERIFY_ROWS, __VA_ARGS__, \
          float, Simdgroups) \
-  Kernel(Name##_bf16_state_r16, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, SPLASH_TARGET_VERIFY_ROWS, \
+  Kernel(Name##_bf16_state_r16, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, PLOUF_TARGET_VERIFY_ROWS, \
          __VA_ARGS__, bfloat, Simdgroups)
 // Every compiled shape's decode kernels (ops/GDN.cpp kCompiledGdn), as
 // Entry(Name, KeyHeads, ValueHeads, HeadDim, ConvDim, PackedWidth, W) and, as

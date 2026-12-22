@@ -21,11 +21,11 @@
 #include <string_view>
 #include <vector>
 
-using namespace splash;
+using namespace plouf;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 constexpr uint32_t kChunk = model::ExecutionLimits::prefillTokenBudget;
 // A streamed target whose K/V spills: four chunks' rows in up to 48

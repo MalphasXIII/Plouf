@@ -9,11 +9,11 @@
 // flags: the decode kernels build with fast math, under which max() may drop a
 // NaN.
 template <class State>
-inline void splash_test_state_code_pair(device const float *values, device char *codes, constant uint &scales_at,
+inline void plouf_test_state_code_pair(device const float *values, device char *codes, constant uint &scales_at,
                                         uint group, uint lane) {
   const sgmatrix::Lane at = sgmatrix::lane_map(lane);
   const uint block = 2 * group + at.fm / 4, column = 8 * (at.fm % 4) + at.fn;
-  const uint first = block * SPLASH_STATE_CODEC_BLOCK + column;
+  const uint first = block * PLOUF_STATE_CODEC_BLOCK + column;
   state_code_pair<State>(float2(values[first], values[first + 1]), codes + first,
                          reinterpret_cast<device bfloat *>(codes + scales_at) + block, column == 0);
 }
@@ -22,7 +22,7 @@ inline void splash_test_state_code_pair(device const float *values, device char 
   kernel void Name(device const float *values [[buffer(0)]], device char *codes [[buffer(1)]],               \
                    constant uint &scales_at [[buffer(2)]], uint group [[threadgroup_position_in_grid]],      \
                    uint lane [[thread_index_in_simdgroup]]) {                                                \
-    splash_test_state_code_pair<State>(values, codes, scales_at, group, lane);                              \
+    plouf_test_state_code_pair<State>(values, codes, scales_at, group, lane);                              \
   }
 TEST_STATE_CODE_PAIR(test_state_code_pair_f32, float)
 TEST_STATE_CODE_PAIR(test_state_code_pair_bf16, bfloat)

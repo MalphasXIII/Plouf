@@ -22,7 +22,7 @@ def stage_release(directory):
         for name in names:
             shutil.copy2(package.ROOT / folder / name, root / folder / name)
     (root / "build").mkdir()
-    for name in ("splash", "splash.metallib"):
+    for name in ("plouf", "plouf.metallib"):
         (root / "build" / name).write_bytes(b"unused CPU test fixture")
     for name in package.LICENSE_FILES:
         shutil.copy2(package.ROOT / name, root / name)
@@ -101,7 +101,7 @@ class PackagedServerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertTrue(
                 (
-                    Path(directory) / "Library/Application Support/Splash/runtime"
+                    Path(directory) / "Library/Application Support/Plouf/runtime"
                 ).is_dir(),
                 "the launcher kept its serve record outside the test's home",
             )

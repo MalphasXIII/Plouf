@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 struct MoeBuffers;
 class MoePlan;
@@ -30,4 +30,4 @@ void addUpdate(metal::CommandGraph &graph, const Linear &linear, const LinearBuf
 void replaceSharedOutput(metal::CommandGraph &graph, const MoeBuffers &buffers, const MoePlan &plan);
 
 } // namespace lora
-} // namespace splash::ops
+} // namespace plouf::ops

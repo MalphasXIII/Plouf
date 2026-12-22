@@ -86,16 +86,16 @@
 #include <tuple>
 #include <vector>
 
-using namespace splash;
-using namespace splash::ops;
+using namespace plouf;
+using namespace plouf::ops;
 using namespace gguf_reference;
-using splash::metal::BytesBinding;
-using splash::metal::CommandGraph;
-using splash::metal::ComputeDispatch;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::test::bf16ToFloat;
-using splash::test::floatToBf16;
+using plouf::metal::BytesBinding;
+using plouf::metal::CommandGraph;
+using plouf::metal::ComputeDispatch;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::test::bf16ToFloat;
+using plouf::test::floatToBf16;
 
 namespace {
 
@@ -160,7 +160,7 @@ bool onePassRuns(const Linear &linear) { return linear.calibration().projection.
 // validation the kernel lies within fp64 and kept its bits over 12,000 runs. test-engine-metal runs the format's
 // prefill cases again without validation.
 bool leftToPlainRun(const MetalBackend &backend, Fmt format, LinearEpilogue epilogue) {
-  return splash::test::shaderValidation() && backend.capabilities().appleGpuFamily == 9 &&
+  return plouf::test::shaderValidation() && backend.capabilities().appleGpuFamily == 9 &&
          format == fmtNamed("af8g32") && epilogue == LinearEpilogue::Residual;
 }
 
@@ -1638,16 +1638,16 @@ void decodeInt8(MetalBackend &backend, const Linear &linear) {
     const MetalBuffer signBuffer = signsOf(K, signs);
     const Tensor t = tensor(backend, PQ20, N, K);
     const Projection p = rotatedProjection({&t}, N, signBuffer), plain = projection({&t}, N);
-    const std::vector<float> x = int8Inputs(SPLASH_MAXIMUM_STEP_ROWS, K, signs);
-    const std::vector<float> residual = residuals(SPLASH_MAXIMUM_STEP_ROWS, N);
-    const Int8Products d = int8Tiles ? int8Products({&t}, N, x, SPLASH_MAXIMUM_STEP_ROWS, signs) : Int8Products{};
+    const std::vector<float> x = int8Inputs(PLOUF_MAXIMUM_STEP_ROWS, K, signs);
+    const std::vector<float> residual = residuals(PLOUF_MAXIMUM_STEP_ROWS, N);
+    const Int8Products d = int8Tiles ? int8Products({&t}, N, x, PLOUF_MAXIMUM_STEP_ROWS, signs) : Int8Products{};
     // A decode step's production plans of 8 to 128 rows, then of 136 and of a step's most, 512: in int8 activations
     // from the device's decodeInt8FromRows (16), past the int8 tiles' 32 rows in row groups of them (int8RowGroups),
     // past the staged tile's 128 on its configuration of 128 (five groups, the last part padding, and sixteen).
     const Linear steps(backend.capabilities(), Int8Activations::On, StepKind::Decode);
     std::vector<uint32_t> laneCounts(kMaximumStagedRows / kLaneRows);
     std::iota(laneCounts.begin(), laneCounts.end(), 1u);
-    laneCounts.insert(laneCounts.end(), {kMaximumStagedRows / kLaneRows + 1, SPLASH_MAXIMUM_STEP_ROWS / kLaneRows});
+    laneCounts.insert(laneCounts.end(), {kMaximumStagedRows / kLaneRows + 1, PLOUF_MAXIMUM_STEP_ROWS / kLaneRows});
     for (const uint32_t lanes : laneCounts) {
       const LinearWorkload w = decode({N, K}, lanes, epilogue);
       if (steps.plan(w, plain).configuration().decodeInt8)
@@ -1989,7 +1989,7 @@ void prefillInt8(MetalBackend &backend, const Linear &linear) {
       const Tensor narrow = tensor(backend, f, 5 * GGUF_TILE_COLUMNS, K);
       chunk(projection({&narrow}, narrow.N), {&narrow}, LinearEpilogue::Residual, 600, false,
             std::string(fmtName(f)) + " 5 column tiles");
-      chunk(p, {&t}, LinearEpilogue::None, SPLASH_PREFILL_TOKEN_BUDGET, false, fmtName(f));
+      chunk(p, {&t}, LinearEpilogue::None, PLOUF_PREFILL_TOKEN_BUDGET, false, fmtName(f));
       const Tensor b = tensor(backend, f, 256, K), c = tensor(backend, f, 512, K);
       const std::vector<const Tensor *> parts{&t, &b, &c};
       // 600 rows: each segment on its own walk, whole blocks of row tiles down its columns, then one of 3; 96, 160 and
@@ -2136,16 +2136,16 @@ void prefillInt8(MetalBackend &backend, const Linear &linear) {
     }
   }
   for (const uint32_t stack : {1u, 2u, 3u, 5u, 7u})
-    if (!stacked[stack] && std::getenv("SPLASH_TEST_FORMATS") == nullptr)
+    if (!stacked[stack] && std::getenv("PLOUF_TEST_FORMATS") == nullptr)
       fail("int8 prefill: no chunk stacked " + std::to_string(stack) + " row tiles");
   for (const uint32_t walk : {4u, 8u, 16u})
-    if (!walked[walk] && std::getenv("SPLASH_TEST_FORMATS") == nullptr)
+    if (!walked[walk] && std::getenv("PLOUF_TEST_FORMATS") == nullptr)
       fail("int8 prefill: no chunk walked " + std::to_string(walk) + " row tiles");
   section("int8 prefill: af4g64, af5g64, af8g64, q80, af4g64 fused with af5g64, af8g64 and q80, K 1024 and 5120 (q80 "
           "320 too), "
           "plain/residual/up-with-gate over 224-, 168-, 136- and 65-row chunks with and without outliers, 600, 260 and "
           "128 rows, 640 at K 12288 and the " +
-          std::to_string(SPLASH_PREFILL_TOKEN_BUDGET) + "-row budget: worst added relative RMS " +
+          std::to_string(PLOUF_PREFILL_TOKEN_BUDGET) + "-row budget: worst added relative RMS " +
           std::to_string(worst) + ", worst error from the inputs rounded per group " + std::to_string(worstRounded) +
           "x the bf16 tile's; row tiles stacked by 2, 3, 5 and 7 in their threadgroups, as their dispatches bind "
           "them, and alone, on walks of 4, 8 and 16, bitwise, in bf16 and fp32; a fused projection quantized once and "

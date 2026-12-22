@@ -38,7 +38,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 using safetensors::SectionSource;
@@ -142,4 +142,4 @@ SafetensorsTargetPlan safetensorsTargetPlan(const MuseGlimmerLayout &layout) {
           }};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

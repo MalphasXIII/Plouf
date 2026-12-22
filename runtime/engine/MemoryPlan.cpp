@@ -10,7 +10,7 @@
 #include <string_view>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 std::string bytesAndMiB(uint64_t bytes) {
@@ -654,4 +654,4 @@ evaluateEngineMemoryPlan(const DeviceCapabilities &device,
   return {std::move(plan), std::move(status)};
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

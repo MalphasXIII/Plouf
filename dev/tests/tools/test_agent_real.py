@@ -16,7 +16,7 @@ from server import serve_options
 MODEL_IDS = (
     "mlx-community/Qwen3.8-27B-4bit",
     "mlx-community/Qwen3.6-35B-A3B-4bit",
-    "community/custom-splash",
+    "community/custom-plouf",
 )
 
 
@@ -205,7 +205,7 @@ class AgentRunnerTests(unittest.TestCase):
             (generated / "build-identity.json").write_bytes(
                 agent.build_identity.stamp_bytes(identity)
             )
-            binary = root / "build/splash"
+            binary = root / "build/plouf"
             binary.write_bytes(identity.encode())
             with mock.patch.object(agent, "ROOT", root):
                 self.assertEqual(agent.current_build_id(), identity)
@@ -270,9 +270,9 @@ class AgentRunnerTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     agent.parse_args(arguments)
 
-    def test_real_harnesses_accept_exactly_the_ids_splash_serve_accepts(self):
+    def test_real_harnesses_accept_exactly_the_ids_plouf_serve_accepts(self):
         parsers = {
-            "splash serve": lambda model: agent.launcher.parse_args(
+            "plouf serve": lambda model: agent.launcher.parse_args(
                 ["serve", "--model", model]
             ),
             "agent_real": lambda model: agent.parse_args(["--model", model]),
@@ -529,7 +529,7 @@ class AgentRunnerTests(unittest.TestCase):
                 os.environ.pop("HERMES_HOME", None)
                 profiles = Path(directory, ".hermes/profiles")
                 if existed:
-                    (profiles / "splash").mkdir(parents=True)
+                    (profiles / "plouf").mkdir(parents=True)
                 runner = agent.ClientRun(
                     "hermes",
                     "hermes",
@@ -539,7 +539,7 @@ class AgentRunnerTests(unittest.TestCase):
                     10,
                     ["text"],
                 )
-                self.assertRegex(runner.hermes_profile, r"^splash-test-[0-9a-f]{8}$")
+                self.assertRegex(runner.hermes_profile, r"^plouf-test-[0-9a-f]{8}$")
                 self.assertEqual(runner.hermes_home, profiles / runner.hermes_profile)
                 runner.hermes_home.mkdir(parents=True)
                 (runner.hermes_home / "state.db").write_bytes(b"sessions")
@@ -553,7 +553,7 @@ class AgentRunnerTests(unittest.TestCase):
                     ["profiles"] if existed else [],
                 )
                 if existed:
-                    self.assertEqual([p.name for p in profiles.iterdir()], ["splash"])
+                    self.assertEqual([p.name for p in profiles.iterdir()], ["plouf"])
 
     def test_hermes_phase_without_a_session_record_reports_the_exit(self):
         # Hermes creates state.db with its first session; its absence is not
@@ -811,7 +811,7 @@ class AgentRunnerTests(unittest.TestCase):
                     runner.codex_home = Path(directory) / "codex-home"
                     runner.pi_home = Path(directory) / "pi-agent"
                     runner.opencode_data = Path(directory) / "opencode-data"
-                    runner.hermes_profile = "splash-test-0123abcd"
+                    runner.hermes_profile = "plouf-test-0123abcd"
                     runner.session = session
                     runner.version = 2 if name == "opencode" else None
 
@@ -875,7 +875,7 @@ class AgentRunnerTests(unittest.TestCase):
                             expected += ["--resume", session]
                         self.assertEqual(argv[1:], expected)
 
-    def test_opencode_runs_as_splash_launches_it(self):
+    def test_opencode_runs_as_plouf_launches_it(self):
         # OpenCode 2 reaches the inline configuration only through a private
         # server, whose flag follows the subcommand; a background service
         # would outlive the run. Version 1 rejects the flag.
@@ -1281,7 +1281,7 @@ class AgentRunnerTests(unittest.TestCase):
             self.assertEqual(options["cwd"], agent.ROOT)
             self.assertEqual(
                 options["env"],
-                {"SPLASH_CODEX_BINARY": "/test/codex", "SPLASH_PI_BINARY": "/test/pi"},
+                {"PLOUF_CODEX_BINARY": "/test/codex", "PLOUF_PI_BINARY": "/test/pi"},
             )
 
     def test_preflight_requires_opencode_major_version(self):

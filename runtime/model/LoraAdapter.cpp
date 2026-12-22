@@ -17,7 +17,7 @@
 #include <string>
 #include <string_view>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // The modules, in the order the attention's packed input holds q, its gates
@@ -101,7 +101,7 @@ std::optional<Value> patternValue(const std::map<std::string, Value> &pattern, c
   return result;
 }
 
-// The modules Splash applies, as a refusal names them.
+// The modules Plouf applies, as a refusal names them.
 std::string appliedModules() {
   std::string text = "lm_head";
   for (const std::string_view module : kModuleNames) text += ", " + std::string(module);
@@ -147,7 +147,7 @@ std::string strayNames(const std::vector<std::string> &names) {
 }
 
 // The checkpoint's modules: every tensor is the A or the B of a module of a
-// layer, or of the lm_head (incoai/splash#996), of the module's rank (the
+// layer, or of the lm_head (upstream #996), of the module's rank (the
 // adapter's, or its rank_pattern's), and each module has both. Tensors of no
 // such module refuse the adapter, which names each of them.
 Modules indexModules(const SafetensorsCheckpoint &checkpoint, const LoraAdapterLayout &layout) {
@@ -214,7 +214,7 @@ Modules indexModules(const SafetensorsCheckpoint &checkpoint, const LoraAdapterL
   }
   if (!strays.empty())
     throw WeightStoreError("LoRA adapter holds " + std::to_string(strays.size()) +
-                           " tensors that are no A or B of a module Splash applies (" + appliedModules() +
+                           " tensors that are no A or B of a module Plouf applies (" + appliedModules() +
                            ", each of a decoder layer but lm_head): " + strayNames(strays));
   for (const auto &[key, tensors] : modules)
     if (!tensors.a || !tensors.b)
@@ -661,4 +661,4 @@ void attachLoraAdapter(metal::MetalBackend &backend, std::span<const LoraLayerTa
   weights.actualAllocatedBytes += metal::allocationDelta(allocationBaseline, backend.memoryStats().allocatedBytes);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

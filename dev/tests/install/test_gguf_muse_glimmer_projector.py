@@ -80,7 +80,7 @@ class MuseGlimmerProjectorTests(unittest.TestCase):
     def repository(self, projectors, name="repository", *, target=False):
         """A directory of GGUF_REPO's target and draft, headers alone, and of
         projectors (file name: tensor table, of the published header, or
-        header and tensor table) as a repository Splash reads: with target,
+        header and tensor table) as a repository Plouf reads: with target,
         the target's the family's header and tensor table, else a header of
         its architecture alone."""
         root = self.root / name
@@ -144,7 +144,7 @@ class MuseGlimmerProjectorTests(unittest.TestCase):
         # Unsloth's, AtomicChat's and ggml-org's projectors (12-18), and the
         # publisher's beside another's: an exact one first, then Q8_0, then
         # Q4_1, by their types (Unsloth's Q4_K_M is a Q4_1 projector); one of
-        # Q4_K matrices is none Splash loads.
+        # Q4_K matrices is none Plouf loads.
         mmproj = "mmproj-Muse-Glimmer-1.5-30B-{}.gguf".format
         for index, (projectors, chosen) in enumerate(
             (
@@ -180,7 +180,7 @@ class MuseGlimmerProjectorTests(unittest.TestCase):
             models.VisionError,
             re.escape(
                 f"{mmproj} (clip: BF16, F32, Q4_1, Q8_0, projector type "
-                "muse-glimmer-1.5) is not a vision projector Splash loads for "
+                "muse-glimmer-1.5) is not a vision projector Plouf loads for "
                 "Qwen3.8-27B, a qwen3vl_merger vision projector of BF16, F32 or "
                 "F16 weights"
             ),
@@ -192,7 +192,7 @@ class MuseGlimmerProjectorTests(unittest.TestCase):
             models.VisionError,
             re.escape(
                 "(clip: BF16, F32, projector type muse-glimmer) is not a vision "
-                "projector Splash loads for Muse-Glimmer-1.5-30B, a "
+                "projector Plouf loads for Muse-Glimmer-1.5-30B, a "
                 "muse-glimmer-1.5 vision projector of BF16, F32, F16, Q8_0 or "
                 "Q4_1 weights"
             ),

@@ -21,11 +21,11 @@
 #include <variant>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 class AneFfn;
-} // namespace splash::ops
+} // namespace plouf::ops
 
-namespace splash::model {
+namespace plouf::model {
 
 class KvBlockCache;
 class KvHistoryStream;
@@ -255,4 +255,4 @@ plannedRuntimeMemory(const LoadedModel &model,
 [[nodiscard]] std::unique_ptr<RuntimeModel>
 createRuntime(RuntimeContext context);
 
-} // namespace splash::model
+} // namespace plouf::model

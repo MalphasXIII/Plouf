@@ -6,7 +6,7 @@ make install test-real test-http-real MODEL=mlx-community/Qwen3.8-27B-4bit
 ```
 
 `make check` needs no model weights, but it runs the Metal tests, so it needs a
-Mac that Splash supports: it runs the source checks, `check-native-cpu`,
+Mac that Plouf supports: it runs the source checks, `check-native-cpu`,
 `check-native-metal`, `check-native-build`, the Python checks and `check-app`,
 the desktop app's tests (`swift test --package-path app --no-parallel`), one
 at a time, as a test that pumps the main thread holds every other main-actor
@@ -77,7 +77,7 @@ Makefiles and the real-model harnesses).
 
 The real-model targets run against an installation in this checkout's
 `install/models`: run `make install` with the same options first, or in the
-same command, as above. They take `MODEL` exactly as `splash serve --model`
+same command, as above. They take `MODEL` exactly as `plouf serve --model`
 does, and `REVISION`, `DRAFT_MODEL`, `DRAFT_REVISION` and `LANGUAGE_ONLY=1` as
 its `--revision`, `--draft-model`, `--draft-revision` and `--language-only`:
 
@@ -87,8 +87,8 @@ its `--revision`, `--draft-model`, `--draft-revision` and `--language-only`:
 | `test-vision-real` | Checks image and video embeddings against the family's FP32 references, with and without Metal shader validation. Muse selects its INT4 or BF16 reference from the vision weights, independently of text quantization. A text-only installation skips this check. |
 | `test-real` | Runs `test-vision-real` and the native model runtime oracle, its three runs, a fourth on a runtime of `ORACLE_LANES` lanes (`--lanes`, eight by default; up to 64, such as `ORACLE_LANES=32`) and its sibling check on as many lanes, its widths up to 32, where a step holds a verify block a lane (`--siblings-only`: a branched lane's path against the same step with its tree's other rows replaced, and on a target whose expert tiles follow their routes the states captured inside commands, every expert tile on the staged tile), each with `ORACLE_ARGS` added (`ORACLE_ARGS="--kv-format bf16"`, `"--expert-memory 16G"` or `"--max-context 1010000"`); for a block-sparse target the spill checks of all but the sibling check take the default prompts, two staging buffers, and 32K tokens with the default window, sizes that a `--spill-tokens` in `ORACLE_ARGS` replaces in each (on a 24 GB Mac, `ORACLE_ARGS="--expert-memory 6656M --ple-memory 237M"`; below) |
 | `test-http-real` | the HTTP frontend on an isolated server (`dev/tests/smoke_real.py`), whose greedy comparisons (a penalized greedy request repeats once its prompt is cached, `min_p` 1 answers as greedy) run where `/status` reports `verify_rows` `all`, which takes `HTTP_SMOKE_ARGS="--verify-rows all"`; where `/status` reports `reasoning_switch` `false` (Flint, Inkling 2), it gives each request whose answer it checks room for the model's reasoning and leaves out the thinking budget's check; with `HTTP_SMOKE_ARGS="--persistent-cache --max-cache-disk 8G"`, instead of that smoke, the [persistent cache](server.md#persistent-cache) across a restart in a fresh cache directory: a clean stop, a restart that takes the restore point back, and a next turn that restores the prompt from disk; `release-check` runs both |
-| `test-agent-real` | the five official clients through `splash serve` (`dev/tests/agent_real.py`), in `AGENT_SCENARIO` `complete` (the default) or `smoke` |
-| `test-release-real` | the HTTP smoke and all five clients on one `splash serve` |
+| `test-agent-real` | the five official clients through `plouf serve` (`dev/tests/agent_real.py`), in `AGENT_SCENARIO` `complete` (the default) or `smoke` |
+| `test-release-real` | the HTTP smoke and all five clients on one `plouf serve` |
 | `test-performance-real` | the native decode, partial-prefix and short-prompt benchmark, or with `BASELINE` its ABBA comparison with that build, in which both builds' `weight-digests` take `WEIGHT_DIGESTS_ARGS` (`dev/benchmarks/backend_regression.py`) |
 | `test-pressure-real` | the installation on this checkout's own server under `PRESSURE_ARGS` (default `--max-memory 18G`), which must make it stream its routed experts, with the [serving benchmark](#serving-benchmark)'s three churn clients for `PRESSURE_MINUTES` (default 5), checked on its own by [`check.py run`](#serving-benchmark) on G4, G8, G9, Store, Churn (its load window and every client served) and First token; results in `build/release/<model>/pressure` |
 | `release-check` | one model on this Mac ([Release check](#release-check)) |
@@ -98,7 +98,7 @@ its `--revision`, `--draft-model`, `--draft-revision` and `--language-only`:
 among the selected clients, which need no model.
 
 `test-agent-real` runs Hermes in a profile of its own in the developer's Hermes
-root, `splash-test-<id>`, which moves into the run's folder under
+root, `plouf-test-<id>`, which moves into the run's folder under
 `build/release` when Hermes finishes.
 
 Each phase's record keeps what its requests reused of the cache (`reuse`).
@@ -134,7 +134,7 @@ kernels, an MLX target in its MLX formats, a GGUF target in its GGUF ones.
 
 On a 24 GB Mac, `test-agent-real` stops a client's workflow at macOS's warning
 memory pressure, which the smaller GGUF variants such a Mac uses can reach under
-an agent's load; `SPLASH_TEST_PRESSURE_STOP=4` stops only at critical pressure,
+an agent's load; `PLOUF_TEST_PRESSURE_STOP=4` stops only at critical pressure,
 to observe how the engine sheds its cache. The runtime oracle in `test-real` has
 no production memory guard: the weights must fit in what macOS has available
 above its reserve. When they do not, it measures again every second for up to
@@ -170,13 +170,13 @@ one that serves vision, so every run takes
 `ORACLE_ARGS="--expert-memory 6656M --ple-memory 237M"`, or
 `"--expert-memory 5632M --ple-memory 237M"` where the installation serves
 vision, whose default checks alone fit only up to about `7700M` of experts.
-Unlike `splash serve`, which
+Unlike `plouf serve`, which
 streams the PLE table unless `--ple-memory off`, the oracle loads it whole
 unless `--ple-memory` streams it, and its weights then need 37555 MiB, which
-it refuses at once on the M6 (11-03); `237M` is the row cache `splash serve`
+it refuses at once on the M6 (11-03); `237M` is the row cache `plouf serve`
 gives the table there, with which the 32K check passed.
 Qwen4-35B-A3B's UD-Q4_K_M target is 33555 MiB of GGUF, of which its PLE table
-is 10986 MiB and its routed experts 19233 MiB (12-03). `splash serve` leaves
+is 10986 MiB and its routed experts 19233 MiB (12-03). `plouf serve` leaves
 the table on the SSD behind a row cache of 2097152 rows in 199 MiB
 (`--ple-memory` auto, 12-08; 198 MiB before it counted its readers'
 buffers), but the oracle would load it whole, so every run takes
@@ -185,9 +185,9 @@ whose memory does not hold the experts beside the other 3336 MiB of weights and
 a check's need (any 24 GB Mac), the `--expert-memory` that the spill check
 names as well.
 
-The engine's `--kv-spill always`, which `splash serve` never passes, keeps
+The engine's `--kv-spill always`, which `plouf serve` never passes, keeps
 the KV of every request of a block-sparse target on the SSD cache
-([KV on the SSD](server.md#kv-on-the-ssd)), so that a run of `build/splash
+([KV on the SSD](server.md#kv-on-the-ssd)), so that a run of `build/plouf
 serve-native` with it compares spilled requests' outputs with those of a run
 without it, which must match bit for bit.
 
@@ -200,7 +200,7 @@ source tree and commits.
 A release is checked once per source identity, and then on each Apple GPU
 family (an Apple9 M3, an Apple10 M5 and, by hand until a runner has one, an
 Apple11 M6) against a retained baseline build,
-`BASELINE`: a checkout whose `build/` holds `splash`, `splash.metallib`,
+`BASELINE`: a checkout whose `build/` holds `plouf`, `plouf.metallib`,
 `engine-tests/backend-benchmark` and `engine-tests/weight-digests`.
 `release-check` fails without it. The baseline must load the model: it is the previous release's
 build when that loads the model. From a clean checkout:
@@ -208,7 +208,7 @@ build when that loads the model. From a clean checkout:
 ```sh
 make check test-sanitizers                      # once, model-free, on one Mac
 make check-native-metal                         # on the other Mac
-make install release-check MODEL=mlx-community/Qwen3.8-27B-4bit REVISION=<commit> BASELINE=../splash-baseline
+make install release-check MODEL=mlx-community/Qwen3.8-27B-4bit REVISION=<commit> BASELINE=../plouf-baseline
 make install release-check MODEL=unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M LANGUAGE_ONLY=1 REVISION=<commit> BASELINE=...
 make install release-check MODEL=mlx-community/Qwen3.6-35B-A3B-4bit REVISION=<commit> BASELINE=...
 make install release-check MODEL=unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M REVISION=<commit> BASELINE=...
@@ -278,7 +278,7 @@ leave out their routed experts, and a PLE table that streams has no image
 takes records the same images. Where the images and stores of a load exceed
 the engine's Metal memory budget, `weight-digests` refuses it before loading
 any image and names the options. An expert store is SIZE and stays so, all
-of it its floor, in a tool (`dev/tools/LoadOptions.hpp`) as in `splash
+of it its floor, in a tool (`dev/tools/LoadOptions.hpp`) as in `plouf
 serve`: an HTTP smoke streams the experts with `--expert-memory` alone in
 `HTTP_SMOKE_ARGS`.
 
@@ -298,7 +298,7 @@ that model alone once the Mac has cooled.
 
 `.venv/bin/python dev/tools/kernel_identity.py BASELINE/build build` compares
 the AIR of each kernel the decode path may run in the two builds'
-`splash.metallib` (`--match` for others) and lists those that differ. It is a
+`plouf.metallib` (`--match` for others) and lists those that differ. It is a
 diagnostic, not a check a release must pass: a kernel whose code differs says
 where to look and what to measure, since its code can change, as when it
 comes to share a body with another kernel, while its outputs and speed stay
@@ -363,13 +363,13 @@ rows, little-endian as numpy's tofile writes them), so that another
 engine's logits after the same prefixes compare the same way:
 
 ```sh
-build/engine-tests/backend-benchmark build/splash.metallib "$MODEL_ROOT" --scenario logits --logits /tmp/base
-build/engine-tests/backend-benchmark build/splash.metallib "$MODEL_ROOT" --scenario logits --logits /tmp/b4 --logits-from /tmp/base --logits-width 4
+build/engine-tests/backend-benchmark build/plouf.metallib "$MODEL_ROOT" --scenario logits --logits /tmp/base
+build/engine-tests/backend-benchmark build/plouf.metallib "$MODEL_ROOT" --scenario logits --logits /tmp/b4 --logits-from /tmp/base --logits-width 4
 .venv/bin/python -m dev.benchmarks.logit_compare /tmp/base /tmp/b4
 ```
 
 The second line also measures this build's noise floor: the same prefixes
-prefilled four at a time. The benchmark starts four lanes, as `splash serve`
+prefilled four at a time. The benchmark starts four lanes, as `plouf serve`
 does by default; `--lanes N` starts N, as `--max-concurrent-requests` does,
 for a `--logits-width` of up to N.
 
@@ -463,7 +463,7 @@ golden block, `teacher-logits` runs the block's anchor after the golden
 captured rows (`--captured-rows`, bf16 activations and KV), and the draft's
 candidates, unary scores, softcapped selector scores and greedy proposals
 are held to the golden set's tolerances, by default its `af4g64` outputs,
-the draft as Splash quantizes its projections (the README of the
+the draft as Plouf quantizes its projections (the README of the
 Inkling-2-Mini oracle's golden vectors states the layout and the rules). On
 an M5 Pro, the Inkling-2-Mini draft's preview revision (499fbb70) passes all
 33 blocks of the oracle's five prompts: unary scores within 0.84 of the
@@ -478,19 +478,19 @@ prefixes and the checks fail, naming what each lookup found.
 ## Speed against other engines
 
 `dev/benchmarks/speed.py` times any server that streams an OpenAI-compatible
-`/v1/chat/completions`, from the client's side, so Splash and other engines
+`/v1/chat/completions`, from the client's side, so Plouf and other engines
 serving the same model file on one Mac are measured the same way. It needs
 Python 3.9 or later and no packages; to run it without a checkout, copy it
 with `dev/benchmarks/speed_prompts.json`. With a server running:
 
 ```sh
-python3 dev/benchmarks/speed.py --engine splash http://127.0.0.1:8000/v1 --out splash.json
+python3 dev/benchmarks/speed.py --engine plouf http://127.0.0.1:8050/v1 --out plouf.json
 ```
 
 It takes the first model `/v1/models` lists (give another after the URL),
 sends two short warm-up requests, then measures two cases:
 
-- `short`: the 16 coding prompts the Splash 1.0 launch measured decode with
+- `short`: the 16 coding prompts the Upstream 1.0 launch measured decode with
   (HumanEvalPack prompts, the first 16 single-turn ones of SPEED-Bench's
   qualitative coding category that it publishes whole), one at a time, each
   to at most 1,024 tokens; `--concurrency 1,4`
@@ -524,14 +524,14 @@ one, run the script, stop the server, serve the next. Then print the runs as
 one table, which notes runs whose Mac, settings or prompts differ:
 
 ```sh
-python3 dev/benchmarks/speed.py --report splash.json llama.json
+python3 dev/benchmarks/speed.py --report plouf.json llama.json
 ```
 
 Give each engine a label and its own base URL, and after them its model's
 name where its `/v1/models` lists more than one (the script takes the
 first), such as `--engine llama.cpp http://127.0.0.1:8080/v1` for
 `llama-server -m MODEL.gguf --jinja --port 8080`. LM Studio serves on port
-1234 and Ollama on 11434 by default, oMLX on 8000 like Splash. An engine
+1234 and Ollama on 11434 by default, oMLX on 8050 like Plouf. An engine
 serves at most its parallel slots at once and queues the rest (llama-server's
 `-np`). The script names an engine that streamed reasoning with thinking off:
 it takes another switch, such as Ollama's
@@ -756,7 +756,7 @@ refuses any output directory that resolves, through whatever symlinks, into
 `--persistent-cache` among the server's arguments without a `--cache-dir`,
 each whole or by a prefix, which the server's parser takes for it: in the
 user's default root a run's cache shares the root's size limit with every
-other Splash cache of the user's, the app's among them, and evicts their
+other Plouf cache of the user's, the app's among them, and evicts their
 idle namespaces, so a run, on a shared Mac above all, keeps its persistent
 cache in a directory of its own.
 

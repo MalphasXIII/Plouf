@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace splash::model {
+namespace plouf::model {
 
 enum class QwenFfnKind : uint8_t { Dense, SparseMoe };
 
@@ -109,7 +109,7 @@ struct QwenTargetDimensions {
   // Its sources are held to it (validateTextConfig, the GGUF plans' metadata
   // checks), and its images' norms carry it to their kernels
   // (BlockTargetFormat::rmsEpsilon), never a value a source states.
-  double rmsEpsilon = SPLASH_RMS_EPSILON;
+  double rmsEpsilon = PLOUF_RMS_EPSILON;
   // The token whose row a DFlash2 draft's mask rows read
   // (dflash_config.mask_token_id). A family whose vocabulary keeps none for
   // it (Flint's) names instead the tokens its drafts choose theirs among,
@@ -225,7 +225,7 @@ struct QwenTargetDimensions {
   // BF16, every family's, and a format its attention was trained with
   // (Qwen4-35B-A3B's NVFP4). Any other start stops (kvFormatRefusal).
   kv::Formats kvFormats = kv::kElementFormats;
-  // Whether Splash applies a LoRA adapter's updates to its projections
+  // Whether Plouf applies a LoRA adapter's updates to its projections
   // (model/LoraAdapter.hpp): the adapter's modules are the projections of
   // the Qwen layers' mixers and FFNs, which Muse Glimmer's own layers hold
   // too, so a family whose layers hold others (Inkling-2-Mini's) takes none,
@@ -408,4 +408,4 @@ struct QwenHybridLayout : QwenTargetDimensions {
   bool operator==(const QwenHybridLayout &) const = default;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

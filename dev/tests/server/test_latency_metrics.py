@@ -11,7 +11,7 @@ from server.metrics import prometheus_metrics
 
 class LatencyTests(HarnessTestCase):
     def test_scheduler_metric_preserves_zero_and_missing_status(self):
-        name = "splash_scheduler_decode_batches_total"
+        name = "plouf_scheduler_decode_batches_total"
         self.assertIn(
             name + " 0",
             prometheus_metrics({"scheduler": {"decode_batches": 0}}).splitlines(),
@@ -27,9 +27,9 @@ class LatencyTests(HarnessTestCase):
         self.assertEqual(list(sample["buckets"].values())[:2], [2, 3])
         self.assertEqual(sample["buckets"]["+Inf"], 4)
         text = prometheus_metrics({"latency": metrics.snapshot()})
-        self.assertIn('splash_http_ttft_seconds_bucket{le="0.001"} 2', text)
-        self.assertIn('splash_http_ttft_seconds_bucket{le="+Inf"} 4', text)
-        self.assertIn("splash_http_ttft_seconds_count 4", text)
+        self.assertIn('plouf_http_ttft_seconds_bucket{le="0.001"} 2', text)
+        self.assertIn('plouf_http_ttft_seconds_bucket{le="+Inf"} 4', text)
+        self.assertIn("plouf_http_ttft_seconds_count 4", text)
         self.assertEqual(len(sample["buckets"]), len(BUCKETS) + 1)
 
     def test_timer_records_failures_and_native_batches_are_not_individual_tokens(self):
@@ -98,8 +98,8 @@ class LatencyTests(HarnessTestCase):
         )
         status, _, payload = harness.request("GET", "/metrics")
         self.assertEqual(status, 200, payload)
-        self.assertIn(b"splash_http_ttft_seconds_count 1", payload)
-        self.assertIn(b"splash_output_interval_seconds_count 1", payload)
+        self.assertIn(b"plouf_http_ttft_seconds_count 1", payload)
+        self.assertIn(b"plouf_output_interval_seconds_count 1", payload)
 
 
 if __name__ == "__main__":

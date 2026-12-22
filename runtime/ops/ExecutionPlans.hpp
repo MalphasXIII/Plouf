@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // The kernels whose choice a decode step's rows move, where a target's
 // layers run them (ExecutionPlans::decodeRowClasses), beside its projections'
@@ -85,7 +85,7 @@ public:
   [[nodiscard]] std::vector<uint32_t>
   prefillRowClasses(std::optional<std::pair<MoeShape, uint32_t>> moe, bool hyperNorms = false) const;
   // The fewest rows of each class of decode step of up to `mostRows` rows,
-  // at most SPLASH_MAXIMUM_STEP_ROWS, whose kernels it picks by its rows: its
+  // at most PLOUF_MAXIMUM_STEP_ROWS, whose kernels it picks by its rows: its
   // projections' tile and staged height, as prefillRowClasses walks them, each
   // 128 rows of the prefill tile past the decode tiles' and, where `kernels` says
   // its projections take them, the int8 decode tiles' row groups, the rows'
@@ -162,4 +162,4 @@ private:
   Linear draftDecodeLinear_;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

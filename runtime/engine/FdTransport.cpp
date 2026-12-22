@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 [[noreturn]] void throwIo(const char *operation) {
@@ -443,7 +443,7 @@ void FdTransport::outputFailed(int error) {
 namespace {
 
 std::atomic<FdTransport *> gStoppingTransport{nullptr};
-// The Splash server that started this engine, while it was alive when the
+// The Plouf server that started this engine, while it was alive when the
 // signals were installed; zero for none.
 pid_t gStoppingParent = 0;
 
@@ -462,7 +462,7 @@ void requestShutdownFromSignal(int number, siginfo_t *info, void *) {
 StopSignals::StopSignals(FdTransport &transport) {
   gStoppingTransport.store(&transport, std::memory_order_release);
   // A parent already gone left the engine to launchd (pid 1).
-  if (const char *parent = std::getenv("SPLASH_ENGINE_STOPPED_BY_PARENT"); parent && *parent == '1')
+  if (const char *parent = std::getenv("PLOUF_ENGINE_STOPPED_BY_PARENT"); parent && *parent == '1')
     gStoppingParent = ::getppid() != 1 ? ::getppid() : 0;
   struct sigaction action {};
   action.sa_sigaction = requestShutdownFromSignal;
@@ -479,4 +479,4 @@ StopSignals::StopSignals(FdTransport &transport) {
 
 StopSignals::~StopSignals() { gStoppingTransport.store(nullptr, std::memory_order_release); }
 
-} // namespace splash::engine
+} // namespace plouf::engine

@@ -37,11 +37,11 @@ constexpr uint64_t kBytesPerSecondPerCore = 13'500'000'000;
 constexpr std::pair<uint32_t, uint32_t> kDevices[] = {{9, 20},  {9, 60},  {9, 80}, {10, 20},
                                                       {10, 64}, {10, 80}, {11, 20}};
 
-using namespace splash;
+using namespace plouf;
 
-using splash::test::checkedLanes;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::checkedLanes;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // A family's layout check: its architecture's own where it has one, else the
 // Qwen hybrid's.
@@ -396,8 +396,8 @@ void checkPrefillInt8Scratch() {
       const auto [table, sums] = int8Scratch(mlx);
       const auto [decodeTable, decodeSums] = tables(mlx);
       const bool int8 = family >= 10 && setting == ops::Int8Activations::On;
-      require(table == std::max<uint64_t>(decodeTable, int8 ? gguf_prefill_int8_table_bytes(down, SPLASH_PREFILL_TOKEN_BUDGET) : 0) &&
-                  sums == std::max<uint64_t>(decodeSums, int8 ? gguf_prefill_int8_scale_bytes(down, SPLASH_PREFILL_TOKEN_BUDGET) : 0),
+      require(table == std::max<uint64_t>(decodeTable, int8 ? gguf_prefill_int8_table_bytes(down, PLOUF_PREFILL_TOKEN_BUDGET) : 0) &&
+                  sums == std::max<uint64_t>(decodeSums, int8 ? gguf_prefill_int8_scale_bytes(down, PLOUF_PREFILL_TOKEN_BUDGET) : 0),
               "the prefill arena of an MLX target holds other int8 prefill scratch than its down projection's");
     }
 }
@@ -552,7 +552,7 @@ void checkDraftLogits(const model::LoadedModel &loaded) {
 // 32 rows the 35B's and the 122B's plans take 32-row expert tiles, whose 274
 // tiles at 64 rows a bound of four lanes of 8 rows did not hold.
 void checkDecodeStepMoe(const model::LoadedModel &loaded) {
-  for (const auto &[lanes, stepRows] : {std::pair{4U, 64U}, {8U, 128U}, {32U, SPLASH_MAXIMUM_STEP_ROWS}})
+  for (const auto &[lanes, stepRows] : {std::pair{4U, 64U}, {8U, 128U}, {32U, PLOUF_MAXIMUM_STEP_ROWS}})
   for (const auto [family, cores] : kDevices) {
     const auto geometry = model::RuntimeGeometry::from(loaded, kv::Format::Int8, ops::GdnStateFormat::Float32,
                                                        model::StreamedParts::loaded(loaded), lanes);
@@ -712,7 +712,7 @@ void checkMoeInt8Passes(const model::LoadedModel &loaded) {
     // Every chunk the passes take with int8 activations on, the largest
     // among them.
     uint32_t taken = 0;
-    for (uint32_t rows = 1; rows <= SPLASH_PREFILL_TOKEN_BUDGET; ++rows) {
+    for (uint32_t rows = 1; rows <= PLOUF_PREFILL_TOKEN_BUDGET; ++rows) {
       if (!int8.moe(shape, geometry.target.moeRouterFormat, rows, ops::StepKind::Prefill).configuration().int8Passes) continue;
       ++taken;
       const ops::MoePlan plan = plans.moe(shape, geometry.target.moeRouterFormat, rows, ops::StepKind::Prefill);
@@ -721,7 +721,7 @@ void checkMoeInt8Passes(const model::LoadedModel &loaded) {
                   std::to_string(rows) + " rows runs int8 passes");
     }
     const ops::MoePlan widest =
-        int8.moe(shape, geometry.target.moeRouterFormat, SPLASH_PREFILL_TOKEN_BUDGET, ops::StepKind::Prefill);
+        int8.moe(shape, geometry.target.moeRouterFormat, PLOUF_PREFILL_TOKEN_BUDGET, ops::StepKind::Prefill);
     require(taken && widest.configuration().int8Passes,
             "no chunk of Apple" + std::to_string(family) + " takes the int8 passes with int8 activations on");
     const NoLoads stream;
@@ -954,7 +954,7 @@ void checkIndexTables() {
     return model::RuntimeGeometry::from(loaded, kv::Format::Int8, ops::GdnStateFormat::Float32);
   };
   require(decodeBytes(geometry(loadedModel<model::Qwen4ExpWeights>()), model::DecodeTensor::IndexTable) ==
-                  model::kMaximumPageTableEntries * sizeof(SplashKvPage) &&
+                  model::kMaximumPageTableEntries * sizeof(PloufKvPage) &&
               !decodeBytes(geometry(loadedModel<model::Qwen3_8Weights>()), model::DecodeTensor::IndexTable) &&
               !decodeBytes(geometry(loadedModel<model::Qwen3_6MoeWeights>()), model::DecodeTensor::IndexTable),
           "a lane's index table is not its block index's alone");
@@ -1170,12 +1170,12 @@ void checkMuseGlimmer() {
               !weights.layout.ffnEndsOnResidual,
           "the Neural Engine's split was not offered Muse Glimmer's FFNs, which end in a post norm, or its geometry "
           "lacks their gate and up");
-  require(weights.layout.rmsEpsilon == SPLASH_RMS_EPSILON_E5 &&
-              weights.layout.postNormEpsilon == SPLASH_RMS_EPSILON_E8 &&
-              loaded.draft.layout.rmsEpsilon == SPLASH_RMS_EPSILON_E5 &&
-              loaded.draft.layout.attentionShape().epsilon == SPLASH_RMS_EPSILON_E5 &&
-              test::qwen3_8Draft().attentionShape().epsilon == SPLASH_RMS_EPSILON &&
-              model::Qwen3_8Layout{}.rmsEpsilon == SPLASH_RMS_EPSILON,
+  require(weights.layout.rmsEpsilon == PLOUF_RMS_EPSILON_E5 &&
+              weights.layout.postNormEpsilon == PLOUF_RMS_EPSILON_E8 &&
+              loaded.draft.layout.rmsEpsilon == PLOUF_RMS_EPSILON_E5 &&
+              loaded.draft.layout.attentionShape().epsilon == PLOUF_RMS_EPSILON_E5 &&
+              test::qwen3_8Draft().attentionShape().epsilon == PLOUF_RMS_EPSILON &&
+              model::Qwen3_8Layout{}.rmsEpsilon == PLOUF_RMS_EPSILON,
           "a family's norms are of another epsilon than their kernels'");
   // Its drafts' finish beside its head's; every other family's drafts take
   // their head's, Inkling-2-Mini's its softcap.

@@ -24,8 +24,8 @@
 #include <string>
 #include <vector>
 
-using namespace splash::kv;
-using splash::test::HostKvExtents;
+using namespace plouf::kv;
+using plouf::test::HostKvExtents;
 
 namespace {
 
@@ -56,7 +56,7 @@ uint64_t outputIndex(uint32_t head, uint32_t row, uint32_t dimension) {
   return (uint64_t{row} * kQueryHeads + head) * kHeadDimension + dimension;
 }
 
-using splash::test::require;
+using plouf::test::require;
 
 id<MTLBuffer> makeBuffer(id<MTLDevice> device, uint64_t bytes) {
   id<MTLBuffer> result =
@@ -157,7 +157,7 @@ struct Pool {
 struct Case {
   ChunkedPrefillParams params;
   // The layer's place in the pool's extents.
-  SplashKvLayer layer{};
+  PloufKvLayer layer{};
   // Page ids, and their entries for the kernels.
   std::vector<uint32_t> pageTable;
   id<MTLBuffer> pageTableBuffer;
@@ -172,7 +172,7 @@ struct Case {
   id<MTLBuffer> output;
   id<MTLBuffer> partials;
   id<MTLBuffer> statistics;
-  // The command's one sequence's rows (SplashLaneRows), written as each
+  // The command's one sequence's rows (PloufLaneRows), written as each
   // dispatch is encoded from the case's params.
   id<MTLBuffer> layout;
 
@@ -204,7 +204,7 @@ Case makeCase(id<MTLDevice> device, uint32_t committed, uint32_t chunk,
   result.layer = result.pool->pages->layer(kLayer);
   require(chunkedPrefillValidationError(result.params).empty(),
           "invalid generated params");
-  result.pageTableBuffer = makeBuffer(device, pages * sizeof(SplashKvPage));
+  result.pageTableBuffer = makeBuffer(device, pages * sizeof(PloufKvPage));
   result.pool->pages->writeTable(result.pageTable, result.pageTableBuffer.contents);
   uint64_t chunkElements = uint64_t{kKvHeads} * stride * kHeadDimension;
   result.chunkKeys = makeBuffer(device, chunkElements * sizeof(BFloat16Bits));
@@ -220,11 +220,11 @@ Case makeCase(id<MTLDevice> device, uint32_t committed, uint32_t chunk,
                       (uint64_t{head} * 2 + 1) * kHeadDimension,
                   kHeadDimension, BFloat16Bits{0x7f80});
   result.output = makeBuffer(device, queryElements * sizeof(BFloat16Bits));
-  const auto workspace = splash::ops::PagedAttention::workspace(splash::ops::kAttentionSequenceSplits, kQueryHeads,
+  const auto workspace = plouf::ops::PagedAttention::workspace(plouf::ops::kAttentionSequenceSplits, kQueryHeads,
                                                                {1, kKvHeads, kHeadDimension});
   result.partials = makeBuffer(device, workspace.partialsBytes);
   result.statistics = makeBuffer(device, workspace.statisticsBytes);
-  result.layout = makeBuffer(device, sizeof(SplashLaneRows));
+  result.layout = makeBuffer(device, sizeof(PloufLaneRows));
   return result;
 }
 
@@ -255,13 +255,13 @@ void fillHistory(Case &data) {
     }
     quantizeLayerPage(pageKeys, pageValues, valid, *quantized);
     std::copy(quantized->keys.begin(), quantized->keys.end(),
-              data.slab<int8_t>(SPLASH_KV_KEYS, logicalPage));
+              data.slab<int8_t>(PLOUF_KV_KEYS, logicalPage));
     std::copy(quantized->keyScales.begin(), quantized->keyScales.end(),
-              data.slab<float>(SPLASH_KV_KEY_SCALES, logicalPage));
+              data.slab<float>(PLOUF_KV_KEY_SCALES, logicalPage));
     std::copy(quantized->values.begin(), quantized->values.end(),
-              data.slab<int8_t>(SPLASH_KV_VALUES, logicalPage));
+              data.slab<int8_t>(PLOUF_KV_VALUES, logicalPage));
     std::copy(quantized->valueScales.begin(), quantized->valueScales.end(),
-              data.slab<float>(SPLASH_KV_VALUE_SCALES, logicalPage));
+              data.slab<float>(PLOUF_KV_VALUE_SCALES, logicalPage));
   }
 }
 
@@ -294,10 +294,10 @@ void fillCurrent(Case &data, uint32_t variant = 0, uint32_t queryOffset = 0) {
   }
 }
 
-// The case's rows as a dispatch's one sequence (SplashAttentionParams), its
+// The case's rows as a dispatch's one sequence (PloufAttentionParams), its
 // tiles taking `splits` history splits each.
-SplashAttentionParams sequenceParams(const Case &data, uint32_t splits = 0) {
-  SplashAttentionParams params{.sequences = 1, .first_sequence = 0, .rows = data.params.chunk_tokens,
+PloufAttentionParams sequenceParams(const Case &data, uint32_t splits = 0) {
+  PloufAttentionParams params{.sequences = 1, .first_sequence = 0, .rows = data.params.chunk_tokens,
                                .tiles = attentionTiles(data.params.chunk_tokens), .trees = 0, .last_rows = 0,
                                .kv = data.layer, .sequence = {}, .tile_sequence = {}};
   params.sequence[0] = {.committed_tokens = data.params.committed_tokens,
@@ -327,13 +327,13 @@ void setPageTables(id<MTLComputeCommandEncoder> encoder, std::span<const id<MTLB
 
 // The case's one sequence as the command's layout: its rows from row 0.
 void setLayout(id<MTLComputeCommandEncoder> encoder, const Case &data, NSUInteger index) {
-  *static_cast<SplashLaneRows *>(data.layout.contents) = {0, data.params.chunk_tokens};
+  *static_cast<PloufLaneRows *>(data.layout.contents) = {0, data.params.chunk_tokens};
   [encoder setBuffer:data.layout offset:0 atIndex:index];
 }
 
 void encodeStore(id<MTLComputeCommandEncoder> encoder,
                  id<MTLComputePipelineState> pipeline, const Case &data) {
-  const SplashAttentionParams params = sequenceParams(data);
+  const PloufAttentionParams params = sequenceParams(data);
   [encoder setComputePipelineState:pipeline];
   setLayout(encoder, data, 0);
   [encoder setBuffer:data.chunkKeys offset:0 atIndex:1];
@@ -346,19 +346,19 @@ void encodeStore(id<MTLComputeCommandEncoder> encoder,
 }
 
 // The case's plan in a prompt chunk's workspace on a GPU of 16 cores.
-splash::ops::AttentionPlan planOf(const Case &data) {
+plouf::ops::AttentionPlan planOf(const Case &data) {
   const std::array sequence{data.params};
-  const splash::kv::Layout layout{1, kKvHeads, kHeadDimension};
-  return splash::ops::PagedAttention::plan(
-      sequence, kQueryHeads, layout, splash::test::onCores(splash::ops::kApple10Attention, 16),
-      splash::ops::Int8Activations::Off,
-      splash::ops::PagedAttention::workspace(splash::ops::kAttentionSequenceSplits, kQueryHeads, layout),
-      splash::ops::StepKind::Prefill);
+  const plouf::kv::Layout layout{1, kKvHeads, kHeadDimension};
+  return plouf::ops::PagedAttention::plan(
+      sequence, kQueryHeads, layout, plouf::test::onCores(plouf::ops::kApple10Attention, 16),
+      plouf::ops::Int8Activations::Off,
+      plouf::ops::PagedAttention::workspace(plouf::ops::kAttentionSequenceSplits, kQueryHeads, layout),
+      plouf::ops::StepKind::Prefill);
 }
 
 void encodeAttention(id<MTLComputeCommandEncoder> encoder,
                      const AttentionPipelines &pipelines, const Case &data,
-                     const SplashAttentionParams *overrideParams = nullptr) {
+                     const PloufAttentionParams *overrideParams = nullptr) {
   const auto plan = planOf(data);
   require(plan.workspace().partialsBytes <= data.partials.length &&
               plan.workspace().statisticsBytes <= data.statistics.length,
@@ -366,7 +366,7 @@ void encodeAttention(id<MTLComputeCommandEncoder> encoder,
   // A sequence of one split writes its rows itself; another's splits leave
   // partials for the reduce. Its history is too short for two passes.
   require(plan.sequences()[0].passes == 1, "the chunk reads its history in passes");
-  const SplashAttentionChunkParams params{
+  const PloufAttentionChunkParams params{
       .attention = overrideParams ? *overrideParams : sequenceParams(data, plan.sequences()[0].splits),
       .sequence = 0, .entry_shift = 0, .pass = 0, .pass_pages = plan.passPages(), .passes = {1}, .place_sequence = {}};
   const auto split = plan.splitGroups(plan.dispatches()[0]), reduce = plan.chunkReduceGroups(plan.sequences()[0]);
@@ -398,10 +398,10 @@ float loadKey(const Case &data, uint32_t token, uint32_t head,
               uint32_t dimension) {
   uint32_t logicalPage = token / kPageTokens;
   uint32_t pageToken = token % kPageTokens;
-  float scale = data.slab<const float>(SPLASH_KV_KEY_SCALES, logicalPage)[
-      splash_kv_scale_element(head, pageToken)];
-  return float(data.slab<const int8_t>(SPLASH_KV_KEYS, logicalPage)[
-             splash_kv_key_element(head, pageToken, dimension)]) *
+  float scale = data.slab<const float>(PLOUF_KV_KEY_SCALES, logicalPage)[
+      plouf_kv_scale_element(head, pageToken)];
+  return float(data.slab<const int8_t>(PLOUF_KV_KEYS, logicalPage)[
+             plouf_kv_key_element(head, pageToken, dimension)]) *
          scale;
 }
 
@@ -409,10 +409,10 @@ float loadValue(const Case &data, uint32_t token, uint32_t head,
                 uint32_t dimension) {
   uint32_t logicalPage = token / kPageTokens;
   uint32_t pageToken = token % kPageTokens;
-  float scale = data.slab<const float>(SPLASH_KV_VALUE_SCALES, logicalPage)[
-      splash_kv_scale_element(head, pageToken)];
-  return float(data.slab<const int8_t>(SPLASH_KV_VALUES, logicalPage)[
-             splash_kv_value_element(head, pageToken, dimension)]) *
+  float scale = data.slab<const float>(PLOUF_KV_VALUE_SCALES, logicalPage)[
+      plouf_kv_scale_element(head, pageToken)];
+  return float(data.slab<const int8_t>(PLOUF_KV_VALUES, logicalPage)[
+             plouf_kv_value_element(head, pageToken, dimension)]) *
          scale;
 }
 
@@ -582,15 +582,15 @@ void validateStoredRow(const Case &data, bool valueTensor,
   uint32_t logicalPage = logical / kPageTokens;
   uint32_t pageToken = logical % kPageTokens;
   const auto *scales = data.slab<const float>(
-      valueTensor ? SPLASH_KV_VALUE_SCALES : SPLASH_KV_KEY_SCALES, logicalPage);
-  float observedScale = scales[splash_kv_scale_element(0, pageToken)];
+      valueTensor ? PLOUF_KV_VALUE_SCALES : PLOUF_KV_KEY_SCALES, logicalPage);
+  float observedScale = scales[plouf_kv_scale_element(0, pageToken)];
   require(std::abs(observedScale - expectedScale) <= 2e-7f,
           "stored Q8 row scale differs");
   const auto *stored = data.slab<const int8_t>(
-      valueTensor ? SPLASH_KV_VALUES : SPLASH_KV_KEYS, logicalPage);
+      valueTensor ? PLOUF_KV_VALUES : PLOUF_KV_KEYS, logicalPage);
   for (uint32_t dimension = 0; dimension < kHeadDimension; ++dimension) {
-    uint64_t index = valueTensor ? splash_kv_value_element(0, pageToken, dimension)
-                                 : splash_kv_key_element(0, pageToken, dimension);
+    uint64_t index = valueTensor ? plouf_kv_value_element(0, pageToken, dimension)
+                                 : plouf_kv_key_element(0, pageToken, dimension);
     require(stored[index] == expected[dimension],
             "stored Q8 row payload differs");
   }
@@ -749,7 +749,7 @@ void testChunkReference(id<MTLDevice> device, id<MTLCommandQueue> queue,
       const bool leased = std::find(data.pageTable.begin(), data.pageTable.end(),
                                     page) != data.pageTable.end();
       for (uint32_t layer = 0; layer <= kLayer; ++layer)
-        for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor) {
+        for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor) {
           if (leased && layer == kLayer) continue;
           const auto *bytes = pages.slab<const uint8_t>(layer, tensor, page);
           const uint64_t pageBytes =
@@ -765,7 +765,7 @@ void testChunkReference(id<MTLDevice> device, id<MTLCommandQueue> queue,
 void testInvalidAttentionParams(id<MTLDevice> device, id<MTLCommandQueue> queue,
                                 const AttentionPipelines &attention) {
   Case data = makeCase(device, 33, 17, 32);
-  const SplashAttentionParams valid = sequenceParams(data, planOf(data).sequences()[0].splits);
+  const PloufAttentionParams valid = sequenceParams(data, planOf(data).sequences()[0].splits);
   for (uint32_t invalidField = 0; invalidField < 3; ++invalidField) {
     auto params = valid;
     if (invalidField == 0) params.sequence[0].split_count = 0;
@@ -830,7 +830,7 @@ void testCommitIndexOverwrite(id<MTLDevice> device,
 // its own.
 void testBatchedStore(id<MTLDevice> device, id<MTLCommandQueue> queue,
                       id<MTLComputePipelineState> store) {
-  constexpr uint32_t lanes = SPLASH_MAXIMUM_BATCH_WIDTH;
+  constexpr uint32_t lanes = PLOUF_MAXIMUM_BATCH_WIDTH;
   constexpr uint32_t committed = 31;
   constexpr uint32_t rows = 8;
   constexpr uint32_t stride = 32;
@@ -846,16 +846,16 @@ void testBatchedStore(id<MTLDevice> device, id<MTLCommandQueue> queue,
   const std::vector<uint32_t> ids =
       HostKvExtents::mixedPages(geometry, 2 * lanes, lanes);
 
-  SplashAttentionParams params{.sequences = lanes, .first_sequence = 0, .rows = lanes * rows, .tiles = lanes,
+  PloufAttentionParams params{.sequences = lanes, .first_sequence = 0, .rows = lanes * rows, .tiles = lanes,
                                .trees = 0, .last_rows = 0, .kv = pool.pages->layer(kLayer),
                                .sequence = {}, .tile_sequence = {}};
-  id<MTLBuffer> layout = makeBuffer(device, lanes * sizeof(SplashLaneRows));
+  id<MTLBuffer> layout = makeBuffer(device, lanes * sizeof(PloufLaneRows));
   std::array<std::array<uint32_t, 2>, lanes> tables{};
   std::array<id<MTLBuffer>, lanes> tableBuffers{};
   auto *keys = static_cast<BFloat16Bits *>(chunkKeys.contents);
   auto *values = static_cast<BFloat16Bits *>(chunkValues.contents);
   for (uint32_t lane = 0; lane < lanes; ++lane) {
-    static_cast<SplashLaneRows *>(layout.contents)[lane] = {lane * rows, rows};
+    static_cast<PloufLaneRows *>(layout.contents)[lane] = {lane * rows, rows};
     params.sequence[lane] = {.committed_tokens = committed,
                              .row_bound = rows,
                              .layout_row = 0,
@@ -868,7 +868,7 @@ void testBatchedStore(id<MTLDevice> device, id<MTLCommandQueue> queue,
                              .block_stride = 0,
                              .block_list = 0};
     tables[lane] = {ids[lane * 2], ids[lane * 2 + 1]};
-    tableBuffers[lane] = makeBuffer(device, 2 * sizeof(SplashKvPage));
+    tableBuffers[lane] = makeBuffer(device, 2 * sizeof(PloufKvPage));
     pool.pages->writeTable(tables[lane], tableBuffers[lane].contents);
     for (uint32_t head = 0; head < kKvHeads; ++head) {
       for (uint32_t token = 0; token < rows; ++token) {
@@ -922,8 +922,8 @@ void testBatchedStore(id<MTLDevice> device, id<MTLCommandQueue> queue,
         }
         const float expectedScale = maximum / 127.0f;
         const float observedScale = reinterpret_cast<const float *>(
-            slab(valueTensor ? SPLASH_KV_VALUE_SCALES : SPLASH_KV_KEY_SCALES))[
-            splash_kv_scale_element(0, pageToken)];
+            slab(valueTensor ? PLOUF_KV_VALUE_SCALES : PLOUF_KV_KEY_SCALES))[
+            plouf_kv_scale_element(0, pageToken)];
         require(std::abs(expectedScale - observedScale) <= 2e-7f,
                 "batched store scale differs");
         for (uint32_t dimension = 0; dimension < kHeadDimension;
@@ -932,10 +932,10 @@ void testBatchedStore(id<MTLDevice> device, id<MTLCommandQueue> queue,
               int(std::nearbyint(source[dimension] * 127.0f / maximum)),
               -127, 127));
           const uint64_t index =
-              valueTensor ? splash_kv_value_element(0, pageToken, dimension)
-                          : splash_kv_key_element(0, pageToken, dimension);
+              valueTensor ? plouf_kv_value_element(0, pageToken, dimension)
+                          : plouf_kv_key_element(0, pageToken, dimension);
           require(reinterpret_cast<const int8_t *>(
-                      slab(valueTensor ? SPLASH_KV_VALUES : SPLASH_KV_KEYS))[index] ==
+                      slab(valueTensor ? PLOUF_KV_VALUES : PLOUF_KV_KEYS))[index] ==
                       expected,
                   "batched store payload differs");
         }
@@ -945,30 +945,30 @@ void testBatchedStore(id<MTLDevice> device, id<MTLCommandQueue> queue,
 }
 
 void testContract() {
-  static_assert(sizeof(SplashAttentionSequence) == 44);
-  static_assert(offsetof(SplashAttentionSequence, committed_tokens) == 0);
-  static_assert(offsetof(SplashAttentionSequence, row_bound) == 4);
-  static_assert(offsetof(SplashAttentionSequence, layout_row) == 8);
-  static_assert(offsetof(SplashAttentionSequence, stage_row) == 12);
-  static_assert(offsetof(SplashAttentionSequence, chunk_stride) == 16);
-  static_assert(offsetof(SplashAttentionSequence, page_table_entries) == 20);
-  static_assert(offsetof(SplashAttentionSequence, split_count) == 24);
-  static_assert(offsetof(SplashAttentionSequence, first_tile) == 28);
-  static_assert(offsetof(SplashAttentionSequence, first_slot) == 32);
-  static_assert(offsetof(SplashAttentionSequence, block_stride) == 36);
-  static_assert(offsetof(SplashAttentionSequence, block_list) == 40);
-  static_assert(offsetof(SplashAttentionParams, kv) == 24 && offsetof(SplashAttentionParams, sequence) == 32 &&
-                offsetof(SplashAttentionParams, tile_sequence) == 32 + 44 * SPLASH_MAXIMUM_BATCH_WIDTH &&
-                sizeof(SplashAttentionParams) ==
-                    32 + 44 * SPLASH_MAXIMUM_BATCH_WIDTH + SPLASH_ATTENTION_DISPATCH_TILES);
+  static_assert(sizeof(PloufAttentionSequence) == 44);
+  static_assert(offsetof(PloufAttentionSequence, committed_tokens) == 0);
+  static_assert(offsetof(PloufAttentionSequence, row_bound) == 4);
+  static_assert(offsetof(PloufAttentionSequence, layout_row) == 8);
+  static_assert(offsetof(PloufAttentionSequence, stage_row) == 12);
+  static_assert(offsetof(PloufAttentionSequence, chunk_stride) == 16);
+  static_assert(offsetof(PloufAttentionSequence, page_table_entries) == 20);
+  static_assert(offsetof(PloufAttentionSequence, split_count) == 24);
+  static_assert(offsetof(PloufAttentionSequence, first_tile) == 28);
+  static_assert(offsetof(PloufAttentionSequence, first_slot) == 32);
+  static_assert(offsetof(PloufAttentionSequence, block_stride) == 36);
+  static_assert(offsetof(PloufAttentionSequence, block_list) == 40);
+  static_assert(offsetof(PloufAttentionParams, kv) == 24 && offsetof(PloufAttentionParams, sequence) == 32 &&
+                offsetof(PloufAttentionParams, tile_sequence) == 32 + 44 * PLOUF_MAXIMUM_BATCH_WIDTH &&
+                sizeof(PloufAttentionParams) ==
+                    32 + 44 * PLOUF_MAXIMUM_BATCH_WIDTH + PLOUF_ATTENTION_DISPATCH_TILES);
   // The list's grid leads it, where an indirect dispatch reads it.
-  static_assert(offsetof(SplashAttentionSplits, threadgroups) == 0 && offsetof(SplashAttentionSplits, first_slot) == 12 &&
-                offsetof(SplashAttentionSplits, split_count) == 12 + 4 * SPLASH_MAXIMUM_BATCH_WIDTH &&
-                offsetof(SplashAttentionSplits, part) == 12 + 8 * SPLASH_MAXIMUM_BATCH_WIDTH &&
-                offsetof(SplashAttentionSplits, sequence) ==
-                    offsetof(SplashAttentionSplits, part) + 2 * SPLASH_ATTENTION_LISTED_SPLITS &&
-                offsetof(SplashAttentionSplits, index) ==
-                    offsetof(SplashAttentionSplits, sequence) + SPLASH_ATTENTION_LISTED_SPLITS);
+  static_assert(offsetof(PloufAttentionSplits, threadgroups) == 0 && offsetof(PloufAttentionSplits, first_slot) == 12 &&
+                offsetof(PloufAttentionSplits, split_count) == 12 + 4 * PLOUF_MAXIMUM_BATCH_WIDTH &&
+                offsetof(PloufAttentionSplits, part) == 12 + 8 * PLOUF_MAXIMUM_BATCH_WIDTH &&
+                offsetof(PloufAttentionSplits, sequence) ==
+                    offsetof(PloufAttentionSplits, part) + 2 * PLOUF_ATTENTION_LISTED_SPLITS &&
+                offsetof(PloufAttentionSplits, index) ==
+                    offsetof(PloufAttentionSplits, sequence) + PLOUF_ATTENTION_LISTED_SPLITS);
   ChunkedPrefillParams params{129, 8, 32, 5};
   require(chunkedPrefillValidationError(params).empty(),
           "partial committed page must be a valid direct-Q8 input");
@@ -979,10 +979,10 @@ void testContract() {
           "short page table was accepted");
 
   ChunkedPrefillParams finalCycle{
-      splash::kv::kMaximumLogicalTokens - 1,
-      SPLASH_TARGET_VERIFY_ROWS,
+      plouf::kv::kMaximumLogicalTokens - 1,
+      PLOUF_TARGET_VERIFY_ROWS,
       32,
-      (splash::kv::kMaximumPhysicalTokens + kPageTokens - 1) /
+      (plouf::kv::kMaximumPhysicalTokens + kPageTokens - 1) /
           kPageTokens};
   require(chunkedPrefillValidationError(finalCycle).empty(),
           "the final cycle's verification rows exceeded physical KV scratch");

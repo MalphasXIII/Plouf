@@ -2,7 +2,7 @@
 
 prepare_local_model is the installer's public interface, for applications
 that download models themselves and start the server on what it prepares,
-with Splash's own Python and this checkout or release on PYTHONPATH:
+with Plouf's own Python and this checkout or release on PYTHONPATH:
 
     from install.local import ModelError, prepare_local_model
 
@@ -13,8 +13,8 @@ with Splash's own Python and this checkout or release on PYTHONPATH:
     )
 
 and then `python -m server.server MODEL --model OWNER/REPO --binary ENGINE`,
-ENGINE being the engine of the same checkout or release (build/splash, or
-engine/splash in a release). It checks the files with the rules the
+ENGINE being the engine of the same checkout or release (build/plouf, or
+engine/plouf in a release). It checks the files with the rules the
 installer and the engine hold a download to, and it makes no network
 request.
 
@@ -23,7 +23,7 @@ defaults, results and errors across the releases of one major version; a
 release may add keyword parameters whose defaults keep that behavior.
 Nothing else under install/ is public, nor is the layout of the directory
 prepared, which is for the server and the engine of the release that
-prepared it: after an upgrade, prepare it again, as `splash serve` does at
+prepared it: after an upgrade, prepare it again, as `plouf serve` does at
 every start, at little cost.
 """
 
@@ -70,7 +70,7 @@ def prepare_local_model(
     weights) trained for the target's family. Without one, the draft
     released for the family is taken from the Hugging Face cache
     (HF_HUB_CACHE), at the commit last recorded there for its default
-    branch, as `hf download REPO` and `splash serve` record it; where the
+    branch, as `hf download REPO` and `plouf serve` record it; where the
     cache lacks it, a draft the family named before that the cache holds
     (Qwen4-35B-A3B's RadixArk/Qwen4-35B-A3B-Dflash2), which a printed line
     names.
@@ -86,9 +86,9 @@ def prepare_local_model(
     unchanged. For the modules it accepts and their ranks and scales, see
     docs/models.md, LoRA adapters.
     language_only: serve text only.
-    models_dir: where prepared models are kept, Splash's own models
+    models_dir: where prepared models are kept, Plouf's own models
     directory by default. Preparations there run one at a time, beside the
-    installations `splash serve` makes.
+    installations `plouf serve` makes.
 
     The directory links the files and never changes. Preparing the same
     files again returns it again, reading only their metadata, sizes and
@@ -103,7 +103,7 @@ def prepare_local_model(
     with the files of its Hub snapshots no other installation links, unless
     another tool shares the snapshot.
 
-    A ModelError, "cannot prepare TARGET: REASON", refuses the files Splash
+    A ModelError, "cannot prepare TARGET: REASON", refuses the files Plouf
     cannot serve without a download (a missing file, an unsupported format,
     a draft of another model), naming any file of them but the target in
     its reason; an OSError is a failure of the file system.
@@ -145,7 +145,7 @@ def _prepare(target, draft, mmproj, lora, language_only, models_root):
     link = models.local_selection_link(
         models_root, target, draft, mmproj, language_only, lora
     )
-    with tempfile.TemporaryDirectory(prefix="splash-target-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="plouf-target-") as scratch:
         source, inspected = _inspect(target, mmproj, language_only, Path(scratch))
         inspected = _prepared_tower(target, mmproj, source, inspected, Path(scratch))
         tokenizer, files = None, {}
@@ -381,7 +381,7 @@ def _entry(target, names):
 
 
 def _projector(mmproj, repo, family):
-    """mmproj's name and header in repo, if it is a vision projector Splash
+    """mmproj's name and header in repo, if it is a vision projector Plouf
     loads for family's tower (upstream.read_projector, upstream.projector_fit);
     a refusal names mmproj."""
     try:
@@ -391,7 +391,7 @@ def _projector(mmproj, repo, family):
     loads, description = upstream.projector_fit(header, precision, kind, family)
     if not loads:
         raise models.VisionError(
-            f"{mmproj} ({description}) is not a vision projector Splash loads "
+            f"{mmproj} ({description}) is not a vision projector Plouf loads "
             f"for {family.name}, a {upstream.wanted_projector(family)}"
         )
     return mmproj.name, header
@@ -412,7 +412,7 @@ def _release(release):
         upstream.release_tokenizer(source)
     except ModelError as error:
         raise ModelError(
-            f"it holds only a tiktoken tokenizer, which Splash does not load, and "
+            f"it holds only a tiktoken tokenizer, which Plouf does not load, and "
             f"its tokenizer is {release.repo}'s {compat}: {error}; run 'hf download "
             f'{release.repo} --revision {release.revision} --include "{compat}*"\''
         ) from None
@@ -427,7 +427,7 @@ def _draft(family, draft):
     with no request to the Hub (hub.Repository.resolve)."""
     if draft:
         return hub.Repository.local_directory(draft)
-    # Splash ships no hf command: Hugging Face's own package installs it.
+    # Plouf ships no hf command: Hugging Face's own package installs it.
     download = (
         f"run 'hf download {family.draft_repo}' "
         "(hf comes with 'pip install -U huggingface_hub')"
@@ -449,7 +449,7 @@ def _draft(family, draft):
 
 
 def _main(argv=None):
-    """The launcher's helper, run by Splash's Python after setup. Its stdout
+    """The launcher's helper, run by Plouf's Python after setup. Its stdout
     is only prepare_local_model's result, or as it exits 1 its refusal, a
     serve record failure the launcher reports, of the reason alone, without
     the target the launcher was given. Preparation messages use stderr."""
@@ -457,7 +457,7 @@ def _main(argv=None):
 
     from server import serve_record
 
-    parser = argparse.ArgumentParser(description="Prepare local Splash model files")
+    parser = argparse.ArgumentParser(description="Prepare local Plouf model files")
     parser.add_argument("target")
     parser.add_argument("--installed", metavar="MODEL")
     parser.add_argument("--handoff", type=int, help=argparse.SUPPRESS)

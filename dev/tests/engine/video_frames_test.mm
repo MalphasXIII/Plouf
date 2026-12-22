@@ -20,8 +20,8 @@
 #include <utility>
 #include <vector>
 
-using splash::test::require;
-using splash::test::TestClip;
+using plouf::test::require;
+using plouf::test::TestClip;
 
 namespace {
 
@@ -33,7 +33,7 @@ struct Decoded final {
 
 std::vector<Decoded> decoded(const std::filesystem::path &path, const std::vector<uint64_t> &indices) {
   std::vector<Decoded> frames;
-  splash::video::decode(path, indices, [&](const splash::video::Frame &frame) {
+  plouf::video::decode(path, indices, [&](const plouf::video::Frame &frame) {
     require(frame.rgb.size() == size_t(frame.width) * frame.height * 3, "a frame's pixels are not its size's");
     frames.push_back({frame.width, frame.height, {frame.rgb.begin(), frame.rgb.end()}});
   });
@@ -42,8 +42,8 @@ std::vector<Decoded> decoded(const std::filesystem::path &path, const std::vecto
 }
 
 void checkClip(const TestClip &clip, const std::vector<uint64_t> &indices) {
-  splash::test::writeTestClip(clip);
-  const splash::video::Track track = splash::video::probe(clip.path);
+  plouf::test::writeTestClip(clip);
+  const plouf::video::Track track = plouf::video::probe(clip.path);
   require(track.frames == clip.frames, clip.path.string() + ": " + std::to_string(track.frames) + " frames, not " +
                                            std::to_string(clip.frames));
   // A frame alone lasts as long as its writer chose: no rate to check.
@@ -54,7 +54,7 @@ void checkClip(const TestClip &clip, const std::vector<uint64_t> &indices) {
     const Decoded &frame = frames[at];
     const std::string name = clip.path.string() + " frame " + std::to_string(indices[at]);
     require(frame.width == clip.width && frame.height == clip.height, name + " is not the clip's size");
-    const uint32_t index = splash::test::clipFrameIndex(frame.rgb, frame.width, frame.height);
+    const uint32_t index = plouf::test::clipFrameIndex(frame.rgb, frame.width, frame.height);
     require(index == indices[at], name + " holds frame " + std::to_string(index));
   }
 }
@@ -86,13 +86,13 @@ uint8_t turnedPixel(const Decoded &frame, uint32_t turns, uint32_t x, uint32_t y
 
 void testATurnedTrackDecodesUpright(const std::filesystem::path &root) {
   const TestClip stored{.path = root / "stored.mp4", .width = 160, .height = 96, .frames = 20};
-  splash::test::writeTestClip(stored);
+  plouf::test::writeTestClip(stored);
   const Decoded original = decoded(stored.path, {5})[0];
   for (uint32_t turns = 1; turns < 4; ++turns) {
     TestClip clip = stored;
     clip.path = root / ("turned-" + std::to_string(turns) + ".mp4");
     clip.quarterTurns = turns;
-    splash::test::writeTestClip(clip);
+    plouf::test::writeTestClip(clip);
     const Decoded frame = decoded(clip.path, {5})[0];
     const bool sideways = turns % 2 == 1;
     require(frame.width == (sideways ? stored.height : stored.width) &&
@@ -155,15 +155,15 @@ void testATrimmedClipCountsTheFramesItShows(const std::filesystem::path &root) {
   // five before its edit marked not to be shown, which the probe counts no
   // more than a decoder shows them.
   const TestClip source{.path = root / "untrimmed.mp4"};
-  splash::test::writeTestClip(source);
+  plouf::test::writeTestClip(source);
   const std::filesystem::path trimmed = root / "trimmed.mov";
-  splash::test::trimTestClip(source.path, trimmed, CMTimeRangeMake(CMTimeMake(35, 10), CMTimeMake(20, 10)));
+  plouf::test::trimTestClip(source.path, trimmed, CMTimeRangeMake(CMTimeMake(35, 10), CMTimeMake(20, 10)));
   // The fixture still stores frames it does not show, or the test proves
   // nothing of the probe.
   const auto [stored, hidden] = storedSamples(trimmed);
   require(hidden > 0 && stored == 20 + hidden, "the trimmed clip stores " + std::to_string(stored) + " samples, " +
                                                    std::to_string(hidden) + " of them hidden");
-  const splash::video::Track track = splash::video::probe(trimmed);
+  const plouf::video::Track track = plouf::video::probe(trimmed);
   // The last frame it counts decodes, as the server samples it.
   const std::vector<uint64_t> indices{0, 7, track.frames - 1};
   const std::vector<Decoded> frames = decoded(trimmed, indices);
@@ -171,7 +171,7 @@ void testATrimmedClipCountsTheFramesItShows(const std::filesystem::path &root) {
   require(std::abs(track.fps - 10) < 1e-9, "a trimmed clip's rate is " + std::to_string(track.fps));
   for (size_t at = 0; at < frames.size(); ++at) {
     const uint64_t shown = indices[at];
-    const uint32_t index = splash::test::clipFrameIndex(frames[at].rgb, frames[at].width, frames[at].height);
+    const uint32_t index = plouf::test::clipFrameIndex(frames[at].rgb, frames[at].width, frames[at].height);
     require(index == 35 + shown, "a trimmed clip's frame " + std::to_string(shown) + " holds frame " +
                                      std::to_string(index));
   }
@@ -192,19 +192,19 @@ void writeSoundOnly(const std::filesystem::path &path) {
 }
 
 void testWhatIsNoVideoIsRefusedWithItsReason(const std::filesystem::path &root) {
-  using splash::test::rejects;
+  using plouf::test::rejects;
   const std::filesystem::path sound = root / "sound.m4a";
   writeSoundOnly(sound);
-  rejects([&] { (void)splash::video::probe(sound); }, "the file holds no video track", "a sound file was probed");
+  rejects([&] { (void)plouf::video::probe(sound); }, "the file holds no video track", "a sound file was probed");
   rejects([&] { (void)decoded(sound, {0}); }, "the file holds no video track", "a sound file was decoded");
   const std::filesystem::path text = root / "text.mp4";
-  splash::test::writeFile(text, "not a video");
-  rejects([&] { (void)splash::video::probe(text); }, "the file", "a text file was probed");
+  plouf::test::writeFile(text, "not a video");
+  rejects([&] { (void)plouf::video::probe(text); }, "the file", "a text file was probed");
   const TestClip clip{.path = root / "short.mp4", .frames = 4};
-  splash::test::writeTestClip(clip);
+  plouf::test::writeTestClip(clip);
   rejects([&] { (void)decoded(clip.path, {1, 4}); }, "the video ends before frame 4",
           "a frame past the end was decoded");
-  rejects([&] { (void)splash::video::probe(root / "missing.mp4"); }, "the file",
+  rejects([&] { (void)plouf::video::probe(root / "missing.mp4"); }, "the file",
           "a missing file was probed");
 }
 
@@ -213,7 +213,7 @@ void testWhatIsNoVideoIsRefusedWithItsReason(const std::filesystem::path &root) 
 int main() {
   @autoreleasepool {
     try {
-      const splash::test::TemporaryDirectory directory("video-frames");
+      const plouf::test::TemporaryDirectory directory("video-frames");
       testFramesDecodeAtTheirIndicesInPresentationOrder(directory.path());
       testATurnedTrackDecodesUpright(directory.path());
       testATrimmedClipCountsTheFramesItShows(directory.path());

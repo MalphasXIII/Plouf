@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace splash::video {
+namespace plouf::video {
 namespace {
 
 std::string described(NSError *error) {
@@ -230,4 +230,4 @@ void decode(const std::filesystem::path &path, std::span<const uint64_t> indices
   }
 }
 
-} // namespace splash::video
+} // namespace plouf::video

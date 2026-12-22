@@ -1122,8 +1122,8 @@ class AnthropicHTTPContractTest(HarnessTestCase):
         self.assertEqual(tokenizer.templates[-1], counted_template)
         self.assertEqual(body, before)
 
-    def test_context_edits_splash_does_not_make_are_ignored(self):
-        # Splash clears neither thinking nor tool results, so the model reads
+    def test_context_edits_plouf_does_not_make_are_ignored(self):
+        # Plouf clears neither thinking nor tool results, so the model reads
         # the conversation as sent; only an edit keeping all thinking counts.
         runtime = FakeRuntime()
         harness = self.harness(runtime)
@@ -1174,7 +1174,7 @@ class AnthropicHTTPContractTest(HarnessTestCase):
                 )
                 self.assertEqual(status, 400, payload)
         self.assertEqual(runtime.requests, [])
-        # Splash compacts nothing: the model reads the input as sent.
+        # Plouf compacts nothing: the model reads the input as sent.
         accepted = (
             {},
             {"truncation": None, "context_management": None},
@@ -1755,7 +1755,7 @@ class AnthropicHTTPContractTest(HarnessTestCase):
 
     def test_stop_sequences_follow_messages_and_errors_name_them(self):
         """stop_sequences is an array of strings that each hold a character
-        other than whitespace, as Messages requires, within Splash's limits
+        other than whitespace, as Messages requires, within Plouf's limits
         on stops; its errors name it."""
         runtime = FakeRuntime(*(Plan([[10]]) for _ in range(3)))
         harness = self.harness(runtime)

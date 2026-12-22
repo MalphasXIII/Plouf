@@ -5,8 +5,8 @@
 A target is identified by its own configuration: an MLX `config.json`, or the
 one `gguf.model_config` derives from the selected GGUF's header, read with a
 few HTTP range requests. Before any weight file is downloaded, the installer
-runs the engine's own check on it, `model-check` (`build/splash model-check`
-in a checkout, `engine/splash model-check` in a packaged installation), which
+runs the engine's own check on it, `model-check` (`build/plouf model-check`
+in a checkout, `engine/plouf model-check` in a packaged installation), which
 holds it to the rules every start applies to the installation
 (`inspectSourceConfiguration` in `ModelDescriptor.mm`) and names the family
 it describes. The check also takes the headers of the target's files, which
@@ -26,7 +26,7 @@ expert's global scales) the start reads, as it reads a 16-bit expert's
 values to tell whether they are MXFP8's. The target's
 text configuration is checked before its vision tower (a GGUF's projector, an
 MLX target's processor and the shards holding its tower) and the tower's
-configuration, so a model of no family Splash serves is told so whatever its
+configuration, so a model of no family Plouf serves is told so whatever its
 tower, and the check runs again with the draft's `config.json` once the
 family's draft is chosen.
 A model the engine refuses is refused with its reason, and no weight file is
@@ -85,7 +85,7 @@ and a sliding layer's (a layout's `relativeAttention`, none for a family of
 the shared attention): its target plans them, the start warms their kernels
 and the kernel tests take them from it, and the tests' shared-attention
 shapes leave it out. It is served up to 1,010,000 tokens, below its own
-window of 1,048,576, which is Splash's serving ceiling, the native window
+window of 1,048,576, which is Plouf's serving ceiling, the native window
 Qwen4-35B-A3B serves whole. It loads from a GGUF or
 from its release's checkpoint or an MLX conversion of it ([Inkling 2's
 checkpoints](#inkling-2s-checkpoints)); its configuration, under
@@ -107,7 +107,7 @@ attend, 32 query heads over 2 KV heads of 128 with an output gate: three of
 every four, 39, over a sliding window of the 2,048 keys that end at a row,
 rotated by RoPE over whole heads, and every fourth, 13, over every key without
 RoPE. Each sublayer's output passes a norm of its own before it adds to the
-residual, which Splash holds in fp32 (`QwenTargetDimensions::residualElement`):
+residual, which Plouf holds in fp32 (`QwenTargetDimensions::residualElement`):
 each such norm adds to it unrounded, and only the rows its projections and its
 draft read are rounded to bf16. Its token rows pass a norm without weights,
 and its logits take a multiplier and then a softcap of 20. It is served up to
@@ -139,9 +139,9 @@ An MLX target must declare `quantization` in `config.json` in formats it loads
 Remote Python code is not loaded.
 
 ```bash
-splash serve --model mlx-community/Qwen3.6-35B-A3B-4bit
-splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M
-splash serve --model mlx-community/Qwen3.8-27B-4bit --language-only
+plouf serve --model mlx-community/Qwen3.6-35B-A3B-4bit
+plouf serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M
+plouf serve --model mlx-community/Qwen3.8-27B-4bit --language-only
 ```
 
 A model ID with `--revision`, `--language-only`, a draft repository in
@@ -238,28 +238,28 @@ the MLX conversion over twelve long-reasoning prompts at a 16K-token cap,
 `mlx-community/Qwen4-35B-A3B-4bit`, which quantizes every linear layer to
 4-bit affine in groups of 64, attention and GDN included, ran out of tokens
 with its thinking open 72 times against the GGUF's 49 and fell into
-verbatim thinking loops 7 times against none (#1050); on the GGUF Splash
+verbatim thinking loops 7 times against none (#1050); on the GGUF Plouf
 loops no more than llama.cpp. The MLX conversion is supported and serves as
 any other.
 
 ### oQh v2
 
-Splash reads Qwen4-35B-A3B checkpoints that declare `omlx_oqh` version 2.
+Plouf reads Qwen4-35B-A3B checkpoints that declare `omlx_oqh` version 2.
 Use the Hugging Face repository directly, without converting the weights.
 
 ```sh
-splash serve --model Jundot/Qwen4-35B-A3B-oQ3h-mtp
+plouf serve --model Jundot/Qwen4-35B-A3B-oQ3h-mtp
 ```
 
-Splash uses its usual DFlash2 draft. Its Metal kernels read the packed
+Plouf uses its usual DFlash2 draft. Its Metal kernels read the packed
 trellis weights alongside ordinary MLX layers. Routed experts can
 [stream from disk](server.md#streamed-experts) under the usual
 `--expert-memory` settings. The shared expert stays in memory. PLE table
-streaming is independent. Splash does not support LoRA on an oQh base,
+streaming is independent. Plouf does not support LoRA on an oQh base,
 oQh v1 checkpoints, or oQh tensors whose input width is not a multiple of 64
 of at least 128.
 
-An oQh projection rotates its input, and Splash rounds the rotated
+An oQh projection rotates its input, and Plouf rounds the rotated
 activations to BF16, keeping a BF16 low part as well where the output is
 fp32. In our measurement that rounding raised perplexity by 0.15% over 5,136
 positions.
@@ -319,7 +319,7 @@ RadixArk's quantizes it as one FP8 layer: E4M3 values under one
 no whole 256-value FP8 block, so the table loads as the bf16 rows of `g *
 e4m3`, the values the gather of FP8 rows would round them to, built from the
 checkpoint's bytes as they load or stream: 41.0 GB of rows for its 20.5 GB of
-FP8, which `splash serve` streams from the SSD by default ([PLE table
+FP8, which `plouf serve` streams from the SSD by default ([PLE table
 streaming](server.md#ple-table-streaming)).
 A table of quantized modules, whose rows the gather reads as stored, takes a
 `weight_scale` of 1 alone.
@@ -368,7 +368,7 @@ quantized weights are E4M3 values (`fmt` `e4m3` where stated) under one scale
 per 128 × 128 block (`weight_block_size` `[128, 128]`, transformers' default;
 `null` scales each tensor as a whole), F32 or BF16 multipliers of `scale_fmt`
 `float` or `ue8m0` (powers of two, which those types hold exactly; the
-F8_E8M0 grids transformers itself saves for `ue8m0` are a dtype Splash
+F8_E8M0 grids transformers itself saves for `ue8m0` are a dtype Plouf
 refuses); any other block size or value or scale format is refused before any
 weight download, and `activation_scheme` plays no part. A weight is `g * e4m3`
 for its E4M3 value (`.weight`, F8_E4M3) and the scale of its block,
@@ -433,7 +433,7 @@ module's integer packing, bit width, number of scales and presence of zero
 points must agree with a scheme in `quantization_config`. A compressed-tensors
 integer group must state `symmetric`. A literal module name in its targets or
 in AutoRound's `extra_config` selects that module's settings. For patterns and
-GPTQModel's `dynamic`, Splash checks which declared packings fit the tensors.
+GPTQModel's `dynamic`, Plouf checks which declared packings fit the tensors.
 A row has `ceil(columns / group_size)` groups. For example, both 128 and 160
 give four groups over 512 columns. If both sizes fit, the checkpoint must
 supply a `g_idx` to tell the groups apart. Missing or conflicting integer
@@ -574,7 +574,7 @@ GGUF: the parts of a split GGUF, as repositories publish files too large for
 one (`VARIANT/MODEL-VARIANT-00001-of-0000N.gguf`), or one whole file
 (`VARIANT/MODEL.VARIANT.gguf`, as DevQuasar publishes theirs;
 `upstream.folder_targets`). Vision projectors (named `mmproj`), MTP heads
-(`mtp-*.gguf`), DFlash drafts (`dflash-*.gguf`, which Splash does not load
+(`mtp-*.gguf`), DFlash drafts (`dflash-*.gguf`, which Plouf does not load
 from a GGUF, as `meta-models/Muse-Glimmer-1.5-30B-GGUF` and other
 repositories of Muse Glimmer hold them beside its targets) and importance
 matrices (`imatrix*.gguf`, `*-imatrix.gguf`
@@ -805,7 +805,7 @@ naming the selection the other tables' IDs and sizes. The app's scan of the
 Hub cache (`install/cached.py`) takes an installation by either ID as the
 model's. An installation keeps the table it links when a start installs a
 new commit or assembles it again, also where it no longer verifies (its
-record names the table): one Splash 1.7.8 made, with the Q8_0 table,
+record names the table): one Upstream 1.7.8 made, with the Q8_0 table,
 downloads no BF16 table until it is removed (`install/models.py --model
 MODEL remove`) and installed again.
 
@@ -1536,7 +1536,7 @@ exactly, three passes and all. The adapter's files count in the model's
 identity, so neither the base model nor another adapter reuses its cached
 prefixes.
 
-Splash runs the release's open-channel recurrence alone: a manifest with
+Plouf runs the release's open-channel recurrence alone: a manifest with
 `loop_cd_omega` other than 0 (LoopCD), `mixer_source` other than `core_exit`,
 `s_hat_mode` other than `rms_match`, `delta_rms_match` false, `sushi_compat`
 true (the release's `sushi` folders), LoRA layers or DFlash bridges, or a loop that is not whole periods of the attention layers
@@ -1563,7 +1563,7 @@ smallest BF16 weights onto its subnormal grid, and what that keeps is still a
 BF16. The processor configuration (MLX `preprocessor_config.json`, or the
 `image_processor` object of `processor_config.json`, where newer Transformers
 releases save it; the GGUF's `clip.vision` metadata) must describe the
-preprocessing Splash implements for the family's tower (`server/images.py`);
+preprocessing Plouf implements for the family's tower (`server/images.py`);
 it is checked before any weight download and not installed. The engine's
 `vision-check` binds a checkpoint's tower from its shard headers before
 download, checking tensor names, types, shapes and quantization. It
@@ -1749,14 +1749,14 @@ which headers do not show, is refused at installation, naming
 `--language-only`, not at every start; a checkpoint's tower of names it does
 not bind is refused before its download.
 Inkling 2, which 1.7.2 served as text only, serves text instead, as from a
-source without a tower Splash serves (a GGUF repository without an `inkling2v`
+source without a tower Plouf serves (a GGUF repository without an `inkling2v`
 projector, a checkpoint without its tower): the installation records why
 (`vision_unavailable`, for the Hub's listing of its commit), which later starts
 do not ask again until the commit moves. An Inkling 2 installation that 1.7.2
 made, text only, takes its tower in at its next start that reaches the Hub (a
 GGUF repository's projector downloads); offline, or where its tower cannot
 download, it goes on serving text and is updated otherwise as before. Muse
-Glimmer serves text so too, from a source that holds no tower Splash loads: a
+Glimmer serves text so too, from a source that holds no tower Plouf loads: a
 GGUF repository with no projector or only a `muse-glimmer` one of one patch
 tensor (above), as bartowski's and djinnn's of 1.5 hold, or a checkpoint
 with an unsupported vision tower ([Muse Glimmer's
@@ -1792,7 +1792,7 @@ An MLX target's configuration, tokenizer files and chat template come from its
 resolved snapshot: its tokenizer files all from its root, or, where only
 `tokenizer-compat/` holds a `tokenizer.json`, all from there, as Qwen4's
 release and the checkpoints made of it keep a transformers tokenizer beside
-the tiktoken one at their root, whose remote code Splash does not run. A
+the tiktoken one at their root, whose remote code Plouf does not run. A
 checkpoint of a family's release that holds only the release's tiktoken
 tokenizer, `tiktoken.model` without `tokenizer-compat/` (as some Qwen4
 fine-tunes ship), takes every tokenizer file of the release's
@@ -1901,7 +1901,7 @@ assistant's reasoning as `reasoning_content` and a tool's result as a `tool`
 message, which the template frames itself. Flint's template also deletes
 U+0000 from a message, which would write whole a token the text spelled around
 one, where nothing was marked: a U+0000 in a request's text reaches every
-template as U+FFFD. With the templates of the families Splash serves, no text
+template as U+FFFD. With the templates of the families Plouf serves, no text
 of a request is then a token. What remains is a
 [custom template](#custom-chat-templates)'s own doing: one that deletes or
 rewrites characters of a text it is given, or that itself writes the first
@@ -1915,13 +1915,13 @@ request's text, before the native runtime starts: one without a
 (normalized, stripping the space around it or matching whole words only) or
 adds one of a single character, and one whose pipeline is not byte-level BPE
 behind regex splits with NFC or no normalizer, where the text between two
-added tokens might not encode on its own. The tokenizer Splash derives from a
+added tokens might not encode on its own. The tokenizer Plouf derives from a
 GGUF is always one it serves.
 
 `server/chat_templates.py` probes each of the tokenizer's templates, including
 each named variant such as `tool_use`, once at startup, right after the
 tokenizer is validated and before the native runtime starts, so a tokenizer
-without a template Splash can serve stops startup before any weights load. The
+without a template Plouf can serve stops startup before any weights load. The
 probe renders a canary conversation whose later system message carries a
 marker. Startup logs the outcome (`Chat template · ...`), and `/status` reports
 it as `chat_template.later_system`:
@@ -1976,7 +1976,7 @@ and click **…**) and select **Choose Chat Template…**. Pick a Jinja file.
 The change takes effect the next time that model starts. To switch back,
 open the same menu and select **Chat Template → Use Default Chat Template**.
 
-`--chat-template-file FILE`, of `splash serve` or the server, names a UTF-8
+`--chat-template-file FILE`, of `plouf serve` or the server, names a UTF-8
 Jinja file that every request renders with, in place of every template the
 tokenizer defines, `tool_use` included; without it, the tokenizer's templates
 serve as before. The server reads the file once at startup, probes it as it
@@ -1987,7 +1987,7 @@ serve no request, before any weights load: one transformers cannot compile
 (the error names the line), one that cannot render a question, a follow-up or
 a tool result (the error names the first of them it cannot, with the
 template's own error), and one whose prompts for the three do not end with one
-generation prompt, which every request's prompt must end with. Splash never
+generation prompt, which every request's prompt must end with. Plouf never
 falls back to the model's templates.
 
 The template supplies formatting alone: the vocabulary, special tokens and the
@@ -2010,7 +2010,7 @@ the marks out of the rendered prompt
 ([tokenizer and chat templates](#tokenizer-and-chat-templates)), so a template
 that changes a text's case, cuts it or replaces characters in it leaves a
 broken mark in the prompt: `{{ message.content | upper }}` writes
-`<__SPLASH_QUOTED_…__TOOL_CALL>` where a message quotes `<tool_call>`. One
+`<__PLOUF_QUOTED_…__TOOL_CALL>` where a message quotes `<tool_call>`. One
 that deletes characters inside a text, trims a text before characters of its
 own that would complete a token, or writes a token's first characters itself
 before a text can put together a token the request only quoted. Writing a
@@ -2169,14 +2169,14 @@ another recipient ([thinking token budget](server.md#thinking-token-budget)).
 
 ## Local model files
 
-`splash serve --model-dir PATH` prepares the target at `PATH` with
+`plouf serve --model-dir PATH` prepares the target at `PATH` with
 `install.local.prepare_local_model` and starts the server on the directory it
 returns. `PATH` names a GGUF file, any part of a split GGUF, a directory
 holding GGUF targets of one name, or an MLX model directory. It names the target
 directly, rather than a library to search by repository ID:
 
 ```sh
-splash serve --model local/qwen \
+plouf serve --model local/qwen \
   --model-dir /models/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_M.gguf \
   --draft-model /models/Qwen3.8-27B-DFlash2 \
   --mmproj /models/Qwen3.8-27B-GGUF/mmproj-BF16.gguf
@@ -2187,7 +2187,7 @@ name; it selects no files and makes no Hub request in this mode. Preparation
 never contacts the Hub, whether or not `--offline` is set. `--draft-model`
 must name a local compatible DFlash2 draft directory; without one, the
 family's released draft must already be in the Hub cache at the commit its
-default branch records, as `hf download REPO` or `splash serve` leaves it, or,
+default branch records, as `hf download REPO` or `plouf serve` leaves it, or,
 where the cache lacks it or holds only part of it, a draft the family named
 before ([Drafts](#drafts)): `RadixArk/Qwen4-35B-A3B-Dflash2` for
 Qwen4-35B-A3B, with a line naming it and the `hf download` of the family's
@@ -2208,7 +2208,7 @@ the same validation, publication and lifetime rules described below.
 An application that downloads models itself prepares them for the server
 with `install.local.prepare_local_model`, the installer's one public
 interface, and starts the server on the directory it returns. It runs in
-Splash's own Python (`.venv/bin/python` in a checkout, `python/bin/python3`
+Plouf's own Python (`.venv/bin/python` in a checkout, `python/bin/python3`
 in a release) with the checkout or release root on `PYTHONPATH` and, since a
 release's Python reads the user's site-packages ahead of its own, with `-s`;
 it makes no network request:
@@ -2225,12 +2225,12 @@ model = prepare_local_model(
 
 ```sh
 PYTHONPATH="$ROOT" "$ROOT/python/bin/python3" -s -P -m server.server "$MODEL" \
-    --model unsloth/Qwen3.8-27B-GGUF --binary "$ROOT/engine/splash" --port 8000
+    --model unsloth/Qwen3.8-27B-GGUF --binary "$ROOT/engine/plouf" --port 8050
 ```
 
 `--model` is the ID the API reports, in `OWNER/REPO` form, and `--binary` the
-engine of the same checkout or release (`build/splash` in a checkout). The
-server takes the [server options](server.md#server-options) of `splash serve`; the
+engine of the same checkout or release (`build/plouf` in a checkout). The
+server takes the [server options](server.md#server-options) of `plouf serve`; the
 model's source options (`--revision`, `--draft-model`, `--draft-revision`,
 `--language-only`, `--offline`, `--lora`, `--mmproj`) are `prepare_local_model`'s arguments instead,
 or have no use.
@@ -2242,7 +2242,7 @@ or have no use.
 - `draft`: the directory of a DFlash2 draft ([Drafts](#drafts)). Without
   one, the family's released draft is taken from the Hugging Face cache, at
   the commit last recorded there for its default branch, as `hf download
-  incoai/Qwen3.8-27B-DFlash2` and `splash serve` record it, or where the
+  incoai/Qwen3.8-27B-DFlash2` and `plouf serve` record it, or where the
   cache lacks it or holds only part of it a draft the family named before
   that it holds whole.
 - `mmproj`: a GGUF target's vision projector ([Vision](#vision)); without
@@ -2251,13 +2251,13 @@ or have no use.
   its checkpoint unless `language_only=True`.
 - `lora`: the directory of a PEFT LoRA adapter trained for the target
   ([LoRA adapters](#lora-adapters)), which the engine applies as it runs.
-- `models_dir`: where prepared models are kept, Splash's own models
-  directory by default ([files Splash writes](server.md#files-splash-writes)).
+- `models_dir`: where prepared models are kept, Plouf's own models
+  directory by default ([files Plouf writes](server.md#files-plouf-writes)).
 
 The files are checked as a download is, by the engine's `model-check` on their
 metadata and headers, a GGUF's or a checkpoint's shards' ([Upstream model
 loading](#upstream-model-loading)) and its `vision-check` on a vision tower's
-weights ([Vision](#vision)). When Splash cannot serve them without a
+weights ([Vision](#vision)). When Plouf cannot serve them without a
 download (a missing file or split part, an unsupported format, a draft of
 another model), a `ModelError` names the file and the reason. The directory
 returned is an assembly of links to the files ([Installation](internals.md#installation)),
@@ -2277,12 +2277,12 @@ defaults, results and errors across the releases of one major version; a
 release may add keyword parameters whose defaults keep that behavior.
 Nothing else in `install/` is public, nor is the layout of the prepared
 directory, which is the server's and the engine's of the release that
-prepared it: after an upgrade, prepare again, as `splash serve` installs at
+prepared it: after an upgrade, prepare again, as `plouf serve` installs at
 every start.
 
 ## LoRA adapters
 
-`splash serve --lora DIR` applies one PEFT adapter to a Hub or local target.
+`plouf serve --lora DIR` applies one PEFT adapter to a Hub or local target.
 Pass a local directory containing `adapter_config.json` and
 `adapter_model.safetensors`. The [desktop app](package.md) can also fetch
 these files from Hugging Face. Use an adapter trained for the selected target.
@@ -2290,21 +2290,21 @@ these files from Hugging Face. Use an adapter trained for the selected target.
 The app keeps a record of each downloaded adapter or draft by Hub commit.
 A complete download works offline. If a file goes missing or fails validation,
 download the component again while online. As long as the local Hub cache
-still points to the same commit for `main`, Splash repairs that commit,
+still points to the same commit for `main`, Plouf repairs that commit,
 including `mask_embedding.safetensors` for drafts that supplied it. If the
 cached branch has moved, the new download can select another revision.
 A failed download leaves the current selection in place.
 
 ```sh
-splash serve --model mlx-community/Qwen3.8-27B-4bit --offline \
+plouf serve --model mlx-community/Qwen3.8-27B-4bit --offline \
   --lora /models/my-adapter
 
-splash serve --model local/qwen-coder \
+plouf serve --model local/qwen-coder \
   --model-dir /models/Qwen3.8-27B-4bit \
   --lora /models/my-adapter
 ```
 
-Splash leaves the base weights intact. For each adapted projection it
+Plouf leaves the base weights intact. For each adapted projection it
 computes `W x + scale × B (A x)`, keeping the adapter matrices in BF16.
 This preserves small corrections that could disappear if merged into
 quantized weights. The prepared model records the adapter's digest, so a
@@ -2326,9 +2326,9 @@ name after the optional prefix or a suffix starting after a dot, such as
 `linear_attn.out_proj`. A key must contain one or more letters, digits,
 underscores or dots. As in PEFT, each dot in the key matches any one
 character. If two keys in the same pattern give one module different
-values, Splash refuses the adapter.
+values, Plouf refuses the adapter.
 
-Splash accepts the following modules. For example, the query projection
+Plouf accepts the following modules. For example, the query projection
 on layer 3 is `layers.3.self_attn.q_proj`.
 
 | Component | Module prefix | Projection names |
@@ -2340,7 +2340,7 @@ on layer 3 is `layers.3.self_attn.q_proj`.
 | Vocabulary head | None | `lm_head` |
 
 Muse Glimmer keeps the attention's output gate in a module of its own,
-`self_attn.gate_proj`, beside the FFN's `mlp.gate_proj`. Splash tells the
+`self_attn.gate_proj`, beside the FFN's `mlp.gate_proj`. Plouf tells the
 two apart by their prefix, so a name without one is refused. The Qwen
 families' `q_proj` holds that gate, and they take no `self_attn.gate_proj`.
 
@@ -2350,14 +2350,14 @@ can increase the time per token.
 
 Routed experts (`target_parameters`), other families' shared experts,
 Inkling 2's layers, vision towers and multi-token prediction heads take no
-updates. Splash checks the configuration before the tensors. It refuses
+updates. Plouf checks the configuration before the tensors. It refuses
 the whole adapter for settings such as DoRA, a bias, `modules_to_save` or
 `fan_in_fan_out`, for an unrecognized tensor path, a missing or duplicate
 matrix or a mismatch with the target's projections. For selected
-layers (`layers_to_transform`, with or without `layers_pattern`), Splash
+layers (`layers_to_transform`, with or without `layers_pattern`), Plouf
 applies the modules the checkpoint holds.
 
-Splash applies the saved A and B matrices to the original base weights.
+Plouf applies the saved A and B matrices to the original base weights.
 It accepts boolean `init_lora_weights` values and the `gaussian`, `eva`,
 `orthogonal`, `mica` and `nora` initializers. For PiSSA, OLoRA, CorDA or
 LoftQ, export a standard LoRA update for the original base model before
@@ -2373,19 +2373,19 @@ The DFlash2 draft uses the original weights, including the original
 vocabulary head. The adapted target checks every proposal. If the adapter
 changes which tokens the target prefers, it may accept fewer draft tokens.
 
-If the adapter changes any dense FFN gate, up or down projection, Splash
+If the adapter changes any dense FFN gate, up or down projection, Plouf
 runs the dense FFNs on the GPU. Adapters that leave these projections
 unchanged can still use [Neural Engine prefill](internals.md#neural-engine-prefill).
 
-Splash pads adapter ranks to multiples of 32. Active adapters stay in memory
+Plouf pads adapter ranks to multiples of 32. Active adapters stay in memory
 when `--idle-release` or `POST /v1/memory/release` releases the base weights.
 See [LoRA updates](internals.md#lora-updates) for the compute and memory
 requirements.
 
-## Splash packages
+## Plouf packages
 
-Splash packages, such as `incoai/Qwen3.8-27B-Splash`, are the prebuilt format
-of earlier releases, which Splash no longer loads. A `--model` that names one,
+Plouf packages, such as `incoai/Qwen3.8-27B-Plouf`, are the prebuilt format
+of earlier releases, which Plouf no longer loads. A `--model` that names one,
 installed or on the Hub, stops and names the MLX model of its family to serve
 instead: `mlx-community/Qwen3.8-27B-4bit` or
 `mlx-community/Qwen3.6-35B-A3B-4bit`, which load the packages' weights byte for

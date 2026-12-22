@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // What the engine gives back while idle (EngineConfig::weights): the weight
 // memory's parts, which come back in this order,
@@ -100,4 +100,4 @@ private:
   bool splitReleased_ = false;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

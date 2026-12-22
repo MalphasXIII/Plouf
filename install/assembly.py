@@ -65,7 +65,7 @@ RECORD_KEYS = {
     "files",
 }
 # A text-only assembly of a family that serves images may record why the
-# Hub's listing of its commit gave no tower Splash serves (vision_unavailable),
+# Hub's listing of its commit gave no tower Plouf serves (vision_unavailable),
 # so that later starts do not ask again until the commit moves
 # (upstream._lacks_tower). One also records whether --weights auto loads any
 # of its weights in another format than the default (quantizable_weights; null
@@ -474,7 +474,7 @@ def hold(path: Path):
     held."""
     resolved = path.resolve().parent
     if resolved.name != ".resolved":
-        raise models.ModelError(f"{path} is not a model directory Splash prepared")
+        raise models.ModelError(f"{path} is not a model directory Plouf prepared")
     models_root = resolved.parent
     try:
         with models.installation_lock(models_root):
@@ -482,7 +482,7 @@ def hold(path: Path):
             record = hold_locked(assembly)
     except (FileNotFoundError, NotADirectoryError) as error:
         raise models.ModelError(
-            f"{path} names no model Splash prepared: prepare the model again"
+            f"{path} names no model Plouf prepared: prepare the model again"
         ) from error
     except OSError as error:
         raise models.ModelError(

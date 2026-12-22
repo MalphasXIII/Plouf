@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 PassCommand::PassCommand(Scheduler &scheduler, std::function<bool(uint64_t)> ended)
     : scheduler_(scheduler), ended_(std::move(ended)) {}
@@ -93,4 +93,4 @@ std::vector<uint64_t> PassCommand::yield(bool superseded) {
   return ended;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

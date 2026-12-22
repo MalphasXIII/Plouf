@@ -1,6 +1,6 @@
 // The hot block cache of spilled K/V (model::KvBlockCache) on Qwen3.8-Flash-
 // Next's attention at two layers: a resolve leaves a block of a Full page to
-// the page table (SPLASH_ATTENTION_PAGED), as it does every block of a lane
+// the page table (PLOUF_ATTENTION_PAGED), as it does every block of a lane
 // none of whose pages holds only its index, and places every other in a slot
 // of its layer's: a block it holds stays where it is, and a block it misses is
 // read once, whatever lanes list it, a page's misses in one read from its
@@ -48,7 +48,7 @@
 
 namespace {
 
-using namespace splash;
+using namespace plouf;
 using metal::MetalBackend;
 using metal::MetalBuffer;
 using model::KvBlockCache;
@@ -69,8 +69,8 @@ constexpr uint32_t kExtentSlots = kExtentPages * kPlaces;
 constexpr uint32_t kSelectedBlocks = 64;
 
 constexpr model::SparseKvShape shapeOf(uint32_t selectedBlocks) {
-  return {.blockTokens = SPLASH_ATTENTION_BLOCK_TOKENS, .selectedBlocks = selectedBlocks,
-          .verifyRows = SPLASH_TARGET_VERIFY_ROWS, .denseHistoryTokens = 0};
+  return {.blockTokens = PLOUF_ATTENTION_BLOCK_TOKENS, .selectedBlocks = selectedBlocks,
+          .verifyRows = PLOUF_TARGET_VERIFY_ROWS, .denseHistoryTokens = 0};
 }
 
 constexpr kv::Layout layoutOf(kv::Format format) {
@@ -114,16 +114,16 @@ std::vector<std::vector<uint32_t>> resolve(MetalBackend &backend, KvBlockCache &
   constexpr uint32_t kRows = kv::kAttentionListRows;
   uint32_t history = 0;
   for (const std::vector<uint32_t> &list : blocks)
-    if (!list.empty()) history = std::max(history, (list.back() + 1) * SPLASH_ATTENTION_BLOCK_TOKENS);
-  const uint32_t stride = history / SPLASH_ATTENTION_BLOCK_TOKENS + kRows,
-                 words = (history + kRows) / SPLASH_ATTENTION_BLOCK_TOKENS / 32 + 1;
-  constexpr uint32_t kLaneLists = SPLASH_SPARSE_PARTS;
+    if (!list.empty()) history = std::max(history, (list.back() + 1) * PLOUF_ATTENTION_BLOCK_TOKENS);
+  const uint32_t stride = history / PLOUF_ATTENTION_BLOCK_TOKENS + kRows,
+                 words = (history + kRows) / PLOUF_ATTENTION_BLOCK_TOKENS / 32 + 1;
+  constexpr uint32_t kLaneLists = PLOUF_SPARSE_PARTS;
   const uint64_t entries = uint64_t{stride} * lanes.size() * kLaneLists;
   const MetalBuffer masks = test::sharedBuffer(backend, lanes.size() * kRows * words * sizeof(uint32_t)),
                     lists = test::sharedBuffer(backend, entries * sizeof(uint32_t)),
                     counts = test::sharedBuffer(backend, lanes.size() * kLaneLists * sizeof(uint32_t)),
                     locations = test::sharedBuffer(backend, entries * sizeof(uint32_t)),
-                    layout = test::sharedBuffer(backend, lanes.size() * sizeof(SplashLaneRows));
+                    layout = test::sharedBuffer(backend, lanes.size() * sizeof(PloufLaneRows));
   std::memset(masks.contents(), 0, masks.sizeBytes());
   std::memset(counts.contents(), 0xff, counts.sizeBytes());
   std::memset(locations.contents(), 0xfe, locations.sizeBytes());
@@ -132,7 +132,7 @@ std::vector<std::vector<uint32_t>> resolve(MetalBackend &backend, KvBlockCache &
     for (uint32_t row = 0; row < kRows; ++row)
       for (const uint32_t block : blocks[lane])
         static_cast<uint32_t *>(masks.contents())[(lane * kRows + row) * words + block / 32] |= 1u << (block % 32);
-    static_cast<SplashLaneRows *>(layout.contents())[lane] = {lane * kRows, kRows};
+    static_cast<PloufLaneRows *>(layout.contents())[lane] = {lane * kRows, kRows};
     sequences.push_back({lane, kRows, history, lane * kLaneLists});
   }
   metal::CommandGraph graph;
@@ -180,7 +180,7 @@ void resolvesEntries(MetalBackend &backend) {
   for (uint32_t entry = 0; entry < blocks[0].size(); ++entry) {
     const uint32_t page = blocks[0][entry] / kPlaces;
     if (page < 2 || page >= 38) {
-      require(located[0][entry] == SPLASH_ATTENTION_PAGED, "a block of a Full page was given a slot");
+      require(located[0][entry] == PLOUF_ATTENTION_PAGED, "a block of a Full page was given a slot");
       continue;
     }
     require(located[0][entry] < 2 * kExtentSlots && slots.insert(located[0][entry]).second,
@@ -221,7 +221,7 @@ void resolvesEntries(MetalBackend &backend) {
   const auto paged = resolve(backend, cache, 0, {nullptr, sourcesOf(unnamed)}, {blocksOf(0, 4), blocksOf(0, 4)},
                              std::make_shared<KvReadStats>());
   for (const auto &lane : paged)
-    require(std::ranges::all_of(lane, [](uint32_t location) { return location == SPLASH_ATTENTION_PAGED; }),
+    require(std::ranges::all_of(lane, [](uint32_t location) { return location == PLOUF_ATTENTION_PAGED; }),
             "a block of a lane without Index pages was given a slot");
   std::cout << "kv_block_cache_test: resolves PASS\n";
 }
@@ -551,7 +551,7 @@ void failsTheLanesOfUnreadBlocks(MetalBackend &backend) {
 template <typename T>
 std::vector<std::byte> recordOf(const test::AttentionFixture &fixture, uint32_t lane, uint32_t block) {
   constexpr bool scaled = std::is_same_v<T, int8_t>;
-  constexpr uint32_t tokens = SPLASH_ATTENTION_BLOCK_TOKENS, dimensions = SPLASH_KV_HEAD_DIMENSION;
+  constexpr uint32_t tokens = PLOUF_ATTENTION_BLOCK_TOKENS, dimensions = PLOUF_KV_HEAD_DIMENSION;
   const uint32_t heads = fixture.plan().shape.kvHeads, first = block * tokens;
   std::vector<std::byte> record;
   const auto append = [&](const void *data, size_t bytes) {
@@ -562,12 +562,12 @@ std::vector<std::byte> recordOf(const test::AttentionFixture &fixture, uint32_t 
     append(fixture.keyRow<T>(lane, head, first), tokens * dimensions * sizeof(T));
   if (scaled)
     for (uint32_t head = 0; head < heads; ++head)
-      append(fixture.scale(lane, SPLASH_KV_KEY_SCALES, head, first), tokens * sizeof(float));
+      append(fixture.scale(lane, PLOUF_KV_KEY_SCALES, head, first), tokens * sizeof(float));
   for (uint32_t head = 0; head < heads; ++head)
     append(fixture.valueOf<T>(lane, head, first, 0), tokens * dimensions * sizeof(T));
   if (scaled)
     for (uint32_t head = 0; head < heads; ++head)
-      append(fixture.scale(lane, SPLASH_KV_VALUE_SCALES, head, first), tokens * sizeof(float));
+      append(fixture.scale(lane, PLOUF_KV_VALUE_SCALES, head, first), tokens * sizeof(float));
   return record;
 }
 
@@ -575,10 +575,10 @@ std::vector<std::byte> recordOf(const test::AttentionFixture &fixture, uint32_t 
 template <typename T> void overwrite(const test::AttentionFixture &fixture, uint32_t lane, uint32_t page) {
   for (uint32_t token = page * kv::kPageTokens; token < (page + 1) * kv::kPageTokens; ++token)
     for (uint32_t head = 0; head < fixture.plan().shape.kvHeads; ++head) {
-      std::memset(fixture.keyRow<T>(lane, head, token), 0x5a, SPLASH_KV_HEAD_DIMENSION * sizeof(T));
-      std::memset(fixture.valueOf<T>(lane, head, token, 0), 0x5a, SPLASH_KV_HEAD_DIMENSION * sizeof(T));
+      std::memset(fixture.keyRow<T>(lane, head, token), 0x5a, PLOUF_KV_HEAD_DIMENSION * sizeof(T));
+      std::memset(fixture.valueOf<T>(lane, head, token, 0), 0x5a, PLOUF_KV_HEAD_DIMENSION * sizeof(T));
       if constexpr (std::is_same_v<T, int8_t>)
-        for (const uint32_t tensor : {SPLASH_KV_KEY_SCALES, SPLASH_KV_VALUE_SCALES})
+        for (const uint32_t tensor : {PLOUF_KV_KEY_SCALES, PLOUF_KV_VALUE_SCALES})
           *fixture.scale(lane, tensor, head, token) = 1e6f;
     }
 }
@@ -588,7 +588,7 @@ template <typename T> void overwrite(const test::AttentionFixture &fixture, uint
 template <typename T>
 void attendsThroughLocations(MetalBackend &backend, kv::Format format, uint32_t rows, uint32_t cap) {
   using Tensor = test::AttentionFixturePlan::Tensor;
-  constexpr uint32_t kQueryHeads = 24, kLayer = 1, kTokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+  constexpr uint32_t kQueryHeads = 24, kLayer = 1, kTokens = PLOUF_ATTENTION_BLOCK_TOKENS;
   const uint32_t laneLists = kv::attentionLists(cap);
   const kv::Layout layout = layoutOf(format);
   const test::AttentionShape shape{kQueryHeads, layout.kvHeads, layout.headDimension, format, true};

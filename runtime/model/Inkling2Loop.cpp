@@ -13,7 +13,7 @@
 #include <utility>
 #include <variant>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // The bytes of `count` F32 values.
@@ -216,4 +216,4 @@ std::optional<ops::Projection> keyValueProjection(const Inkling2LoopLayerWeights
 
 SparseRowStoreOptions streamedTableRows(const Inkling2LoopLayout &) { return {}; }
 
-} // namespace splash::model
+} // namespace plouf::model

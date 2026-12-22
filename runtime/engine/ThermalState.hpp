@@ -4,7 +4,7 @@
 #include <optional>
 #include <string>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // The Mac's thermal state as macOS reports it (NSProcessInfo.thermalState).
 // As the state rises, the CPU and GPU clocks drop, on some Macs already at
@@ -61,4 +61,4 @@ private:
   std::optional<ThermalState> state_;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

@@ -30,22 +30,22 @@
 #include <string>
 #include <vector>
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using namespace splash::ops;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using namespace plouf::ops;
 
 namespace {
 
-constexpr uint32_t kPositions = SPLASH_DRAFT_PROPOSAL_TOKENS;
-constexpr uint32_t kCandidates = SPLASH_DRAFT_CANDIDATES;
-constexpr uint32_t kRank = SPLASH_DRAFT_SELECTOR_RANK;
-constexpr uint32_t kLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
-constexpr uint32_t kBlock = SPLASH_TARGET_VERIFY_ROWS;
-constexpr uint32_t kChain = SPLASH_TREE_CHAIN_TOKENS;
-constexpr uint32_t kAgreements = SPLASH_TREE_AGREEMENTS;
-constexpr uint32_t kChildren = SPLASH_TREE_CHILDREN;
+constexpr uint32_t kPositions = PLOUF_DRAFT_PROPOSAL_TOKENS;
+constexpr uint32_t kCandidates = PLOUF_DRAFT_CANDIDATES;
+constexpr uint32_t kRank = PLOUF_DRAFT_SELECTOR_RANK;
+constexpr uint32_t kLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
+constexpr uint32_t kBlock = PLOUF_TARGET_VERIFY_ROWS;
+constexpr uint32_t kChain = PLOUF_TREE_CHAIN_TOKENS;
+constexpr uint32_t kAgreements = PLOUF_TREE_AGREEMENTS;
+constexpr uint32_t kChildren = PLOUF_TREE_CHILDREN;
 
 std::vector<uint32_t> parseList(const std::string &text) {
   std::vector<uint32_t> values;
@@ -135,7 +135,7 @@ int main(int argc, char **argv) {
                                   "[--tokens N] [--stride N] [--repeats N] [--rounds N]");
     std::vector<uint32_t> laneCounts{1, 2, 4, 8};
     std::vector<uint32_t> shardCounts;
-    for (uint32_t shards = 2; shards <= SPLASH_DRAFT_SAMPLING_MOST_SHARDS; shards *= 2) shardCounts.push_back(shards);
+    for (uint32_t shards = 2; shards <= PLOUF_DRAFT_SAMPLING_MOST_SHARDS; shards *= 2) shardCounts.push_back(shards);
     uint32_t tokens = 200058, stride = 200064, repeats = 4, rounds = 15;
     for (int index = 2; index < argc; index += 2) {
       const std::string option = argv[index];

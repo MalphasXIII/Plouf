@@ -89,12 +89,12 @@ class BuildIdentityTests(unittest.TestCase):
             sources = root / "runtime" / "metal" / "abi"
             sources.mkdir(parents=True)
             geometry = sources / "ExecutionGeometry.h"
-            geometry.write_text("#define SPLASH_DFLASH_QUERY_ROWS 8\n")
+            geometry.write_text("#define PLOUF_DFLASH_QUERY_ROWS 8\n")
             tool = root / "dev/tools/build_identity.py"
             tool.parent.mkdir(parents=True)
             tool.write_text("fixture tool")
             first = build_identity.build_id(root)
-            geometry.write_text("#define SPLASH_DFLASH_QUERY_ROWS 7\n")
+            geometry.write_text("#define PLOUF_DFLASH_QUERY_ROWS 7\n")
             self.assertNotEqual(first, build_identity.build_id(root))
 
     def test_alternate_root_shader_add_edit_and_remove_change_identity(self):
@@ -268,7 +268,7 @@ class CompileConfigurationTests(unittest.TestCase):
                 return log.read_text().splitlines()
 
             outputs = (
-                "splash",
+                "plouf",
                 "engine-tests/vision-encoder",
                 "engine-tests/attention-sweep",
                 "engine-tests/metal-backend.metallib",
@@ -294,19 +294,19 @@ class CompileConfigurationTests(unittest.TestCase):
             self.assertEqual(self.query(*options, changed, sweep), 0)
             self.build(*options, sweep)
 
-            splash, engine = targets[0], str(build / "engine/libsplash.a")
-            kernels = str(build / "splash.metallib")
+            plouf, engine = targets[0], str(build / "engine/libplouf.a")
+            kernels = str(build / "plouf.metallib")
             test_kernels = (targets[3], str(build / "engine-tests/metal-backend.air"))
             # A C++ flag leaves the kernels' recorded configuration current,
             # and a Metal flag the engine's.
             for flags, target, rebuilds, keeps in (
                 (
                     "ENGINE_LINKFLAGS=-Wl,-dead_strip",
-                    splash,
-                    (splash, engine),
+                    plouf,
+                    (plouf, engine),
                     (kernels,),
                 ),
-                ("PROD_METALFLAGS=-O0", splash, (kernels,), (engine,)),
+                ("PROD_METALFLAGS=-O0", plouf, (kernels,), (engine,)),
                 ("TEST_METALFLAGS=-O0", targets[3], test_kernels, ()),
                 ("ENGINE_SANITIZER_CXXFLAGS=-O0", targets[4], (targets[4],), ()),
             ):
@@ -406,7 +406,7 @@ class CompileConfigurationTests(unittest.TestCase):
                 f"{name}={sys.executable} {compiler}"
                 for name in ("CXX", "METAL", "METALLIB", "AR")
             ]
-            library = str(build / "splash.metallib")
+            library = str(build / "plouf.metallib")
             attention = str(build / "engine-tests/q8-attention.metallib")
             native = str(build / "engine/engine/Status.o")
             unrelated = str(build / "engine-tests/metal-backend.metallib")

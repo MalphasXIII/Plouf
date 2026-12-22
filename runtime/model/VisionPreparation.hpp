@@ -29,23 +29,23 @@
 #include <utility>
 #include <vector>
 
-namespace splash::metal {
+namespace plouf::metal {
 class MetalBuffer;
 }
 
-namespace splash::ops {
+namespace plouf::ops {
 struct DenseWeights;
 struct LayerNormWeights;
 struct VisionLayout;
 }
 
-namespace splash::model {
+namespace plouf::model {
 class GgufFile;
 class SafetensorsCheckpoint;
 class WeightFile;
 }
 
-namespace splash::model::vision {
+namespace plouf::model::vision {
 
 // The prefixes a safetensors checkpoint gives a vision tower's tensors, any
 // family's: MLX's vision_tower.*, transformers' model.visual.* (as Model
@@ -205,4 +205,4 @@ void requireClipMetadata(const GgufFile &gguf, std::string_view typeKey, std::st
 // Writes every byte of a bound plan into destination, which is its size.
 void writeVision(std::span<uint8_t> destination, const Plan &plan);
 
-} // namespace splash::model::vision
+} // namespace plouf::model::vision

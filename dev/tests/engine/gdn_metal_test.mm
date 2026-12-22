@@ -38,23 +38,23 @@
 
 namespace {
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::ops::GDN;
-using splash::ops::GdnHeadOrder;
-using splash::ops::GdnPrefillBuffers;
-using splash::ops::GdnPrefillCapture;
-using splash::ops::GdnPrefillPlan;
-using splash::ops::GdnShape;
-using splash::ops::GdnStateFormat;
-using splash::ops::NormWeights;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::ops::GDN;
+using plouf::ops::GdnHeadOrder;
+using plouf::ops::GdnPrefillBuffers;
+using plouf::ops::GdnPrefillCapture;
+using plouf::ops::GdnPrefillPlan;
+using plouf::ops::GdnShape;
+using plouf::ops::GdnStateFormat;
+using plouf::ops::NormWeights;
 
 constexpr uint32_t kHeadDim = 128;
 // The convolution's taps; a state carries the inputs of all but the current
 // token's.
-constexpr uint32_t kTaps = SPLASH_GDN_CONVOLUTION_TAPS, kCarried = kTaps - 1;
+constexpr uint32_t kTaps = PLOUF_GDN_CONVOLUTION_TAPS, kCarried = kTaps - 1;
 // A run's scan by tokens, or in blocks wherever its own rows hold them.
 constexpr GdnPrefillPlan kTokenScan{}, kAcceleratorBlocks{1, true}, kAluBlocks{1, false};
 std::string planName(const GdnPrefillPlan &plan) {
@@ -93,9 +93,9 @@ private:
 };
 
 uint16_t toBf16(double value) {
-  return splash::test::floatToBf16(static_cast<float>(value));
+  return plouf::test::floatToBf16(static_cast<float>(value));
 }
-double fromBf16(uint16_t value) { return splash::test::bf16ToFloat(value); }
+double fromBf16(uint16_t value) { return plouf::test::bf16ToFloat(value); }
 double roundBf16(double value) { return fromBf16(toBf16(value)); }
 double bf16Ulp(double value) {
   return std::max(std::fabs(value), 1e-30) * 0.0078125;
@@ -239,7 +239,7 @@ GdnPrefillBuffers randomPrefill(MetalBackend &backend, const GdnShape &shape,
   auto *stateIn = data<float>(buffers.recurrentIn);
   for (uint64_t i = 0; i < stateElements; ++i)
     stateIn[i] = 0.05F * random.gauss();
-  buffers.mixerNorm = splash::test::makeNormWeights(backend, kHeadDim, float32, [&](uint32_t) {
+  buffers.mixerNorm = plouf::test::makeNormWeights(backend, kHeadDim, float32, [&](uint32_t) {
     return static_cast<float>(1.0 + 0.2 * random.gauss());
   });
   const uint32_t bOffset = convDim + valueHeads * kHeadDim;
@@ -281,7 +281,7 @@ GdnPrefillBuffers randomPrefill(MetalBackend &backend, const GdnShape &shape,
       for (uint64_t token = 0; token < tokens; ++token) {
         uint16_t &input = packed[token * packedWidth + channel];
         positive(input);
-        if (pauses && token >= SPLASH_GDN_BLOCK_ROWS - kCarried && token < 2 * SPLASH_GDN_BLOCK_ROWS) input = 0;
+        if (pauses && token >= PLOUF_GDN_BLOCK_ROWS - kCarried && token < 2 * PLOUF_GDN_BLOCK_ROWS) input = 0;
       }
     }
     for (uint64_t i = 0; i < stateElements; ++i)
@@ -318,14 +318,14 @@ std::vector<uint16_t> keysOf(const GdnPrefillBuffers &buffers, const GdnShape &s
   const auto *rows = data<uint16_t>(buffers.keyRows);
   if (!plan.accelerators || !plan.inBlocks(shape, tokens)) return {rows, rows + 2 * tokens * width};
   std::vector<uint16_t> result(2 * tokens * width);
-  const uint32_t whole = tokens / SPLASH_GDN_BLOCK_ROWS * SPLASH_GDN_BLOCK_ROWS;
+  const uint32_t whole = tokens / PLOUF_GDN_BLOCK_ROWS * PLOUF_GDN_BLOCK_ROWS;
   for (uint32_t token = 0; token < tokens; ++token)
     for (uint32_t head = 0; head < shape.keyHeads; ++head)
       for (uint32_t query = 0; query < 2; ++query) {
         const uint64_t to = query * tokens * width + token * width + head * kHeadDim;
-        const uint64_t from = uint64_t{token / SPLASH_GDN_BLOCK_ROWS * shape.keyHeads + head} *
-                                  (SPLASH_GDN_KEY_BLOCK_BYTES / 2) +
-                              (query * SPLASH_GDN_BLOCK_ROWS + token % SPLASH_GDN_BLOCK_ROWS) * kHeadDim;
+        const uint64_t from = uint64_t{token / PLOUF_GDN_BLOCK_ROWS * shape.keyHeads + head} *
+                                  (PLOUF_GDN_KEY_BLOCK_BYTES / 2) +
+                              (query * PLOUF_GDN_BLOCK_ROWS + token % PLOUF_GDN_BLOCK_ROWS) * kHeadDim;
         const uint16_t *source = token < whole ? rows + from : expected.data() + to;
         if (token < whole || !expected.empty()) std::copy_n(source, kHeadDim, result.data() + to);
       }
@@ -411,7 +411,7 @@ void runCase(MetalBackend &backend, const GdnShape &shape, uint32_t tokens,
           squares += row[dim] * row[dim];
         }
         const double inverse =
-            1.0 / std::sqrt(squares / kHeadDim + SPLASH_RMS_EPSILON);
+            1.0 / std::sqrt(squares / kHeadDim + PLOUF_RMS_EPSILON);
         const double scale = which == 0 ? kQueryScale : kKeyScale;
         const uint16_t *out = (which == 0 ? queries : keys) +
                               uint64_t{token} * keyWidth + head * kHeadDim;
@@ -534,7 +534,7 @@ void runCase(MetalBackend &backend, const GdnShape &shape, uint32_t tokens,
     for (uint32_t head = 0; head < valueHeads; ++head) {
       const uint64_t base = (uint64_t{token} * valueHeads + head) * kHeadDim;
       const std::vector<double> normalized =
-          splash::test::rmsNorm(recurrent + base, buffers.mixerNorm, kHeadDim);
+          plouf::test::rmsNorm(recurrent + base, buffers.mixerNorm, kHeadDim);
       for (uint32_t dim = 0; dim < kHeadDim; ++dim) {
         const double z = fromBf16(packed[uint64_t{token} * packedWidth + convDim +
                                          head * kHeadDim + dim]);
@@ -670,7 +670,7 @@ std::vector<ScanError> scanErrors(const GdnShape &shape, uint32_t tokens, Gates 
     result.worst.resize(scans.size());
     // The squared lengths of the state's rows after a token and the sixteen
     // before it, which hold its block's and the one the block starts from.
-    constexpr uint32_t kLengths = SPLASH_GDN_BLOCK_ROWS + 1;
+    constexpr uint32_t kLengths = PLOUF_GDN_BLOCK_ROWS + 1;
     std::vector<std::array<double, kLengths>> lengths(kHeadDim);
     for (uint32_t row = 0; row < kHeadDim; ++row) {
       const double *s = &state[uint64_t{row} * kHeadDim];
@@ -833,7 +833,7 @@ void runBlockScans(MetalBackend &backend, const GdnShape &shape, std::span<const
               std::max(of.misrounded, error.misrounded), std::max(of.output, error.worst.error), of.cases + 1};
       }
     };
-    for (uint32_t tokens = SPLASH_GDN_BLOCK_ROWS; tokens <= 5 * SPLASH_GDN_BLOCK_ROWS; ++tokens) compare(tokens);
+    for (uint32_t tokens = PLOUF_GDN_BLOCK_ROWS; tokens <= 5 * PLOUF_GDN_BLOCK_ROWS; ++tokens) compare(tokens);
     for (const uint32_t tokens : {127u, 129u, 300u, 1001u, 2048u}) compare(tokens);
     for (size_t index = 0; index < plans.size(); ++index)
       std::cout << "vh" << shape.valueHeads << gatesName(gates) << planName(plans[index]) << ": " << most[index].cases
@@ -977,14 +977,14 @@ struct RaggedRun final {
 // further from the recurrence than the scan by tokens of the whole rows.
 void runCapturedStatesCase(MetalBackend &backend, const GdnShape &shape, GdnStateFormat format, GdnPrefillPlan plan) {
   const std::string label = "vh" + std::to_string(shape.valueHeads) + " " +
-                            std::string(splash::ops::formatName(format)) +
+                            std::string(plouf::ops::formatName(format)) +
                             planName(plan) + " captured states: ";
   const std::vector<RaggedLane> lanes{
       {0, 37, {17}}, {37, 1000, {1, 333, 998, 1000}}, {1037, 611, {300, 302}}, {1648, 400, {}}};
   const uint32_t tokens = 2048;
   GdnPrefillBuffers source = randomPrefill(backend, shape, tokens);
   const uint64_t elements = source.recurrentIn.sizeBytes() / 4;
-  const uint64_t stateBytes = elements * splash::ops::elementBytes(format);
+  const uint64_t stateBytes = elements * plouf::ops::elementBytes(format);
   const uint64_t carriedBytes = uint64_t{kCarried} * shape.convolutionDimension * 2;
   if (format == GdnStateFormat::BFloat16) {
     MetalBuffer narrow = shared(backend, stateBytes, "bf16 state in");
@@ -1094,7 +1094,7 @@ void runCapturedStatesCase(MetalBackend &backend, const GdnShape &shape, GdnStat
     for (uint64_t i = 0; i < elements; ++i)
       values[i] = format == GdnStateFormat::Float32 ? data<float>(state)[i]
                                                     : static_cast<float>(fromBf16(data<uint16_t>(state)[i]));
-    return splash::test::stateCodesReference(values.data(), stateRows, kHeadDim);
+    return plouf::test::stateCodesReference(values.data(), stateRows, kHeadDim);
   };
   for (size_t lane = 0; lane < lanes.size(); ++lane)
     for (size_t index = 0; index < lanes[lane].captures.size(); ++index) {
@@ -1205,7 +1205,7 @@ void bufferExtents(MetalBackend &backend, const GdnShape &shape, bool float32,
   const uint64_t valueWidth = uint64_t{shape.valueHeads} * kHeadDim;
   const uint64_t keyRows = uint64_t{tokens} * shape.keyHeads * kHeadDim * 2;
   const uint64_t valueRows = tokens * valueWidth * 2;
-  const uint64_t stateElement = splash::ops::elementBytes(format);
+  const uint64_t stateElement = plouf::ops::elementBytes(format);
   const uint64_t state = valueWidth * kHeadDim * stateElement;
   const uint64_t codes = state_codec_layer_bytes(static_cast<uint32_t>(valueWidth), kHeadDim);
   const uint64_t carried = uint64_t{kCarried} * shape.convolutionDimension * 2;
@@ -1236,14 +1236,14 @@ void bufferExtents(MetalBackend &backend, const GdnShape &shape, bool float32,
            {&GdnPrefillBuffers::recurrentOut, state, stateElement, "GDN next recurrent state"},
            {&GdnPrefillBuffers::recurrentRows, valueRows, 2, "GDN recurrent row"},
            {&GdnPrefillBuffers::hidden, valueRows, 2, "GDN hidden"}})
-    splash::test::requireExtent(backend, buffers.*member, bytes, element, what,
+    plouf::test::requireExtent(backend, buffers.*member, bytes, element, what,
                                 [&](CommandGraph &graph, const MetalBuffer &buffer) {
                                   GdnPrefillBuffers changed = buffers;
                                   changed.*member = buffer;
                                   encode(graph, changed, capture);
                                 });
   const uint64_t normElement = float32 ? 4 : 2;
-  splash::test::requireExtent(backend, buffers.mixerNorm.buffer, kHeadDim * normElement, normElement,
+  plouf::test::requireExtent(backend, buffers.mixerNorm.buffer, kHeadDim * normElement, normElement,
                               "norm weight", [&](CommandGraph &graph, const MetalBuffer &buffer) {
                                 GdnPrefillBuffers changed = buffers;
                                 changed.mixerNorm.buffer = buffer;
@@ -1253,7 +1253,7 @@ void bufferExtents(MetalBackend &backend, const GdnShape &shape, bool float32,
        std::initializer_list<std::tuple<MetalBuffer GdnPrefillCapture::*, uint64_t, uint64_t, const char *>>{
            {&GdnPrefillCapture::convolution, carried, 2, "GDN captured convolution state"},
            {&GdnPrefillCapture::recurrent, codes, 2, "GDN captured recurrent codes"}})
-    splash::test::requireExtent(backend, capture.*member, bytes, element, what,
+    plouf::test::requireExtent(backend, capture.*member, bytes, element, what,
                                 [&](CommandGraph &graph, const MetalBuffer &buffer) {
                                   GdnPrefillCapture changed = capture;
                                   changed.*member = buffer;
@@ -1265,13 +1265,13 @@ void run(const std::string &metallib) {
   MetalBackend backend(metallib);
   // Apple9 has no accelerators, whose kernels compute nothing there.
   std::vector<GdnPrefillPlan> blocks{kAluBlocks};
-  if (backend.capabilities().gpuClass() != splash::GpuClass::Apple9) blocks.push_back(kAcceleratorBlocks);
+  if (backend.capabilities().gpuClass() != plouf::GpuClass::Apple9) blocks.push_back(kAcceleratorBlocks);
   std::vector<GdnPrefillPlan> plans{kTokenScan};
   plans.insert(plans.end(), blocks.begin(), blocks.end());
-  for (const GdnShape &shape : splash::test::familyGdnShapes()) {
+  for (const GdnShape &shape : plouf::test::familyGdnShapes()) {
     // The reference cases and the fp32 state's extents run norms of each
     // type the shape's families store; the other cases draw F32 ones.
-    const std::vector<bool> norms = splash::test::familyNorms(shape);
+    const std::vector<bool> norms = plouf::test::familyNorms(shape);
     for (const GdnPrefillPlan &plan : plans) {
       for (bool float32 : norms)
         bufferExtents(backend, shape, float32, GdnStateFormat::Float32, plan);

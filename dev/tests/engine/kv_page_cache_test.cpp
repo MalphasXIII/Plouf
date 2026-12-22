@@ -10,13 +10,13 @@
 #include <unordered_map>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 std::array<uint32_t, KvCache::pageTokens> page(uint32_t token) {
   std::array<uint32_t, KvCache::pageTokens> result{};

@@ -26,7 +26,7 @@
 #include <string_view>
 #include <vector>
 
-using namespace splash;
+using namespace plouf;
 
 namespace {
 

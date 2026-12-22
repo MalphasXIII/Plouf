@@ -8,7 +8,7 @@
 #include <optional>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 class RuntimeInstrumentation;
 
@@ -117,4 +117,4 @@ private:
   std::unique_ptr<Impl> impl_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

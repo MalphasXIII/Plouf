@@ -21,19 +21,19 @@
 #include <unordered_map>
 #include <utility>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::Executor;
-using splash::test::idle;
-using splash::test::LoopFixture;
-using splash::test::rejects;
-using splash::test::request;
-using splash::test::require;
-using splash::test::runUntilIdle;
-using splash::test::Weights;
+using plouf::test::Executor;
+using plouf::test::idle;
+using plouf::test::LoopFixture;
+using plouf::test::rejects;
+using plouf::test::request;
+using plouf::test::require;
+using plouf::test::runUntilIdle;
+using plouf::test::Weights;
 
 protocol::RequestFrame scoreRequest(uint64_t id, uint32_t promptTokens) {
   protocol::RequestFrame result = request(id, 0);
@@ -884,7 +884,7 @@ void testTheLoopAsksForAnImagesPixels() {
   loop.announceReady(protocol::peer::kTestReady);
   auto image = request(9);
   image.imageSpans = {{8, 16, 8, 8, 1, 2}};
-  const std::vector<uint8_t> pixels(image.imageSpans[0].pixelBytes(splash::ops::kImagePatchPixels), 1);
+  const std::vector<uint8_t> pixels(image.imageSpans[0].pixelBytes(plouf::ops::kImagePatchPixels), 1);
   const auto asked = [&](uint64_t id) {
     for (uint32_t step = 0; step < 32; ++step)
       static_cast<void>(loop.tick());

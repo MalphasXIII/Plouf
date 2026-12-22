@@ -6,7 +6,7 @@
 #include <span>
 #include <string_view>
 
-namespace splash::model {
+namespace plouf::model {
 
 // Per-model single-lane counters. No tokens or request identifiers survive observe().
 struct PloufStats {
@@ -71,4 +71,4 @@ struct PloufStats {
     }
   }
 };
-} // namespace splash::model
+} // namespace plouf::model

@@ -834,7 +834,7 @@ class NativeBackend:
         self.terminals = queue.Queue()
         self.finalizer = threading.Thread(
             target=self._finalize_loop,
-            name="splash-http-finalizer",
+            name="plouf-http-finalizer",
             daemon=True,
         )
         self.finalizer.start()
@@ -902,19 +902,19 @@ class NativeBackend:
         if kind is wire.StartFailureKind.COMMAND_MEMORY:
             return (
                 "the engine's start ran out of GPU memory another process holds "
-                "(another Splash server?); Splash stopped restarting it. Quit that "
-                "process, then start the Splash server again."
+                "(another Plouf server?); Plouf stopped restarting it. Quit that "
+                "process, then start the Plouf server again."
             )
         if kind is wire.StartFailureKind.MODEL:
             return (
                 f"the model's files can no longer be served ({failure.message}); "
-                "Splash stopped restarting the engine. Restore or reinstall the "
-                "model, then start the Splash server again."
+                "Plouf stopped restarting the engine. Restore or reinstall the "
+                "model, then start the Plouf server again."
             )
         if failure.launch:
             # A missing executable stays missing: no crash trace or restart
             # helps, only the current installation, which its message names.
-            return f"Splash stopped restarting the engine: {failure.message}."
+            return f"Plouf stopped restarting the engine: {failure.message}."
         cause = (
             failure.message
             if supervision.permanent(failure)
@@ -927,13 +927,13 @@ class NativeBackend:
         # for a start that fails: the trace is the last served engine's.
         trace = self.runtime.last_crash_trace
         return (
-            f"Splash stopped restarting the engine: {cause}. "
+            f"Plouf stopped restarting the engine: {cause}. "
             + (
                 f"Crash trace: {trace}. "
                 if trace
-                else "Set SPLASH_CRASH_TRACE=1 to record a crash trace. "
+                else "Set PLOUF_CRASH_TRACE=1 to record a crash trace. "
             )
-            + "Start the Splash server again after fixing the cause."
+            + "Start the Plouf server again after fixing the cause."
         )
 
     def _served_only_reruns_locked(self):
@@ -1042,7 +1042,7 @@ class NativeBackend:
         try:
             worker = threading.Thread(
                 target=self._recover,
-                name="splash-engine-recovery",
+                name="plouf-engine-recovery",
                 daemon=True,
             )
             worker.start()
@@ -1584,7 +1584,7 @@ class NativeBackend:
                 refusal = APIError(
                     400,
                     "this request was in flight at two engine failures in a "
-                    "row; Splash refuses it for an hour after the second failure"
+                    "row; Plouf refuses it for an hour after the second failure"
                     + (f" (crash trace: {trace})" if trace else ""),
                     "request_quarantined",
                 )

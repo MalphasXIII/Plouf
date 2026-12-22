@@ -4,7 +4,7 @@
 #include <bit>
 #include <stdexcept>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 constexpr uint32_t kNone = UINT32_MAX;
@@ -335,4 +335,4 @@ void SlotRecycler::compact(uint32_t slots, const std::function<void(uint32_t)> &
   resize(slots);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -12,7 +12,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A pool of `units` units of unitBytes, held in FakeMemory under its name,
 // between floorUnits and capUnits; wholeUnits would hold every key it
@@ -97,4 +97,4 @@ private:
   uint32_t floorUnits_, capUnits_, wholeUnits_, units_;
 };
 
-} // namespace splash::test
+} // namespace plouf::test

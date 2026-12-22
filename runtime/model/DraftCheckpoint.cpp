@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // Whether a tensor's dtype is a quantization's storage: integers, which hold
@@ -89,7 +89,7 @@ gguf::Image layerImage(const SafetensorsCheckpoint &checkpoint, const DFlashDraf
   const std::string attention = prefix + "self_attn.";
   const uint64_t hidden = layout.hiddenSize, kv = uint64_t{layout.kvHeads} * layout.attentionHeadDimension;
   const auto convolution = [&](const std::string &name) {
-    b.stored(name + ".base_kernel", {SPLASH_DRAFT_CONVOLUTION_STAGES, SPLASH_DRAFT_CONVOLUTION_TAPS, hidden});
+    b.stored(name + ".base_kernel", {PLOUF_DRAFT_CONVOLUTION_STAGES, PLOUF_DRAFT_CONVOLUTION_TAPS, hidden});
     b.projection({{name + ".kernel_projection", layout.dynamicSize}}, hidden);
   };
   b.stored(prefix + "input_layernorm.weight", {hidden});
@@ -159,4 +159,4 @@ bool DraftCheckpointLoader::hasMaskEmbedding() const noexcept {
   return planned_->checkpoint.find(kDraftMaskEmbedding) != nullptr;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

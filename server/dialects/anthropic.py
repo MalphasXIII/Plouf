@@ -109,7 +109,7 @@ def to_chat_body(body, *, thinking_resolver):
     ):
         raise APIError(400, "max_tokens must be a positive integer")
     chat, omitted = _chat(body, thinking_resolver)
-    # Anthropic continues a final assistant message (a prefill); Splash would
+    # Anthropic continues a final assistant message (a prefill); Plouf would
     # close that turn and start another, so it refuses it.
     if chat["messages"] and chat["messages"][-1]["role"] == "assistant":
         raise APIError(
@@ -131,7 +131,7 @@ def to_chat_body(body, *, thinking_resolver):
 def _stop_sequences(stops):
     """A Messages request's stop_sequences, as Chat's stop: an array of
     strings that each hold a character other than whitespace, as Anthropic
-    requires. Chat holds them to Splash's limits on stops."""
+    requires. Chat holds them to Plouf's limits on stops."""
     if stops is None:
         return None
     if not isinstance(stops, list) or not all(isinstance(stop, str) for stop in stops):
@@ -144,7 +144,7 @@ def _stop_sequences(stops):
 def _preserve_thinking(context_management):
     """True when a Messages request keeps every turn's thinking: its
     context_management clears none (clear_thinking_20251015 with keep: all).
-    Splash makes no other edit, so the model reads the conversation as
+    Plouf makes no other edit, so the model reads the conversation as
     sent."""
     edits = (
         context_management.get("edits")

@@ -5,7 +5,7 @@
 
 #include <sstream>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 std::string MemoryStatusReporter::update(const ResourceWaitSnapshot &wait,
                                          bool hostGrowthAllowed) {
@@ -45,4 +45,4 @@ bool MemoryControl::run(MemoryPressure pressure) {
   return again;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

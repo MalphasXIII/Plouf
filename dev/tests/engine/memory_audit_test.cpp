@@ -8,12 +8,12 @@
 #include <stdexcept>
 #include <string>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 EngineMemoryPlan plan(uint64_t visionBytes = kGiB,
                       uint64_t stateStagingBytes = 0, uint64_t aneFfnBytes = 0,

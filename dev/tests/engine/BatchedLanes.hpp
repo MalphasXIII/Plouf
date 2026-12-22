@@ -25,7 +25,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A buffer's bytes, which the host sees.
 inline std::vector<uint8_t> bytesOf(const metal::MetalBuffer &buffer) {
@@ -157,7 +157,7 @@ inline DecodedLanes decodeLanes(model::Runtime &executor, const model::QwenState
   // Held while the requests run: an item's page table is a view.
   std::vector<std::vector<uint32_t>> pages(width);
   for (uint32_t request = 0, page = 40; request < width; ++request)
-    for (uint64_t held = 0; held < prompts[request].size() + uint64_t{cycles} * SPLASH_TARGET_VERIFY_ROWS;
+    for (uint64_t held = 0; held < prompts[request].size() + uint64_t{cycles} * PLOUF_TARGET_VERIFY_ROWS;
          held += kv::kPageTokens)
       pages[request].push_back(page++);
   for (uint32_t request = 0; request < width; ++request) {
@@ -242,4 +242,4 @@ inline void requireBatchedLanesMatchReordered(model::Runtime &executor, const mo
   std::cout << "batched_lanes_reordered=PASS widths=" << checkedWidths(most) << '\n';
 }
 
-} // namespace splash::test
+} // namespace plouf::test

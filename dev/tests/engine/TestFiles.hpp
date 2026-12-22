@@ -19,7 +19,7 @@
 #include <system_error>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A new directory under the system temporary directory, removed with its
 // contents when this is destroyed.
@@ -85,4 +85,4 @@ inline uint64_t dataBytes(const std::filesystem::path &path) {
   return bytes;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

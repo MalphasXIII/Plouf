@@ -5,7 +5,7 @@
 
 constant constexpr uint GdnScanStage = 8;
 
-// One threadgroup carries SPLASH_GDN_SCAN_STATE_ROWS rows of a value head's
+// One threadgroup carries PLOUF_GDN_SCAN_STATE_ROWS rows of a value head's
 // 128 x 128 recurrent state through the whole chunk in fp32, token by token:
 // S = d S; m = S k; S += k (v - m) beta; o = S q. State is the stored
 // element: float, or bfloat, widened as it is loaded and rounded to nearest
@@ -37,8 +37,8 @@ inline void gdn_scan_prefill_phase(
   constexpr uint Columns = 16;
   constexpr uint LanesPerRow = HeadDim / Columns;
   constexpr uint RowsPerLane = 2;
-  constexpr uint Rows = SPLASH_GDN_SCAN_STATE_ROWS;
-  constexpr uint Threads = SPLASH_GDN_SCAN_THREADS;
+  constexpr uint Rows = PLOUF_GDN_SCAN_STATE_ROWS;
+  constexpr uint Threads = PLOUF_GDN_SCAN_THREADS;
   constexpr uint Stage = GdnScanStage;
   constexpr uint HeadsPerKey = ValueHeads / KeyHeads;
   constexpr uint GroupsPerHead = HeadDim / Rows;
@@ -212,15 +212,15 @@ inline void gdn_scan_prefill_phase(
       uint simd_group [[simdgroup_index_in_threadgroup]]) {                   \
     alignas(16) threadgroup bfloat keys[GdnScanStage * HeadDim];              \
     alignas(16) threadgroup bfloat queries[GdnScanStage * HeadDim];           \
-    alignas(16) threadgroup bfloat values[GdnScanStage * SPLASH_GDN_SCAN_STATE_ROWS]; \
-    alignas(16) threadgroup bfloat outputs[GdnScanStage * SPLASH_GDN_SCAN_STATE_ROWS]; \
+    alignas(16) threadgroup bfloat values[GdnScanStage * PLOUF_GDN_SCAN_STATE_ROWS]; \
+    alignas(16) threadgroup bfloat outputs[GdnScanStage * PLOUF_GDN_SCAN_STATE_ROWS]; \
     threadgroup float gates[2 * GdnScanStage];                                \
     gdn_scan_prefill_phase<KeyHeads, ValueHeads, HeadDim, State>(             \
         q, k, v, decay, beta, state_in, state_out, output, params.tokens,     \
         keys, queries, values, outputs, gates, group, thread_index, lane,     \
         simd_group);                                                          \
   }
-// Each head layout's scan (SPLASH_GDN_HEAD_LAYOUTS) over an fp32 state and,
+// Each head layout's scan (PLOUF_GDN_HEAD_LAYOUTS) over an fp32 state and,
 // as ..._bf16_state, a bf16 one.
 #define GDN_SCAN_PREFILL_ENTRY(Suffix, KeyHeads, ValueHeads)                   \
   GDN_SCAN_PREFILL_KERNEL(prefill_gdn_scan##Suffix, KeyHeads, ValueHeads, 128, \
@@ -228,7 +228,7 @@ inline void gdn_scan_prefill_phase(
   GDN_SCAN_PREFILL_KERNEL(prefill_gdn_scan##Suffix##_bf16_state, KeyHeads,     \
                           ValueHeads, 128, bfloat)
 
-SPLASH_GDN_HEAD_LAYOUTS(GDN_SCAN_PREFILL_ENTRY)
+PLOUF_GDN_HEAD_LAYOUTS(GDN_SCAN_PREFILL_ENTRY)
 #undef GDN_SCAN_PREFILL_ENTRY
 #undef GDN_SCAN_PREFILL_KERNEL
 
@@ -284,8 +284,8 @@ inline void gdn_prepare_prefill_phase(
   device bfloat *query_row = q + ulong(token) * KeyWidth + query_channel,
                 *key_row = k + ulong(token) * KeyWidth + query_channel;
   if (params.key_blocks) {
-    constexpr uint Rows = SPLASH_GDN_BLOCK_ROWS, Elements = 2 * Rows * HeadDim;
-    static_assert(Elements * 2 == SPLASH_GDN_KEY_BLOCK_BYTES, "a key head's block of keys and queries");
+    constexpr uint Rows = PLOUF_GDN_BLOCK_ROWS, Elements = 2 * Rows * HeadDim;
+    static_assert(Elements * 2 == PLOUF_GDN_KEY_BLOCK_BYTES, "a key head's block of keys and queries");
     const uint block = token / Rows;
     device bfloat *rows = block == (params.tokens - 1) / Rows ? q : k + ulong(block) * KeyHeads * Elements;
     key_row = rows + key_head * Elements + token % Rows * HeadDim + thread_index;
@@ -309,7 +309,7 @@ inline void gdn_prepare_prefill_phase(
   if (token == 0) {
     const GdnConvHistory carry =
         gdn_conv_history(conv_state_in, packed, ConvDim, PackedWidth, params.tokens);
-    for (uint row = 0; row < SPLASH_GDN_CONVOLUTION_TAPS - 1; ++row) {
+    for (uint row = 0; row < PLOUF_GDN_CONVOLUTION_TAPS - 1; ++row) {
       for (uint head = 0; head < HeadsPerKey + 2; ++head) {
         const uint channel = head == 0   ? query_channel
                              : head == 1 ? key_channel

@@ -8,7 +8,7 @@
 #include <limits>
 #include <optional>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // The model's weights as /status reports them (WeightResidency::snapshot,
 // and Engine::weightsSnapshot for a restore a request waits for).
@@ -96,4 +96,4 @@ private:
   uint64_t restores_ = 0, failures_ = 0;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

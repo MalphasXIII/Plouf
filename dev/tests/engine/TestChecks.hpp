@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Whether Metal's shader validation is on: MTL_SHADER_VALIDATION set, to
 // anything but nothing or 0. It compiles every kernel to other code, whose
@@ -81,4 +81,4 @@ template <class F> void rejects(F run, std::string_view expected, const std::str
   throw std::runtime_error(message);
 }
 
-} // namespace splash::test
+} // namespace plouf::test

@@ -403,7 +403,7 @@ CUSTOM_INPUT = "input"
 
 # The tools OpenAI's servers run for a response, by type, dated versions too
 # (web_search_preview_2025_03_11). A request offering one is refused as any
-# tool but a function or a custom one is, and the refusal says why: Splash
+# tool but a function or a custom one is, and the refusal says why: Plouf
 # runs no tool itself, and the client can offer a function it runs instead.
 HOSTED_TOOL = re.compile(
     r"(web_search(_preview)?|file_search|code_interpreter|image_generation|mcp)"
@@ -488,7 +488,7 @@ def to_chat_tools(tools):
             refusal = f"only function and custom tools are supported, not {kind!r}"
             if isinstance(kind, str) and HOSTED_TOOL.fullmatch(kind):
                 refusal += (
-                    f": OpenAI's servers run {kind!r} tools, and Splash runs no "
+                    f": OpenAI's servers run {kind!r} tools, and Plouf runs no "
                     "tool itself; offer it as a function tool your client "
                     "runs, or leave it out"
                 )
@@ -599,7 +599,7 @@ def to_chat_body(body, items):
     if response_format is not None:
         chat["response_format"] = response_format
     aliases = {"max_output_tokens": "max_completion_tokens"}
-    # Chat validates what it receives, so a field Splash cannot honor, such
+    # Chat validates what it receives, so a field Plouf cannot honor, such
     # as logit_bias, is refused rather than dropped.
     for field_name in (
         "model",

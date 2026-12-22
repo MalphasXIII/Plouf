@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::kv {
+namespace plouf::kv {
 
 // Selected once for a runtime and its entire page pool. Weight storage is
 // independent of the KV format; requests never change it while serving. Its
@@ -30,7 +30,7 @@ enum class Format : uint32_t { Int8 = 1, BFloat16 = 2, Nvfp4 = 3, Q4 = 4 };
 // cache with token-major and dimension-major values. An empty name rules
 // out that order.
 // Every format fact is read here, never by comparing formats, so that a
-// format is a row (the kernels' side: kv_paging.h SplashKvFormat).
+// format is a row (the kernels' side: kv_paging.h PloufKvFormat).
 //
 // NVFP4 is the KV format Qwen4-35B-A3B was trained with (vLLM's and SGLang's
 // for it; kernels/common/kv_nvfp4.h): per 16 dimensions of a (KV head,
@@ -190,14 +190,14 @@ public:
 };
 
 // Shared cache format and execution limits; model dimensions live in Layout.
-inline constexpr uint32_t kPageTokens = SPLASH_TARGET_KV_BLOCK_TOKENS;
+inline constexpr uint32_t kPageTokens = PLOUF_TARGET_KV_BLOCK_TOKENS;
 // A page table's entry for a page it does not hold: a windowed layout's
 // window table outside the lane's window, whose kernels read none of it.
 inline constexpr uint32_t kAbsentPage = 0xffff'ffffu;
 inline constexpr uint32_t kMaximumLogicalTokens =
-    SPLASH_MAXIMUM_CONTEXT_TOKENS;
+    PLOUF_MAXIMUM_CONTEXT_TOKENS;
 inline constexpr uint32_t kMaximumPhysicalTokens =
-    SPLASH_MAXIMUM_PHYSICAL_KV_TOKENS;
+    PLOUF_MAXIMUM_PHYSICAL_KV_TOKENS;
 inline constexpr int32_t kQuantizedMinimum = -127;
 inline constexpr int32_t kQuantizedMaximum = 127;
 // In uniform layouts each tensor region starts on this boundary. The attention
@@ -253,7 +253,7 @@ struct Layout final {
   uint32_t headDimension = 0;
   Format format = Format::Int8;
   // A block index: each page also holds, per layer, the pooled keys of its
-  // blocks of SPLASH_ATTENTION_BLOCK_TOKENS tokens, this many values each
+  // blocks of PLOUF_ATTENTION_BLOCK_TOKENS tokens, this many values each
   // (bf16 [block][dimension]), in an index region of its extent's index plane
   // (PageStorage::indexOffset). Only a complete block has a pooled key in a
   // page: whoever owns the sequence keeps the keys of its open block.
@@ -396,7 +396,7 @@ struct Layout final {
     return 2 * (dataBytesPerLayerPage() + scaleBytesPerLayerPage());
   }
   [[nodiscard]] constexpr uint64_t indexBytesPerLayerPage() const noexcept {
-    return uint64_t{kPageTokens} / SPLASH_ATTENTION_BLOCK_TOKENS * indexDimension * 2;
+    return uint64_t{kPageTokens} / PLOUF_ATTENTION_BLOCK_TOKENS * indexDimension * 2;
   }
   // A block's K/V in every layer, what its tier slot holds beside its index.
   [[nodiscard]] constexpr uint64_t kvBytesPerModelPage() const noexcept {
@@ -416,11 +416,11 @@ struct Layout final {
   // Index): the reader selects blocks by the layout's block index, so that a
   // row reads only the blocks it selects, each contiguous in every tensor
   // (token-major values, valid()); and a page holds whole location places
-  // (SPLASH_ATTENTION_LOCATION_BLOCK_BITS), so that a block read back sits at
+  // (PLOUF_ATTENTION_LOCATION_BLOCK_BITS), so that a block read back sits at
   // its own place in a page of the hot block cache.
   [[nodiscard]] constexpr bool spillable() const noexcept {
     return reads == Reads::SelectedBlocks && indexDimension &&
-           kPageTokens == SPLASH_ATTENTION_BLOCK_TOKENS << SPLASH_ATTENTION_LOCATION_BLOCK_BITS;
+           kPageTokens == PLOUF_ATTENTION_BLOCK_TOKENS << PLOUF_ATTENTION_LOCATION_BLOCK_BITS;
   }
   // An extent holds a whole number of these pages. In uniform layouts this
   // aligns each tensor region to 64 KiB. Mixed layouts keep tensors within
@@ -525,4 +525,4 @@ struct Layout final {
   bool operator==(const Layout &) const = default;
 };
 
-} // namespace splash::kv
+} // namespace plouf::kv

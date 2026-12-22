@@ -31,7 +31,7 @@
   "first_token_margin": 2.1322,
   "layout": "fp32 [layers][rows][hidden] outputs, then fp32 [logit rows][tokens] logits",
   "regenerate": [
-    "build/engine-tests/muse-glimmer-target build/splash.metallib --write-fixture DIR",
+    "build/engine-tests/muse-glimmer-target build/plouf.metallib --write-fixture DIR",
     "python -m dev.tools.muse_glimmer_target_fixture DIR dev/tests/fixtures/muse-glimmer-target"
   ]
 }

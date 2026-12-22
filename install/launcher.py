@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 
 if __name__ == "__main__" and not __package__:
-    # Run as a script by the PATH wrappers and ./splash: import siblings as
+    # Run as a script by the PATH wrappers and ./plouf: import siblings as
     # the install package.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     __package__ = "install"
@@ -33,7 +33,7 @@ from . import models as model_artifacts
 
 ROOT = paths.ROOT
 RUNTIME_DIR = paths.RUNTIME
-# Either stops `splash serve` wherever it is. The programs with handlers of
+# Either stops `plouf serve` wherever it is. The programs with handlers of
 # their own, the installer it runs and the server it executes, start with
 # them blocked, not ignored, until those handlers are in place, so one sent
 # meanwhile waits for its handler instead of being lost or ending the
@@ -145,7 +145,7 @@ _DIRECT = urllib.request.build_opener(
 
 def _request_json(path, timeout=2, *, port=serve_options.DEFAULT_PORT):
     request = urllib.request.Request(_base_url(port) + path)
-    if key := os.environ.get("SPLASH_API_KEY"):
+    if key := os.environ.get("PLOUF_API_KEY"):
         request.add_header("Authorization", f"Bearer {key}")
     try:
         with _DIRECT.open(request, timeout=timeout) as response:
@@ -153,7 +153,7 @@ def _request_json(path, timeout=2, *, port=serve_options.DEFAULT_PORT):
     except urllib.error.HTTPError as error:
         if error.code == 401:
             raise LauncherError(
-                "Splash authentication failed; set SPLASH_API_KEY to the server's key"
+                "Plouf authentication failed; set PLOUF_API_KEY to the server's key"
             ) from None
         return None
     except (
@@ -198,7 +198,7 @@ def _ensure_runtime():
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                diagnostics.print_line("Another Splash build is running; waiting...")
+                diagnostics.print_line("Another Plouf build is running; waiting...")
                 fcntl.flock(lock, fcntl.LOCK_EX)
             # Each its own make, so that a failure of the environment's alone,
             # not a Mac without Xcode's Metal tools, says how --offline
@@ -275,7 +275,7 @@ def _ensure_installed(selection):
 
 
 def _prepare_local_model(args, locks, *, installed=None):
-    # Preparation needs Splash's dependencies, which the launcher's Python
+    # Preparation needs Plouf's dependencies, which the launcher's Python
     # need not have. The helper prints only the public interface's result,
     # or its refusal as a serve record failure; progress goes to the
     # terminal on stderr.
@@ -627,7 +627,7 @@ def serve(args):
             # The port names the lock whatever --host listens on, a UNIX
             # socket too: a second server takes another.
             raise LauncherError(
-                f"Splash is already serving{_words(_serve_lock_owner(lock))}; "
+                f"Plouf is already serving{_words(_serve_lock_owner(lock))}; "
                 "stop it with Ctrl+C first, or serve on another --port"
             ) from None
         lock.seek(0)
@@ -656,7 +656,7 @@ def serve(args):
                 fcntl.flock(installation, fcntl.LOCK_SH | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise LauncherError(
-                    "Splash is being upgraded; wait for the upgrade to finish",
+                    "Plouf is being upgraded; wait for the upgrade to finish",
                     serve_record.UPGRADE,
                 ) from None
             command, environment = _server(args, _prepare_start(args, locks), record)
@@ -694,8 +694,8 @@ def coding_client(args):
         holder = _port_holder(args.port)
         if holder is None:
             message = (
-                f"No ready Splash server at {_base_url(args.port)}. "
-                "Run 'splash serve --model <HF_REPO_ID>' in another terminal first."
+                f"No ready Plouf server at {_base_url(args.port)}. "
+                "Run 'plouf serve --model <HF_REPO_ID>' in another terminal first."
             )
         elif holder.get("phase") == "ready" and (
             "host" not in holder or holder["host"] in _LOOPBACK_HOSTS
@@ -706,7 +706,7 @@ def coding_client(args):
             # a server that stops closes its listener first and holds the
             # port, its record still ready, until its engine has stopped.
             message = (
-                f"Splash is serving{_words(holder)} but does not answer at "
+                f"Plouf is serving{_words(holder)} but does not answer at "
                 f"{_base_url(args.port)}: it may be stopping"
                 + ("." if "host" in holder else ", or listen on another address.")
             )
@@ -715,7 +715,7 @@ def coding_client(args):
             # address or a UNIX socket, or is not ready yet; a second one
             # would be refused the port.
             message = (
-                f"No ready Splash server at {_base_url(args.port)}, but Splash "
+                f"No ready Plouf server at {_base_url(args.port)}, but Plouf "
                 f"is serving{_words(holder)}. Agent commands connect over TCP "
                 "on loopback to a server that is ready."
             )
@@ -730,11 +730,11 @@ def coding_client(args):
         not isinstance(models, list)
         or not models
         or not isinstance(models[0], dict)
-        or models[0].get("owned_by") != "splash"
+        or models[0].get("owned_by") != "plouf"
         or type(models[0].get("context_length")) is not int
         or models[0]["context_length"] <= 0
     ):
-        raise LauncherError("Could not identify the local Splash server")
+        raise LauncherError("Could not identify the local Plouf server")
     # The first entry is the name responses report.
     model, context = models[0].get("id"), models[0]["context_length"]
     # Only opencode needs its major version: the launch defaults changed
@@ -764,7 +764,7 @@ def coding_client(args):
         )
     elif args.command == "codex":
         diagnostics.print_line(
-            "Codex hosted WebSearch is disabled: Splash does not provide "
+            "Codex hosted WebSearch is disabled: Plouf does not provide "
             "OpenAI's search service. Local tools and MCP are unchanged."
         )
     _flush_console()
@@ -785,8 +785,8 @@ def _parse_port(value):
 
 def _version():
     if not paths.PACKAGED:
-        return "Splash (source checkout)"
-    return "Splash " + str(
+        return "Plouf 0.5.0 (source checkout)"
+    return "Plouf " + str(
         json.loads((paths.ROOT / "release.json").read_text())["version"]
     )
 
@@ -808,18 +808,18 @@ def parse_args(argv=None):
         boundary = argv.index("--")
         argv, client_args = argv[:boundary], argv[boundary + 1 :]
     parser = _Parser(
-        prog="splash",
+        prog="plouf",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Quick start:\n"
-            "  splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M\n"
-            "  splash opencode  # in another terminal, after Ready\n\n"
-            "Use splash serve --help for server settings. An agent command takes\n"
+            "  plouf serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M\n"
+            "  plouf opencode  # in another terminal, after Ready\n\n"
+            "Use plouf serve --help for server settings. An agent command takes\n"
             "--port PORT for a server on another port and passes every other\n"
             "argument, including --help, to the installed agent. To pass the\n"
             "agent's own --port, start its arguments with --:\n"
-            "  splash opencode --port 8001 -- --port 4096"
+            "  plouf opencode --port 8001 -- --port 4096"
         ),
     )
     parser.add_argument("--version", action="version", version=_version())
@@ -831,8 +831,8 @@ def parse_args(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
-            "  splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M\n"
-            "  splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M --max-context 128K\n\n"
+            "  plouf serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M\n"
+            "  plouf serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M --max-context 128K\n\n"
             "SIZE is bytes, or a number with K, M or G (1024-based), such as 28G.\n"
             "DURATION is seconds, or a number with s, m or h, such as 30m.\n\n"
             "After Ready, open http://127.0.0.1:PORT in a browser on this Mac, or\n"
@@ -903,7 +903,7 @@ def parse_args(argv=None):
     )
     _add_port(
         groups["network"],
-        f"HTTP port (default: SPLASH_PORT or {serve_options.DEFAULT_PORT})",
+        f"HTTP port (default: PLOUF_PORT or {serve_options.DEFAULT_PORT})",
     )
     serve_options.add_serve_arguments(server, groups)
     for name in clients.INSTALL_URLS:
@@ -915,23 +915,23 @@ def parse_args(argv=None):
         )
         _add_port(
             client,
-            f"server port (default: SPLASH_PORT or {serve_options.DEFAULT_PORT})",
+            f"server port (default: PLOUF_PORT or {serve_options.DEFAULT_PORT})",
         )
     if is_client:
-        # Only --port belongs to Splash; preserve the agent's other arguments,
+        # Only --port belongs to Plouf; preserve the agent's other arguments,
         # including --help, and stop interpreting options at its separator.
         args, client_args = parser.parse_known_args(argv)
         if client_args[:1] == ["--"]:
             client_args = client_args[1:]
     else:
         args = parser.parse_args(argv)
-    # An explicit --port wins; SPLASH_PORT is read only without one.
+    # An explicit --port wins; PLOUF_PORT is read only without one.
     args.explicit_port = args.port is not None
     if not args.explicit_port:
         try:
             args.port = _environment_port()
         except argparse.ArgumentTypeError as error:
-            parser.error(f"SPLASH_PORT: {error}")
+            parser.error(f"PLOUF_PORT: {error}")
     if args.command == "serve":
         if args.model_dir is not None:
             for flag, value in (
@@ -966,7 +966,7 @@ def _add_port(parser, help_text=None):
 
 
 def _environment_port():
-    return _parse_port(os.environ.get("SPLASH_PORT", str(serve_options.DEFAULT_PORT)))
+    return _parse_port(os.environ.get("PLOUF_PORT", str(serve_options.DEFAULT_PORT)))
 
 
 def _serve_port(argv):

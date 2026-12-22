@@ -23,17 +23,17 @@
 #include <string>
 #include <vector>
 
-using namespace splash;
-using splash::kv::SlotFormat;
-using splash::kv::SlotRange;
-using splash::test::rejects;
-using splash::test::require;
+using namespace plouf;
+using plouf::kv::SlotFormat;
+using plouf::kv::SlotRange;
+using plouf::test::rejects;
+using plouf::test::require;
 
 namespace {
 
 constexpr uint64_t kUnit = SlotFormat::kReadAlignmentBytes;
 constexpr uint32_t kBlocks = SlotFormat::kBlocksPerPage;
-constexpr uint32_t kBlockTokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+constexpr uint32_t kBlockTokens = PLOUF_ATTENTION_BLOCK_TOKENS;
 
 // Qwen3.8-Flash-Next's, int8 and BF16: 12 layers of 2 heads, token-major
 // values and a 128-wide index.
@@ -60,12 +60,12 @@ std::vector<std::byte> gather(const SlotFormat &format, const test::HostKvPages 
 
 // Record (layer, block) as the kernels address its tokens: per tensor, each
 // head's tokens of the block, keys, token-major values and scales each a row
-// of the format's bytes a (KV head, token) (SplashKvAddressing).
+// of the format's bytes a (KV head, token) (PloufKvAddressing).
 std::vector<std::byte> expectedRecord(const kv::Layout &layout, const test::HostKvPages &pages, uint32_t page,
                                       uint32_t layer, uint32_t block) {
   const SlotFormat::LayerSpans tensors = pages.layerSpans(page, layer);
   std::vector<std::byte> record;
-  for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor) {
+  for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor) {
     const uint64_t width = tensor % 2 ? layout.scaleBytesPerTokenHead() : layout.dataBytesPerTokenHead();
     if (!width) continue;
     for (uint32_t head = 0; head < layout.kvHeads; ++head) {
@@ -314,7 +314,7 @@ void testTransfersAndScatters() {
     const SlotFormat::LayerSpans source = pages.layerSpans(0, 2 % layout.attentionLayers);
     for (uint32_t tensor = 0; tensor < 4; ++tensor)
       require(std::ranges::equal(copied[tensor], source[tensor]), "a layer's scattered records differ from the layer");
-    require(zero(cache.layerSpans(0, 0)[SPLASH_KV_KEYS]), "a scattered record touched another layer");
+    require(zero(cache.layerSpans(0, 0)[PLOUF_KV_KEYS]), "a scattered record touched another layer");
 
     // A layer's run into a one-layer staging page, and the index alone.
     kv::Layout stagingLayout = cacheLayout;
@@ -330,7 +330,7 @@ void testTransfersAndScatters() {
     const auto restoredIndex = pages.indexSpans(2);
     for (uint32_t layer = 0; layer < layout.attentionLayers; ++layer)
       require(std::ranges::equal(restoredIndex[layer], indexSpans[layer]), "an index restore did not land as the index");
-    require(zero(pages.layerSpans(2, 0)[SPLASH_KV_KEYS]), "an index restore touched the page's K/V");
+    require(zero(pages.layerSpans(2, 0)[PLOUF_KV_KEYS]), "an index restore touched the page's K/V");
   }
 }
 

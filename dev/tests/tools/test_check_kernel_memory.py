@@ -122,22 +122,22 @@ PRODUCT(product, weights)
 kernel void lanes_apart(constant ulong *lanes [[buffer(0)]],
                         uint lane [[threadgroup_position_in_grid]],
                         uint tid [[thread_index_in_threadgroup]]) {
-  splash_lane_buffer<float>(lanes, lane, 2, 1)[tid] =
-      splash_lane_buffer<const float>(lanes, lane, 2, 0)[tid + 32];
+  plouf_lane_buffer<float>(lanes, lane, 2, 1)[tid] =
+      plouf_lane_buffer<const float>(lanes, lane, 2, 0)[tid + 32];
 }
 kernel void lanes_in_place(constant ulong *lanes [[buffer(0)]],
                            uint lane [[threadgroup_position_in_grid]],
                            uint tid [[thread_index_in_threadgroup]]) {
-  splash_lane_buffer<float>(lanes, lane, 2, 1)[tid] =
-      splash_lane_buffer<const float>(lanes, lane, 2, 1)[tid + 32];
+  plouf_lane_buffer<float>(lanes, lane, 2, 1)[tid] =
+      plouf_lane_buffer<const float>(lanes, lane, 2, 1)[tid + 32];
 }
 
 // An entry past the lane's own is the next lane's.
 kernel void lanes_next(constant ulong *lanes [[buffer(0)]],
                        uint lane [[threadgroup_position_in_grid]],
                        uint tid [[thread_index_in_threadgroup]]) {
-  splash_lane_buffer<float>(lanes, lane, 2, 0)[tid] =
-      splash_lane_buffer<const float>(lanes, lane, 2, 2)[tid];
+  plouf_lane_buffer<float>(lanes, lane, 2, 0)[tid] =
+      plouf_lane_buffer<const float>(lanes, lane, 2, 2)[tid];
 }
 // The entry read varies, so it may be the one written.
 kernel void lanes_in_turn(constant ulong *lanes [[buffer(0)]],
@@ -145,8 +145,8 @@ kernel void lanes_in_turn(constant ulong *lanes [[buffer(0)]],
                           uint tid [[thread_index_in_threadgroup]]) {
   float sum = 0.0f;
   for (uint lane = 0; lane < count; ++lane)
-    sum += splash_lane_buffer<const float>(lanes, lane)[tid + 32];
-  splash_lane_buffer<float>(lanes, 0, 2, 1)[tid] = sum;
+    sum += plouf_lane_buffer<const float>(lanes, lane)[tid + 32];
+  plouf_lane_buffer<float>(lanes, 0, 2, 1)[tid] = sum;
 }
 
 // The first entry is handed over rightly. Any entry is written too, so also the
@@ -157,11 +157,11 @@ kernel void lanes_crossed(constant ulong *lanes [[buffer(0)]],
                           device float *output [[buffer(3)]],
                           uint group [[threadgroup_position_in_grid]],
                           uint tid [[thread_index_in_threadgroup]]) {
-  device coherent(device) float *partials = splash_lane_buffer<float>(lanes, 0);
+  device coherent(device) float *partials = plouf_lane_buffer<float>(lanes, 0);
   PUBLISH
-  device coherent(device) float *written = splash_lane_buffer<float>(lanes, any);
+  device coherent(device) float *written = plouf_lane_buffer<float>(lanes, any);
   written[tid] = partials[32 + tid];
-  output[tid] = splash_lane_buffer<const float>(lanes, 1)[tid];
+  output[tid] = plouf_lane_buffer<const float>(lanes, 1)[tid];
 }
 
 // An address that the check does not follow.

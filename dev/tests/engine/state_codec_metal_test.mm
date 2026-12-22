@@ -33,17 +33,17 @@
 
 namespace {
 
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::ops::GdnStateFormat;
-using splash::ops::StateCodec;
-using splash::ops::StateCodecShape;
-using splash::test::require;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::ops::GdnStateFormat;
+using plouf::ops::StateCodec;
+using plouf::ops::StateCodecShape;
+using plouf::test::require;
 
-constexpr uint32_t kBlock = SPLASH_STATE_CODEC_BLOCK;
-using splash::test::codecBf16;
-using splash::test::codecWiden;
+constexpr uint32_t kBlock = PLOUF_STATE_CODEC_BLOCK;
+using plouf::test::codecBf16;
+using plouf::test::codecWiden;
 
 class Random final {
 public:
@@ -87,9 +87,9 @@ std::vector<float> stateValues(const StateCodecShape &shape, uint64_t seed) {
 
 void runCase(MetalBackend &backend, uint32_t rows, uint32_t layers, GdnStateFormat format, uint64_t padding) {
   const std::string label = std::to_string(rows) + " rows x " + std::to_string(layers) + " layers " +
-                            std::string(splash::ops::formatName(format)) + " state: ";
+                            std::string(plouf::ops::formatName(format)) + " state: ";
   const uint32_t columns = 128;
-  const uint64_t element = splash::ops::elementBytes(format);
+  const uint64_t element = plouf::ops::elementBytes(format);
   StateCodecShape shape{layers, rows, columns, 0, 0, format};
   shape.stateLayerBytes = shape.stateBytes() + padding;
   shape.codesLayerBytes = shape.codesBytes() + padding;
@@ -98,9 +98,9 @@ void runCase(MetalBackend &backend, uint32_t rows, uint32_t layers, GdnStateForm
   if (format == GdnStateFormat::BFloat16)
     for (float &value : values) value = codecWiden(codecBf16(value));
 
-  MetalBuffer state = splash::test::sharedBuffer(backend, uint64_t{layers} * shape.stateLayerBytes);
-  MetalBuffer codes = splash::test::sharedBuffer(backend, uint64_t{layers} * shape.codesLayerBytes);
-  MetalBuffer decoded = splash::test::sharedBuffer(backend, uint64_t{layers} * shape.stateLayerBytes);
+  MetalBuffer state = plouf::test::sharedBuffer(backend, uint64_t{layers} * shape.stateLayerBytes);
+  MetalBuffer codes = plouf::test::sharedBuffer(backend, uint64_t{layers} * shape.codesLayerBytes);
+  MetalBuffer decoded = plouf::test::sharedBuffer(backend, uint64_t{layers} * shape.stateLayerBytes);
   // What the codec leaves alone: the bytes between layers.
   constexpr uint8_t kUntouched = 0x5A;
   std::memset(codes.contents(), kUntouched, codes.sizeBytes());
@@ -127,7 +127,7 @@ void runCase(MetalBackend &backend, uint32_t rows, uint32_t layers, GdnStateForm
   for (uint32_t layer = 0; layer < layers; ++layer) {
     const auto *layerCodes = data<int8_t>(codes) + layer * shape.codesLayerBytes;
     const std::vector<uint8_t> reference =
-        splash::test::stateCodesReference(values.data() + layer * layerValues, rows, columns);
+        plouf::test::stateCodesReference(values.data() + layer * layerValues, rows, columns);
     require(std::memcmp(layerCodes, reference.data(), reference.size()) == 0,
             label + "the codes and scales of layer " + std::to_string(layer) + " are not the reference's");
     const auto *layerScales = reinterpret_cast<const uint16_t *>(layerCodes + state_codec_scales_offset(rows, columns));
@@ -177,7 +177,7 @@ void runCase(MetalBackend &backend, uint32_t rows, uint32_t layers, GdnStateForm
 // the decode fold codes the state, sixteen lanes a block, whose first holds its
 // first value and whose last its last one, where the values not finite lie.
 void nonFiniteBlocks(MetalBackend &backend, GdnStateFormat format, bool fold) {
-  const std::string label = std::string(splash::ops::formatName(format)) +
+  const std::string label = std::string(plouf::ops::formatName(format)) +
                             (fold ? " state the decode fold codes" : " state") + " with values not finite: ";
   constexpr uint32_t rows = 8, columns = 128, blocksPerRow = columns / kBlock;
   StateCodecShape shape{1, rows, columns, 0, 0, format};
@@ -197,10 +197,10 @@ void nonFiniteBlocks(MetalBackend &backend, GdnStateFormat format, bool fold) {
   }
   if (format == GdnStateFormat::BFloat16)
     for (float &value : values) value = codecWiden(codecBf16(value));
-  const uint64_t element = splash::ops::elementBytes(format);
-  MetalBuffer state = splash::test::sharedBuffer(backend, shape.stateBytes());
-  MetalBuffer codes = splash::test::sharedBuffer(backend, shape.codesBytes());
-  MetalBuffer decoded = splash::test::sharedBuffer(backend, shape.stateBytes());
+  const uint64_t element = plouf::ops::elementBytes(format);
+  MetalBuffer state = plouf::test::sharedBuffer(backend, shape.stateBytes());
+  MetalBuffer codes = plouf::test::sharedBuffer(backend, shape.codesBytes());
+  MetalBuffer decoded = plouf::test::sharedBuffer(backend, shape.stateBytes());
   for (uint64_t i = 0; i < values.size(); ++i) {
     if (format == GdnStateFormat::Float32)
       std::memcpy(data<std::byte>(state) + i * element, &values[i], 4);
@@ -211,7 +211,7 @@ void nonFiniteBlocks(MetalBackend &backend, GdnStateFormat format, bool fold) {
   }
   CommandGraph graph;
   if (fold) {
-    MetalBuffer wide = splash::test::sharedBuffer(backend, values.size() * sizeof(float));
+    MetalBuffer wide = plouf::test::sharedBuffer(backend, values.size() * sizeof(float));
     std::memcpy(wide.contents(), values.data(), values.size() * sizeof(float));
     require(finite.size() % 2 == 0, label + "a simdgroup of the fold codes two blocks");
     graph.add(format == GdnStateFormat::Float32 ? "test_state_code_pair_f32" : "test_state_code_pair_bf16",
@@ -226,7 +226,7 @@ void nonFiniteBlocks(MetalBackend &backend, GdnStateFormat format, bool fold) {
   std::vector<float> finiteValues = values;
   for (uint32_t block = 0; block < finite.size(); ++block)
     if (!finite[block]) std::fill_n(finiteValues.begin() + block * kBlock, kBlock, 0.0F);
-  const std::vector<uint8_t> reference = splash::test::stateCodesReference(finiteValues.data(), rows, columns);
+  const std::vector<uint8_t> reference = plouf::test::stateCodesReference(finiteValues.data(), rows, columns);
   const auto *scales = reinterpret_cast<const uint16_t *>(data<uint8_t>(codes) + state_codec_scales_offset(rows, columns));
   const auto *referenceScales =
       reinterpret_cast<const uint16_t *>(reference.data() + state_codec_scales_offset(rows, columns));
@@ -262,14 +262,14 @@ void bufferExtents(MetalBackend &backend, GdnStateFormat format) {
   shape.codesLayerBytes = shape.codesBytes() + 4096;
   const uint64_t stateExtent = shape.stateLayerBytes + shape.stateBytes();
   const uint64_t codesExtent = shape.codesLayerBytes + shape.codesBytes();
-  const MetalBuffer state = splash::test::sharedBuffer(backend, stateExtent);
-  const MetalBuffer codes = splash::test::sharedBuffer(backend, codesExtent);
-  const uint64_t element = splash::ops::elementBytes(format);
-  splash::test::requireExtent(backend, state, stateExtent, element, "state codec state",
+  const MetalBuffer state = plouf::test::sharedBuffer(backend, stateExtent);
+  const MetalBuffer codes = plouf::test::sharedBuffer(backend, codesExtent);
+  const uint64_t element = plouf::ops::elementBytes(format);
+  plouf::test::requireExtent(backend, state, stateExtent, element, "state codec state",
                               [&](CommandGraph &graph, const MetalBuffer &buffer) {
                                 StateCodec::addQuantize(graph, buffer, codes, shape);
                               });
-  splash::test::requireExtent(backend, codes, codesExtent, 2, "state codec codes",
+  plouf::test::requireExtent(backend, codes, codesExtent, 2, "state codec codes",
                               [&](CommandGraph &graph, const MetalBuffer &buffer) {
                                 StateCodec::addDequantize(graph, buffer, state, shape);
                               });
@@ -279,7 +279,7 @@ void run(const std::string &metallib) {
   MetalBackend backend(metallib);
   for (GdnStateFormat format : {GdnStateFormat::Float32, GdnStateFormat::BFloat16}) {
     bufferExtents(backend, format);
-    for (const splash::ops::GdnShape &gdn : splash::test::familyGdnShapes()) {
+    for (const plouf::ops::GdnShape &gdn : plouf::test::familyGdnShapes()) {
       const uint32_t rows = gdn.valueHeads * gdn.headDimension;
       runCase(backend, rows, 1, format, 0);
       runCase(backend, rows, 3, format, 16384);

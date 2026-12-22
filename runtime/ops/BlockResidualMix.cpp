@@ -9,7 +9,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 // A threadgroup a row (metal/abi/BlockResidualMix.h).
@@ -137,4 +137,4 @@ PreparedInput BlockResidualMix::addMixNorm(metal::CommandGraph &graph, const Blo
   return {};
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

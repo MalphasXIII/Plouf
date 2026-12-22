@@ -131,7 +131,7 @@ def main():
     parser.add_argument("metallib", type=Path)
     parser.add_argument("goldens", type=Path)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="splash-draft-preparation-") as directory:
+    with tempfile.TemporaryDirectory(prefix="plouf-draft-preparation-") as directory:
         root = Path(directory)
         draft_fixture(root)
         command = [

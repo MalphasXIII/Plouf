@@ -10,7 +10,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace splash::metal {
+namespace plouf::metal {
 
 // A vector that keeps up to Capacity elements in its own storage and moves to
 // the heap only past that. Dispatch bindings use it so a dispatch with the
@@ -199,4 +199,4 @@ private:
   alignas(T) std::byte storage_[sizeof(T) * Capacity];
 };
 
-} // namespace splash::metal
+} // namespace plouf::metal

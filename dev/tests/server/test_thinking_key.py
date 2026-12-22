@@ -39,7 +39,7 @@ class ThinkingKeyTests(unittest.TestCase):
         self.enterContext(
             mock.patch.dict(os.environ, {"HOME": str(self.home / "user")})
         )
-        os.environ.pop("SPLASH_DATA_DIR", None)
+        os.environ.pop("PLOUF_DATA_DIR", None)
 
     def test_default_path_is_shared_across_instances(self):
         with mock.patch.object(paths, "DATA", self.home / "data"):
@@ -54,7 +54,7 @@ class ThinkingKeyTests(unittest.TestCase):
         self.assertEqual(path.stat().st_uid, os.getuid())
 
     def test_the_key_is_in_the_data_directory(self):
-        # As a server started with the test's HOME and SPLASH_DATA_DIR, or
+        # As a server started with the test's HOME and PLOUF_DATA_DIR, or
         # none, loads it: in the directory the variable names, else in HOME's
         # Application Support; and refused with the variable relative.
         load = (
@@ -64,7 +64,7 @@ class ThinkingKeyTests(unittest.TestCase):
             "load_thinking_key()\n"
         )
         home = self.home / "home"
-        support = home / "Library/Application Support/Splash"
+        support = home / "Library/Application Support/Plouf"
         for data_dir, written in (
             (None, support),
             (str(self.home / "data"), self.home / "data"),
@@ -74,7 +74,7 @@ class ThinkingKeyTests(unittest.TestCase):
             with self.subTest(data_dir=data_dir):
                 environment = {"HOME": str(home)}
                 if data_dir is not None:
-                    environment["SPLASH_DATA_DIR"] = data_dir
+                    environment["PLOUF_DATA_DIR"] = data_dir
                 result = subprocess.run(
                     [sys.executable, "-I", "-c", load, str(REPO)],
                     env=environment,
@@ -87,7 +87,7 @@ class ThinkingKeyTests(unittest.TestCase):
                 if written is None:
                     self.assertEqual(result.returncode, 1)
                     self.assertIn(
-                        "SPLASH_DATA_DIR must be an absolute path", result.stderr
+                        "PLOUF_DATA_DIR must be an absolute path", result.stderr
                     )
                     self.assertEqual(keys, [])
                 else:

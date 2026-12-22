@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // Where a persistent cache tier keeps its files: one directory per cache
 // namespace under a root. The namespace names what the cache holds (the
@@ -116,4 +116,4 @@ private:
   bool uncleanExit_ = false;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

@@ -22,7 +22,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // A chunk's rows, columns and row bytes are within the staging bound, so they
@@ -362,7 +362,7 @@ void readIntegerRows(const gguf::TensorRows &rows, uint64_t start, uint64_t coun
       const int32_t first = index[g * group];
       for (uint64_t k = 1; k < group; ++k)
         if (index[g * group + k] != first)
-          throw GgufError(rows.name + " groups its columns in activation order (g_idx); Splash loads integer weights "
+          throw GgufError(rows.name + " groups its columns in activation order (g_idx); Plouf loads integer weights "
                                       "whose columns of a group are consecutive");
       groupOf[g] = first < 0 ? sourceGroups : uint64_t(first);
     }
@@ -1395,4 +1395,4 @@ WeightFileRecord imageRecord(const WeightImages &images, std::string_view prefix
           images.contentIdentity(), gguf::imageFormats(plan)};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

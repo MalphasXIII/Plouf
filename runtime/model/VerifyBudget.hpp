@@ -20,14 +20,14 @@
 #include <span>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 class VerifyBudget final {
 public:
-  static constexpr uint32_t kPositions = SPLASH_DRAFT_PROPOSAL_TOKENS;
+  static constexpr uint32_t kPositions = PLOUF_DRAFT_PROPOSAL_TOKENS;
   // A lane's most rows, a verify block's (ops::verifyLaneCap).
-  static constexpr uint32_t kBlockRows = SPLASH_TARGET_VERIFY_ROWS;
-  static constexpr uint32_t kLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
+  static constexpr uint32_t kBlockRows = PLOUF_TARGET_VERIFY_ROWS;
+  static constexpr uint32_t kLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
   static constexpr uint32_t kRefitCycles = 64;
   static constexpr uint32_t kLabels = 4096;
   // The prior's precision on the slope and on each intercept: about twenty
@@ -122,4 +122,4 @@ private:
   uint64_t cycles_ = 0;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -17,7 +17,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A tier copy in memory (model::KvCopy), read on any thread as SlotFile::readAt reads a slot;
 // failAll and failNext make reads fail. Set the bytes before reads start.
@@ -373,4 +373,4 @@ inline std::shared_ptr<const model::KvPageSources> sourcesOf(const std::vector<m
   return std::make_shared<const model::KvPageSources>(std::move(chunks), static_cast<uint32_t>(pages.size()));
 }
 
-} // namespace splash::test
+} // namespace plouf::test

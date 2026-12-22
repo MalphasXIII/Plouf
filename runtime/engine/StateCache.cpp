@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 CompositeStateLease::CompositeStateLease(
     StateCache &owner, uint64_t kvBlock, uint32_t boundary,
@@ -882,4 +882,4 @@ void StateCache::discardDisk(uint64_t kvBlock, Entry &target) noexcept {
   kv_.countDiskState(kvBlock, false);
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

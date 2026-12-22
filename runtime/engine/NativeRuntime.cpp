@@ -12,7 +12,7 @@
 #include <variant>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 uint64_t systemUnixMicros() noexcept {
   const auto now = std::chrono::system_clock::now().time_since_epoch();
@@ -559,4 +559,4 @@ uint64_t NativeRuntime::durationMicros(double startMilliseconds,
   return static_cast<uint64_t>(micros);
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

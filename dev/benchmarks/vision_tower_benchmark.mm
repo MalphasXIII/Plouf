@@ -18,14 +18,14 @@
 
 namespace {
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::ops::ImageGrid;
-using splash::ops::Vision;
-using splash::ops::VisionLayout;
-using splash::ops::VisionWeights;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::ops::ImageGrid;
+using plouf::ops::Vision;
+using plouf::ops::VisionLayout;
+using plouf::ops::VisionWeights;
 
 } // namespace
 

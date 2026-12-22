@@ -27,7 +27,7 @@ constant ushort kInklingMerge = 2;
 constant ushort kInklingPatchValues = 3 * 20 * 20;
 constant ushort kInklingPatchDim = 1280;
 constant ushort kInklingGridSide = 32; // learned position table is 32 x 32
-constant float kInklingRopeTheta = SPLASH_INKLING_VISION_ROPE_THETA;
+constant float kInklingRopeTheta = PLOUF_INKLING_VISION_ROPE_THETA;
 
 // Block-major (row, col) of one patch token.
 inline uint2 inkling_patch_position(uint token, uint grid_width) {

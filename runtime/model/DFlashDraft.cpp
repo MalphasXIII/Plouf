@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 void requireLayout(const DFlashDraftLayout &layout) {
@@ -24,9 +24,9 @@ void requireLayout(const DFlashDraftLayout &layout) {
       !layout.kvHeads) {
     throw WeightStoreError("DFlash draft layout contains a zero dimension");
   }
-  if (layout.selectorRank != SPLASH_DRAFT_SELECTOR_RANK) {
+  if (layout.selectorRank != PLOUF_DRAFT_SELECTOR_RANK) {
     throw WeightStoreError("draft selector kernels are compiled for rank " +
-                           std::to_string(SPLASH_DRAFT_SELECTOR_RANK));
+                           std::to_string(PLOUF_DRAFT_SELECTOR_RANK));
   }
 }
 
@@ -60,9 +60,9 @@ DFlashDraftLayout draftLayout(uint32_t hiddenSize, uint32_t vocabularySize, uint
   if (!(rotaryTheta > 0)) throw std::invalid_argument("a DFlash2 draft's rotary theta is positive");
   if (!draft_heads_compiled(heads.query, heads.kv)) {
     std::vector<std::string> pairs;
-#define SPLASH_DRAFT_HEADS_NAME(q, kv, suffix, kv_suffix) pairs.push_back(std::to_string(q) + " over " + std::to_string(kv));
-    SPLASH_DRAFT_HEAD_PAIRS(SPLASH_DRAFT_HEADS_NAME)
-#undef SPLASH_DRAFT_HEADS_NAME
+#define PLOUF_DRAFT_HEADS_NAME(q, kv, suffix, kv_suffix) pairs.push_back(std::to_string(q) + " over " + std::to_string(kv));
+    PLOUF_DRAFT_HEAD_PAIRS(PLOUF_DRAFT_HEADS_NAME)
+#undef PLOUF_DRAFT_HEADS_NAME
     std::string compiled = pairs.front();
     for (size_t i = 1; i < pairs.size(); ++i) compiled += (i + 1 == pairs.size() ? " and " : ", ") + pairs[i];
     throw std::invalid_argument("a DFlash2 draft's attention has " + std::to_string(heads.query) + " query heads over " +
@@ -75,9 +75,9 @@ DFlashDraftLayout draftLayout(uint32_t hiddenSize, uint32_t vocabularySize, uint
                            .qkvSize = draft_qkv_width(heads.query, heads.kv),
                            .attentionSize = draft_attention_width(heads.query),
                            .intermediateSize = intermediateSize,
-                           .attentionHeadDimension = SPLASH_DRAFT_HEAD_DIMENSION,
+                           .attentionHeadDimension = PLOUF_DRAFT_HEAD_DIMENSION,
                            .rotaryTheta = rotaryTheta,
-                           .selectorRank = SPLASH_DRAFT_SELECTOR_RANK,
+                           .selectorRank = PLOUF_DRAFT_SELECTOR_RANK,
                            .kvHeads = heads.kv,
                            .causalAttention = heads.causal,
                            .rmsEpsilon = rmsEpsilon,
@@ -484,7 +484,7 @@ DFlashDraftWeights loadDFlashDraftWeights(metal::MetalBackend &backend,
   result.layout = layout;
   result.layers.reserve(layout.layers);
   const uint64_t convolutionBytes = checkedMultiply<WeightStoreError>(
-      checkedMultiply<WeightStoreError>(SPLASH_DRAFT_CONVOLUTION_STAGES * SPLASH_DRAFT_CONVOLUTION_TAPS,
+      checkedMultiply<WeightStoreError>(PLOUF_DRAFT_CONVOLUTION_STAGES * PLOUF_DRAFT_CONVOLUTION_TAPS,
                                         layout.hiddenSize, "draft convolution elements"),
       kBFloat16Bytes, "draft convolution bytes");
   const uint64_t headNormBytes = checkedMultiply<WeightStoreError>(
@@ -555,4 +555,4 @@ DFlashDraftWeights loadDFlashDraftWeights(metal::MetalBackend &backend,
   return result;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

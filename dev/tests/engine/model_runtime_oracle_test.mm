@@ -67,8 +67,8 @@
 #include <unordered_map>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 using metal::BackendInstrumentation;
 
 namespace {
@@ -80,17 +80,17 @@ bool exactCachedStates = false;
   throw std::runtime_error(message);
 }
 
-using splash::test::bfloatContents;
-using splash::test::bytesOf;
-using splash::test::checkedLanes;
-using splash::test::checkedWidths;
-using splash::test::CommittedState;
-using splash::test::committedState;
-using splash::test::pendingGdnRows;
-using splash::test::rejects;
-using splash::test::require;
-using splash::test::requireBatchedLanesMatchReordered;
-using splash::test::requireSameCommittedState;
+using plouf::test::bfloatContents;
+using plouf::test::bytesOf;
+using plouf::test::checkedLanes;
+using plouf::test::checkedWidths;
+using plouf::test::CommittedState;
+using plouf::test::committedState;
+using plouf::test::pendingGdnRows;
+using plouf::test::rejects;
+using plouf::test::require;
+using plouf::test::requireBatchedLanesMatchReordered;
+using plouf::test::requireSameCommittedState;
 
 // Checks each greedy decision of a penalized request against the logits of
 // the forward that made it (RuntimeInstrumentation::captureTargetLogits):
@@ -434,7 +434,7 @@ uint32_t targetPaddingRows = 0;
 // The side of the pixel patches the model's tower counts an image in
 // (ModelCapabilities::imagePatchPixels: Qwen's 16, Inkling 2's 20), which main
 // sets with the target's texts: an image request's pixels are of that side.
-uint32_t imagePatchPixels = splash::ops::kImagePatchPixels;
+uint32_t imagePatchPixels = plouf::ops::kImagePatchPixels;
 [[nodiscard]] const OracleTokens &oracleTokens(const model::ModelDescriptor &descriptor) {
   if (std::holds_alternative<model::Inkling2LoopLayout>(descriptor.target)) return kInklingTokens;
   if (std::holds_alternative<model::MuseGlimmerLayout>(descriptor.target)) return kMuseGlimmerTokens;
@@ -1012,7 +1012,7 @@ StateSamples sampleCommittedState(const metal::MetalBackend &backend,
   if (lengths.draftLength && lengths.hasCurrentContextWindow()) {
     const auto *bytes = static_cast<const uint8_t *>(states.window(lane).contents());
     const uint64_t codeBytes = layout.contextWidth / 2;
-    const uint64_t groupBytes = uint64_t{layout.contextWidth} / SPLASH_DRAFT_CONTEXT_GROUP * 4;
+    const uint64_t groupBytes = uint64_t{layout.contextWidth} / PLOUF_DRAFT_CONTEXT_GROUP * 4;
     const uint64_t rowBytes = codeBytes + groupBytes;
     const uint64_t total = uint64_t{lengths.draftLength} * rowBytes;
     std::vector<float> samples;
@@ -1489,7 +1489,7 @@ StateBytes restoredBytes(model::Runtime &executor, const model::QwenStateStorage
 std::vector<uint8_t> windowRows(const std::vector<uint8_t> &window, uint32_t width, uint64_t boundary) {
   constexpr uint64_t slots = model::ExecutionLimits::draftContextTokens;
   const uint64_t codeBytes = width / 2;
-  const uint64_t groupBytes = uint64_t{width} / SPLASH_DRAFT_CONTEXT_GROUP * 4;
+  const uint64_t groupBytes = uint64_t{width} / PLOUF_DRAFT_CONTEXT_GROUP * 4;
   const uint64_t parameters = draft_context_codes_bytes(width);
   std::vector<uint8_t> rows;
   for (uint64_t position = boundary - std::min(boundary, slots); position < boundary; ++position) {
@@ -1512,7 +1512,7 @@ uint64_t requireCapturedWindow(const std::vector<uint8_t> &captured, const std::
                            uint64_t boundary, const std::string &label) {
   constexpr uint64_t window = model::ExecutionLimits::draftContextTokens;
   const uint64_t codeBytes = width / 2;
-  const uint64_t groupBytes = uint64_t{width} / SPLASH_DRAFT_CONTEXT_GROUP * 4;
+  const uint64_t groupBytes = uint64_t{width} / PLOUF_DRAFT_CONTEXT_GROUP * 4;
   // Every slot's codes come first, then every slot's group parameters.
   const uint64_t parameters = draft_context_codes_bytes(width);
   uint64_t found = 0;
@@ -1640,7 +1640,7 @@ void requireStatesCapturedInsideCommands(model::Runtime &executor, const kv::Pag
       for (uint32_t layer = 0; layer < pages.layout().attentionLayers; ++layer)
         if (pages.layout().windowed(layer)) {
           const auto page = pageOfLayer(pages.layout(), base, layer);
-          std::ranges::fill(pages.layerSpans(page, layer)[SPLASH_KV_VALUES], std::byte{0xff});
+          std::ranges::fill(pages.layerSpans(page, layer)[PLOUF_KV_VALUES], std::byte{0xff});
         }
     }
   }
@@ -1854,7 +1854,7 @@ void requirePrefillGroupMatchesItsChunks(model::Runtime &executor, const kv::Pag
   // attention tile, so the chunk ends after the second lane's whole tiles in
   // it, 1024 rows, its last 4 rows empty (model::chunkPartRows).
   constexpr uint32_t firstRows = chunk / 2 - 4, secondRows = chunk + chunk / 2;
-  constexpr uint32_t secondCut = (chunk - firstRows) / SPLASH_ATTENTION_TILE_ROWS * SPLASH_ATTENTION_TILE_ROWS;
+  constexpr uint32_t secondCut = (chunk - firstRows) / PLOUF_ATTENTION_TILE_ROWS * PLOUF_ATTENTION_TILE_ROWS;
   constexpr uint32_t firstPages = (firstRows + kv::kPageTokens - 1) / kv::kPageTokens;
   const std::array<std::vector<uint32_t>, 2> lanePages{pageRange(0, firstPages),
                                                        pageRange(firstPages, secondRows / kv::kPageTokens)};
@@ -2411,7 +2411,7 @@ void requireDecodeCaptureMatchesTheLane(model::Runtime &executor, model::QwenSta
     for (uint64_t index = 0; index < state.size(); ++index) {
       uint16_t scale = 0;
       std::memcpy(&scale, codes.data() + state_codec_scales_offset(rows, columns) +
-                              index / SPLASH_STATE_CODEC_BLOCK * 2, 2);
+                              index / PLOUF_STATE_CODEC_BLOCK * 2, 2);
       float expected = static_cast<float>(static_cast<int8_t>(codes[index])) * test::bf16ToFloat(scale);
       if (bfloat)
         expected = test::bf16ToFloat(test::floatToBf16(expected));
@@ -2921,7 +2921,7 @@ void poisonLane(const metal::MetalBackend &backend, const model::QwenStateStorag
     for (const uint32_t page : pageTable)
       for (uint32_t layer = 0; layer < pages.layers().size(); ++layer) {
         const auto spans = pages.layerSpans(pageOfLayer(pages.layout(), page, layer), layer);
-        for (const uint32_t tensor : {SPLASH_KV_VALUES, SPLASH_KV_VALUE_SCALES})
+        for (const uint32_t tensor : {PLOUF_KV_VALUES, PLOUF_KV_VALUE_SCALES})
           std::ranges::fill(spans[tensor], std::byte{0xFF});
       }
     return;
@@ -4505,7 +4505,7 @@ void requireDecodedIndexMatchesPrefill(model::Runtime &executor, const kv::PageS
     std::cout << "decoded_index=SKIP (the target keeps no block index)\n";
     return;
   }
-  constexpr uint32_t chunk = model::ExecutionLimits::prefillTokenBudget, blockTokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+  constexpr uint32_t chunk = model::ExecutionLimits::prefillTokenBudget, blockTokens = PLOUF_ATTENTION_BLOCK_TOKENS;
   constexpr uint16_t kPoison = 0x7FC1;
   const std::vector<uint32_t> pageTable = pageRange(0, kDecodedIndexPages);
   require(pages.pageCount() >= pageTable.size(), "the KV pool cannot hold the decoded index fixture");
@@ -5004,14 +5004,14 @@ std::vector<uint8_t> slotBytes(const kv::PageStorage &pages, std::span<const uin
     };
     for (uint32_t head = 0; head < layout.kvHeads; ++head) {
       const uint64_t place = uint64_t{head} * kv::kPageTokens + token;
-      append(SPLASH_KV_KEYS, place * row, row);
+      append(PLOUF_KV_KEYS, place * row, row);
       if (storage.valuesTokenMajor)
-        append(SPLASH_KV_VALUES, place * row, row);
+        append(PLOUF_KV_VALUES, place * row, row);
       else
         for (uint32_t at = 0; at < columns; ++at)
-          append(SPLASH_KV_VALUES, splash_kv_value_element(head, token, at, columns) * element, element);
+          append(PLOUF_KV_VALUES, plouf_kv_value_element(head, token, at, columns) * element, element);
       if (scaleRow)
-        for (const uint32_t scales : {SPLASH_KV_KEY_SCALES, SPLASH_KV_VALUE_SCALES})
+        for (const uint32_t scales : {PLOUF_KV_KEY_SCALES, PLOUF_KV_VALUE_SCALES})
           append(scales, place * scaleRow, scaleRow);
     }
   }
@@ -6615,7 +6615,7 @@ void requireBudgetedCyclesAreWellFormed(model::Runtime &executor, kv::PageStorag
         const bool ending = lane.tokens.size() < lane.end.size() &&
                             std::equal(lane.tokens.begin(), lane.tokens.end(), lane.end.begin());
         const auto endDrafts = static_cast<uint32_t>(
-            ending ? std::min<size_t>(lane.end.size() - lane.tokens.size() - 1, SPLASH_TREE_CHAIN_TOKENS) : 0);
+            ending ? std::min<size_t>(lane.end.size() - lane.tokens.size() - 1, PLOUF_TREE_CHAIN_TOKENS) : 0);
         require(result.draftedTokens == rows - 1 - std::min(rows - 1, endDrafts) &&
                     result.acceptedDraftTokens <= result.draftedTokens &&
                     retained >= 1 && retained <= std::min(rows, remaining) &&
@@ -7040,9 +7040,9 @@ public:
                {.shape = shape_, .targetBytes = 0, .readers = readers_,
                 .format = format_}),
         stream_(backend, admission, layout_, extentPages_, readers_, format_, options.buffers),
-        tables_{backend.allocateBuffer(lanePages * sizeof(SplashKvPage), metal::BufferStorage::Shared,
+        tables_{backend.allocateBuffer(lanePages * sizeof(PloufKvPage), metal::BufferStorage::Shared,
                                        "oracle-spill-pages"),
-                backend.allocateBuffer(lanePages * sizeof(SplashKvPage), metal::BufferStorage::Shared,
+                backend.allocateBuffer(lanePages * sizeof(PloufKvPage), metal::BufferStorage::Shared,
                                        "oracle-spill-index")} {
     const model::ModelMemoryPlan plan = model::plannedRuntimeMemory(model, operators, format, stateFormat,
                                                                     model::StreamedParts::loaded(model, true));
@@ -7074,7 +7074,7 @@ public:
   [[nodiscard]] uint64_t peakBytes(uint32_t tokens, uint32_t decodeTokens) const {
     const uint64_t lanePages = pagesFor(uint64_t{tokens} + decodeTokens);
     const auto extents = [&](uint64_t pages) { return (pages + extentPages_ - 1) / extentPages_; };
-    const uint64_t extentSlots = uint64_t{extentPages_} << SPLASH_ATTENTION_LOCATION_BLOCK_BITS;
+    const uint64_t extentSlots = uint64_t{extentPages_} << PLOUF_ATTENTION_LOCATION_BLOCK_BITS;
     return 4 * states_.layout().laneBytes() +
            (extents(4 * lanePages) - pool_.allocatedExtents(kv::PageForm::Full)) * kv_.extentBytes() +
            extents(2 * lanePages) * kv_.extentBytes(kv::PageForm::Index) + stream_.shortfallBytes(pagesFor(tokens)) +
@@ -7364,14 +7364,14 @@ private:
     const size_t count = request.pages.size();
     kv_.writeEntries(request.pages, 0, tables_[0]);
     kv_.writeIndexEntries(request.pages, 0, tables_[1]);
-    const std::span<const SplashKvPage> pages(static_cast<const SplashKvPage *>(tables_[0].contents()), count);
-    const std::span<const SplashKvPage> index(static_cast<const SplashKvPage *>(tables_[1].contents()), count);
+    const std::span<const PloufKvPage> pages(static_cast<const PloufKvPage *>(tables_[0].contents()), count);
+    const std::span<const PloufKvPage> index(static_cast<const PloufKvPage *>(tables_[1].contents()), count);
     require(std::ranges::equal(lane.pages.first(count), pages) && std::ranges::equal(lane.index.first(count), index),
             "a lane's page or index table is not what its pages' entries are");
     for (size_t page = 0; page < count; ++page)
       require(request.sources[page].indexed()
-                  ? pages[page] == SPLASH_KV_PAGE_ABSENT
-                  : (pages[page] & SPLASH_KV_PAGE_INDEX_MASK) == (index[page] & SPLASH_KV_PAGE_INDEX_MASK),
+                  ? pages[page] == PLOUF_KV_PAGE_ABSENT
+                  : (pages[page] & PLOUF_KV_PAGE_INDEX_MASK) == (index[page] & PLOUF_KV_PAGE_INDEX_MASK),
               "a lane's index entry names another page than its page entry");
   }
 
@@ -7884,11 +7884,11 @@ int main(int argc, char **argv) {
     kv::Format format = kv::Format::Int8;
     ops::GdnStateFormat stateFormat = ops::GdnStateFormat::Float32;
     std::optional<double> givenAneFfnShare;
-    // --max-context TOKENS: the model served for that context, as splash
+    // --max-context TOKENS: the model served for that context, as plouf
     // serve's option serves it: with YaRN past the native window
     // (model::servedFor).
     uint32_t maxContext = 0;
-    // --lanes N: the runtime's lanes, as splash serve's
+    // --lanes N: the runtime's lanes, as plouf serve's
     // --max-concurrent-requests sets them, from four up to the ceiling
     // (ExecutionLimits::maximumBatchWidth): its lane checks run the checked
     // widths up to them (test::checkedLanes), those whose steps force a verify
@@ -8137,7 +8137,7 @@ int main(int argc, char **argv) {
       ane::ProgramInstrumentation::arm({.failingEvaluation = aneFfnFault});
     }
     const engine::AneFfnModel aneFfnModel =
-        engine::aneFfnModel(backend, model, operators, format, "model-runtime-oracle " SPLASH_BUILD_ID, {});
+        engine::aneFfnModel(backend, model, operators, format, "model-runtime-oracle " PLOUF_BUILD_ID, {});
     engine::AneFfnStart aneFfnStart =
         engine::startAneFfn(aneFfnModel, aneFfnSetting, {.tokens = checksContext}, planMemory, {});
     std::cout << "ane_ffn_outcome=" << engine::aneFfnOutcomeName(aneFfnStart.outcome.kind) << ' '
@@ -8249,7 +8249,7 @@ int main(int argc, char **argv) {
       engine::AneFfnTiming timing;
       timing.buffers = [&](const engine::AneFfnTiming::Use &use) { runtime->withPrefillFfn(use); };
       engine::AneFfnFinished finished = engine::finishAneFfn(
-          engine::aneFfnModel(backend, model, operators, format, "model-runtime-oracle " SPLASH_BUILD_ID, timing),
+          engine::aneFfnModel(backend, model, operators, format, "model-runtime-oracle " PLOUF_BUILD_ID, timing),
           aneFfnStart, prefillMilliseconds, {});
       std::cout << "ane_ffn_finished=" << engine::aneFfnOutcomeName(finished.outcome.kind) << ' '
                 << finished.outcome.reason << '\n';

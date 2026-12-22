@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::json {
+namespace plouf::json {
 
 // An object member's name. A name spelled in the source is written as it is:
 // its constructor runs at compile time and refuses anything but a string
@@ -227,4 +227,4 @@ private:
   bool complete_ = false;
 };
 
-} // namespace splash::json
+} // namespace plouf::json

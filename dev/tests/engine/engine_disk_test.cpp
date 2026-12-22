@@ -22,26 +22,26 @@
 #include <optional>
 #include <utility>
 
-using namespace splash;
-using namespace splash::engine;
-using splash::test::cacheBlocksUnderDiskStates;
-using splash::test::demoteState;
-using splash::test::Events;
-using splash::test::Executor;
-using splash::test::guardReleases;
-using splash::test::idle;
-using splash::test::OffloadControl;
-using splash::test::OffloadState;
-using splash::test::OffloadTicket;
-using splash::test::request;
-using splash::test::RestoreControl;
-using splash::test::runUntilIdle;
-using splash::test::State;
-using splash::test::tickUntil;
+using namespace plouf;
+using namespace plouf::engine;
+using plouf::test::cacheBlocksUnderDiskStates;
+using plouf::test::demoteState;
+using plouf::test::Events;
+using plouf::test::Executor;
+using plouf::test::guardReleases;
+using plouf::test::idle;
+using plouf::test::OffloadControl;
+using plouf::test::OffloadState;
+using plouf::test::OffloadTicket;
+using plouf::test::request;
+using plouf::test::RestoreControl;
+using plouf::test::runUntilIdle;
+using plouf::test::State;
+using plouf::test::tickUntil;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 // With no cache slot a state goes straight to disk, one write at a time, and the next lane restores
 // it; a rolling checkpoint goes to disk the same way.

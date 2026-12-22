@@ -35,13 +35,13 @@
 #include <unordered_map>
 #include <vector>
 
-#ifndef SPLASH_BUILD_ID
-#error "backend_benchmark requires the production SPLASH_BUILD_ID"
+#ifndef PLOUF_BUILD_ID
+#error "backend_benchmark requires the production PLOUF_BUILD_ID"
 #endif
 
-using namespace splash;
-using namespace splash::engine;
-using splash::benchmark::expectedDraftContextRows;
+using namespace plouf;
+using namespace plouf::engine;
+using plouf::benchmark::expectedDraftContextRows;
 
 namespace {
 
@@ -218,7 +218,7 @@ public:
       throw std::runtime_error("cannot open benchmark progress journal");
     output_ << std::setprecision(10)
             << "{\"event\":\"started\",\"build_id\":\""
-            << SPLASH_BUILD_ID << "\",\"samples_requested\":" << samples
+            << PLOUF_BUILD_ID << "\",\"samples_requested\":" << samples
             << "}\n";
     flush();
   }
@@ -1188,7 +1188,7 @@ int main(int argc, char **argv) {
     config.metallibPath = std::filesystem::path(argv[1]);
     config.modelRoot = std::filesystem::path(argv[2]);
     config.model = model::servedFor(model::inspectModelRoot(config.modelRoot), maxContext);
-    config.buildId = SPLASH_BUILD_ID;
+    config.buildId = PLOUF_BUILD_ID;
     config.aneFfn = engine::AneFfnSetting::fromGiven(aneFfnShare, aneFfnMinimumRows);
     config.aneFfn.recalibrate = recalibrateAne;
     config.int8Activations = int8Activations;
@@ -1814,7 +1814,7 @@ int main(int argc, char **argv) {
     // Shortest form that reads back as the same share.
     std::array<char, 32> share{};
     const auto written = std::to_chars(share.data(), share.data() + share.size(), ranAneFfnShare);
-    std::cout << "{\"schema_version\":2,\"build_id\":\"" << SPLASH_BUILD_ID
+    std::cout << "{\"schema_version\":2,\"build_id\":\"" << PLOUF_BUILD_ID
               << "\",\"identity\":" << identity
               << ",\"ane_ffn_share\":" << std::string_view(share.data(), written.ptr - share.data())
               << ",\"ane_ffn_minimum_rows\":" << ranAneFfnMinimumRows

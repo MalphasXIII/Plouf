@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A scripted change of the Mac around the engine, at a clock time: what
 // other applications hold and macOS's pressure level from then on.
@@ -210,4 +210,4 @@ struct GovernorLimits final {
           {releaseMilliseconds, laterBytes, engine::MemoryPressure::Normal}};
 }
 
-} // namespace splash::test
+} // namespace plouf::test

@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace splash::benchmark {
+namespace plouf::benchmark {
 
 // A cycle's mean distinct routed experts per MoE visit and their histogram
 // by routes per expert. Past 8 routes an expert needs a second 8-row tile.
@@ -68,4 +68,4 @@ inline Routing routingOf(std::span<const metal::DispatchSnapshot> snapshots, uin
   return routing;
 }
 
-} // namespace splash::benchmark
+} // namespace plouf::benchmark

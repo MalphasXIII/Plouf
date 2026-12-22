@@ -24,12 +24,12 @@
 #include <utility>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 // A state the tier takes whenever reclaim or persist writes it, as long as
 // the quota has room for its copy and the file takes writes: the restore

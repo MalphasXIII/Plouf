@@ -20,7 +20,7 @@
 #include <sstream>
 #include <utility>
 
-namespace splash::model::gguf {
+namespace plouf::model::gguf {
 namespace {
 
 static_assert([] {
@@ -1442,4 +1442,4 @@ StreamedRows tableRows(const GgufFile &file, const std::string &name, uint64_t c
   return rows;
 }
 
-} // namespace splash::model::gguf
+} // namespace plouf::model::gguf

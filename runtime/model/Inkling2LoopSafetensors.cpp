@@ -28,7 +28,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 using safetensors::SectionSource;
@@ -303,4 +303,4 @@ SafetensorsTargetPlan safetensorsTargetPlan(const Inkling2LoopLayout &layout) {
           }};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

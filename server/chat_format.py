@@ -1,4 +1,4 @@
-"""The chat format of each model family Splash serves (install/families.py):
+"""The chat format of each model family Plouf serves (install/families.py):
 how its model frames reasoning and lays out tool calls, which the server
 reads its output by and constrains it to, and the tokens it shares with the
 engine and the tokenizer.

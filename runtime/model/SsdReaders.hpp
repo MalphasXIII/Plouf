@@ -44,7 +44,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // The engine's readers: an SSD reads small pieces at full speed only with
 // many in flight (random 4 KiB pieces: 230K a second from thirty-two
@@ -176,4 +176,4 @@ private:
   std::vector<std::thread> threads_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

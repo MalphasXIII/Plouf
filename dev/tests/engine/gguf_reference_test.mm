@@ -5,7 +5,7 @@
 // for mxfp4 and nvfp4.
 //   gguf-reference GOLDENS MLX_FIXTURE
 // GOLDENS is dev/tests/fixtures/weight-goldens/goldens.json; its README says
-// how to update it. With SPLASH_GGML_ORACLE=<libggml-base.dylib> the reference
+// how to update it. With PLOUF_GGML_ORACLE=<libggml-base.dylib> the reference
 // is also compared with GGML directly and GGML's hashes are printed.
 // MLX_FIXTURE is dev/tests/fixtures/mlx-quantization/fixture.json, which
 // dev/tools/mlx_quantization_fixture.py writes with MLX.
@@ -121,7 +121,7 @@ int main(int argc, char **argv) {
       return 2;
     }
     void *ggml = nullptr;
-    if (const char *oracle = std::getenv("SPLASH_GGML_ORACLE")) {
+    if (const char *oracle = std::getenv("PLOUF_GGML_ORACLE")) {
       ggml = dlopen(oracle, RTLD_NOW | RTLD_LOCAL);
       check(ggml, std::string("load ") + oracle + (ggml ? "" : std::string(": ") + dlerror()));
     }

@@ -3,7 +3,7 @@
 // The options with which the native tools that load a model (the runtime
 // oracle, weight-digests, decode-profile and teacher-logits) stream parts of
 // its weights from their files and load its 16-bit projections, named as
-// splash serve's, what a load with them holds, and the stores splash serve's
+// plouf serve's, what a load with them holds, and the stores plouf serve's
 // memory plan gives the parts they leave to it (decode-profile's and
 // teacher-logits').
 
@@ -25,7 +25,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace splash::tools {
+namespace plouf::tools {
 
 // A positive byte count with an optional K, M or G suffix, of 1024, 1024^2 or
 // 1024^3; zero for anything else.
@@ -44,7 +44,7 @@ namespace splash::tools {
 }
 
 // How a tool that plans the parts of a model that can stream
-// (planStreamedParts) holds each: as splash serve's memory plan has it (auto,
+// (planStreamedParts) holds each: as plouf serve's memory plan has it (auto,
 // the default, as serve's), whole (off), or through the store of a SIZE.
 struct StreamedSettings final {
   engine::StreamedSetting experts;
@@ -58,12 +58,12 @@ struct StreamedSettings final {
 // Qwen4-35B-A3B's), where its rows can stream, through a row cache of SIZE
 // bytes (model::ModelLoadOptions); a part neither sets loads whole. A tool
 // that plans its parts takes their settings into `planned` too, and auto
-// and off as splash serve does (StreamedSettings).
+// and off as plouf serve does (StreamedSettings).
 // SIZE as parseBytes reads it, without the fraction (7.5G) and the
-// spellings (7GB, 7g) splash serve also takes. Unlike splash serve, which loads a part whole
+// spellings (7GB, 7g) plouf serve also takes. Unlike plouf serve, which loads a part whole
 // where SIZE holds all of it, any SIZE streams. The expert store is SIZE
-// from the load on, all of it its floor, as splash serve's is. --weights
-// original|auto loads the target's 16-bit projections as splash serve's does,
+// from the load on, all of it its floor, as plouf serve's is. --weights
+// original|auto loads the target's 16-bit projections as plouf serve's does,
 // and --ple-file-cache on|off|auto reads a streamed table as its does.
 // Throws std::invalid_argument for a value that is not a size, or of
 // --weights or --ple-file-cache, none of its values.
@@ -118,7 +118,7 @@ struct StreamedSettings final {
 }
 
 // The stores of the parts of the model in `root` that `settings` leaves to
-// splash serve's memory plan (auto, its default), as the plan sizes them
+// plouf serve's memory plan (auto, its default), as the plan sizes them
 // (engine::planStreamedMemory): for a start of `lanes` lanes on `backend`
 // with `operators`' plans, KV of `kvFormat` and states of `stateFormat`, at
 // the automatic context, without an SSD cache or the Neural Engine split,
@@ -188,4 +188,4 @@ inline void planStreamedParts(metal::MetalBackend &backend, const std::filesyste
     options.streamedTableBytes = planned.plan->tableBytes;
 }
 
-} // namespace splash::tools
+} // namespace plouf::tools

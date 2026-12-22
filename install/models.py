@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Install and verify the model a Splash selection names.
+"""Install and verify the model a Plouf selection names.
 
 Terms the installer modules share:
 - selection: what `--model OWNER/REPO[:VARIANT]` and its source options name
@@ -49,14 +49,14 @@ MODELS = paths.MODELS
 # 14 MB for a checkpoint that stores each routed expert's tensors of its own
 # (Model Optimizer's). The engine bounds the files it reads by its own rule.
 MAX_JSON_BYTES = 64 * 1024 * 1024
-# What installation_kind finds at a selection link: an assembly, or a Splash
+# What installation_kind finds at a selection link: an assembly, or a Plouf
 # package an earlier release installed.
 ASSEMBLY, PACKAGE = "assembly", "package"
-# Splash packages, the prebuilt format that predated upstream loading, are no
+# Plouf packages, the prebuilt format that predated upstream loading, are no
 # longer loaded: each package format names the MLX model of its family.
 PACKAGE_REPLACEMENTS = {
-    "splash-packed-q4": "mlx-community/Qwen3.8-27B-4bit",
-    "splash-packed-q4-moe": "mlx-community/Qwen3.6-35B-A3B-4bit",
+    "plouf-packed-q4": "mlx-community/Qwen3.8-27B-4bit",
+    "plouf-packed-q4-moe": "mlx-community/Qwen3.6-35B-A3B-4bit",
 }
 # Staging an interrupted installation leaves, which garbage collection
 # removes: a selection link being replaced (beside the link), and an assembly
@@ -112,7 +112,7 @@ def run_engine(arguments, check):
     that prefix (an EngineRefusal, but for an I/O failure), or the whole
     report of an engine that ended before main() (dyld on an older macOS)."""
     engine = paths.BINARY
-    replace = "reinstall Splash" if paths.PACKAGED else "rebuild it with make"
+    replace = "reinstall Plouf" if paths.PACKAGED else "rebuild it with make"
     try:
         result = subprocess.run(
             [str(engine), *arguments], capture_output=True, text=True
@@ -333,7 +333,7 @@ class Selection:
 
 
 def installation_kind(link: Path):
-    """What serves a selection link: an assembly (its model.json), a Splash
+    """What serves a selection link: an assembly (its model.json), a Plouf
     package an earlier release installed (its manifest.json), or nothing
     (None)."""
     if (link / "model.json").exists():
@@ -344,7 +344,7 @@ def installation_kind(link: Path):
 
 
 def refuse_package(model, manifest, link=None):
-    """Raise for a Splash package, whose manifest.json names a package format,
+    """Raise for a Plouf package, whose manifest.json names a package format,
     with the MLX model to serve instead; another tool's manifest.json passes.
     For a package an earlier release installed at link, a link to its Hub
     snapshot, the message names the Hub cache folder holding its files, which
@@ -359,8 +359,8 @@ def refuse_package(model, manifest, link=None):
             if folder.name.startswith("models--"):
                 files = f" (its files in {folder} can be deleted)"
         raise ModelError(
-            f"{model} is a Splash package, which Splash no longer loads{files}; "
-            f"serve the MLX model of its family instead: splash serve --model "
+            f"{model} is a Plouf package, which Plouf no longer loads{files}; "
+            f"serve the MLX model of its family instead: plouf serve --model "
             f"{PACKAGE_REPLACEMENTS[name]}"
         )
 
@@ -374,7 +374,7 @@ def installation_lock(models: Path):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             print(
-                "Another Splash model installation is running; waiting...",
+                "Another Plouf model installation is running; waiting...",
                 flush=True,
             )
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -431,7 +431,7 @@ def take_stop_signals():
 
 
 def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="Install Splash runtime weights")
+    parser = argparse.ArgumentParser(description="Install Plouf runtime weights")
     parser.add_argument("--models", type=Path, default=MODELS)
     parser.add_argument(
         "--model",
@@ -581,7 +581,7 @@ def main(argv=None):
                 raise ModelError(f"{args.model} is not installed in {args.models}")
             assembly.verify(selection.link, full=args.full)
             print(
-                f"Splash model {args.model} preflight passed "
+                f"Plouf model {args.model} preflight passed "
                 f"({'full' if args.full else 'quick'})."
             )
     except (ModelError, OSError) as error:

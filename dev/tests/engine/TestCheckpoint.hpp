@@ -25,7 +25,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 struct SyntheticTensor final {
   std::string name;
@@ -134,7 +134,7 @@ inline std::vector<SyntheticTensor> draftTensors(const model::DFlashDraftLayout 
     add(prefix + "input_layernorm.weight", {hidden});
     for (const std::string convolution : {"attention_conv.", "mlp_conv."}) {
       add(prefix + convolution + "base_kernel",
-          {SPLASH_DRAFT_CONVOLUTION_STAGES, SPLASH_DRAFT_CONVOLUTION_TAPS, hidden});
+          {PLOUF_DRAFT_CONVOLUTION_STAGES, PLOUF_DRAFT_CONVOLUTION_TAPS, hidden});
       add(prefix + convolution + "kernel_projection.weight", {layout.dynamicSize, hidden});
     }
     add(attention + "q_proj.weight", {layout.attentionSize, hidden});
@@ -413,4 +413,4 @@ SyntheticAccounting writeSyntheticModel(const std::filesystem::path &root, const
   return {targetBytes, model::draftImageBytes(root / "draft", draft), model::VisionLoader(root / "vision", model::VisionSource::Safetensors, vision).image().bytes};
 }
 
-} // namespace splash::test
+} // namespace plouf::test

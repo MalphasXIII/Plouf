@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 constexpr uint32_t kTaps = SHORT_CONVOLUTION_TAPS;
@@ -131,7 +131,7 @@ void requireBuffers(const ShortConvBuffers &buffers, ShortConvShape shape, Short
 // the state's columns.
 void requireTape(metal::MetalBuffer tree, metal::MetalBuffer tape, ShortConvShape shape, ShortConvState state,
                  uint32_t rows) {
-  requireBytes(tree, uint64_t{rows} * sizeof(SplashTreeRow), "short convolution tree rows");
+  requireBytes(tree, uint64_t{rows} * sizeof(PloufTreeRow), "short convolution tree rows");
   requireBytes(tape, rowBytes(rows, state.stride, uint64_t{state.column} + shape.channels, sizeof(uint16_t)),
                "short convolution tape");
 }
@@ -189,7 +189,7 @@ void ShortConvolution::addConvolution(metal::CommandGraph &graph, const ShortCon
   requireLayoutRows(rows, inTree ? 32 : std::numeric_limits<uint32_t>::max());
   if ((inTree && !captures.empty()) || inTree != static_cast<bool>(tape))
     throw std::invalid_argument("invalid short convolution");
-  requireBytes(layout, uint64_t{rows.sequences} * sizeof(SplashLaneRows), "short convolution layout");
+  requireBytes(layout, uint64_t{rows.sequences} * sizeof(PloufLaneRows), "short convolution layout");
   requireBuffers(buffers, shape, output, rows.rows);
   requireMatrices(matrices, rows.sequences, shape, state, writeState);
   requireCaptures(captures, rows, shape, state);
@@ -234,7 +234,7 @@ void ShortConvolution::addConvolutionPair(metal::CommandGraph &graph, std::span<
                                                              : states[1].column - states[0].column;
   if (apart < shape.channels) throw std::invalid_argument("a short convolution pair's state columns overlap");
   if (first.output.sameView(second.output)) throw std::invalid_argument("a short convolution pair writes one output");
-  requireBytes(layout, uint64_t{rows.sequences} * sizeof(SplashLaneRows), "short convolution layout");
+  requireBytes(layout, uint64_t{rows.sequences} * sizeof(PloufLaneRows), "short convolution layout");
   for (size_t index = 0; index < buffers.size(); ++index) {
     requireState(shape, states[index]);
     requireBuffers(buffers[index], shape, ShortConvOutput::Plain, rows.rows);
@@ -277,7 +277,7 @@ ShortConvolutionParams ShortConvolution::verifyParams(const ShortConvBuffers &bu
   if (shape.dynamic() || output == ShortConvOutput::Plain || !tree || !tape ||
       (computed && (!buffers.residual || buffers.inputStride || buffers.inputColumn)))
     throw std::invalid_argument("invalid short convolution of a verify step that another kernel runs");
-  requireBytes(layout, uint64_t{rows.sequences} * sizeof(SplashLaneRows), "short convolution layout");
+  requireBytes(layout, uint64_t{rows.sequences} * sizeof(PloufLaneRows), "short convolution layout");
   if (computed) {
     requireBytes(buffers.taps, uint64_t{shape.channels} * kTaps * sizeof(float), "short convolution taps");
     requireBytes(buffers.residual, floatRows(rows.rows, shape.channels), "short convolution residual");
@@ -314,7 +314,7 @@ void addPathState(metal::CommandGraph &graph, metal::MetalBuffer tape, std::span
   for (const metal::MetalBuffer &s : stateOut)
     requireBytes(s, ShortConvolution::stateBytes(columns), "short convolution next state");
   requireBytes(paths, uint64_t{sequences} * sizeof(uint32_t), "short convolution accepted path");
-  requireBytes(layout, uint64_t{sequences} * sizeof(SplashLaneRows), "short convolution layout");
+  requireBytes(layout, uint64_t{sequences} * sizeof(PloufLaneRows), "short convolution layout");
   ShortConvolutionParams p{};
   p.rows = stepRows;
   p.channels = columns;
@@ -350,4 +350,4 @@ void ShortConvolution::addFold(metal::CommandGraph &graph, metal::MetalBuffer ta
                std::move(layout), 1, stepRows, pathRows);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

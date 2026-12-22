@@ -30,7 +30,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 class Inkling2LoopTarget final : public QwenTarget {
 public:
@@ -150,4 +150,4 @@ private:
   std::vector<std::optional<ops::Projection>> keyValues_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

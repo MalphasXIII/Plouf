@@ -35,7 +35,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model::safetensors {
+namespace plouf::model::safetensors {
 
 // The format of MLX quantization `mode` at `bits` in groups of `group`
 // (metal/abi/QuantFormat.h): affine at the widths QuantFormat.h holds, mxfp4
@@ -187,4 +187,4 @@ planTargetImages(const SafetensorsCheckpoint &checkpoint, const QwenTargetDimens
                  gguf::PlanOptions options, const std::function<std::vector<gguf::Section>(uint32_t)> &layer,
                  const std::vector<gguf::Section> &head, const SectionSources &sources);
 
-} // namespace splash::model::safetensors
+} // namespace plouf::model::safetensors

@@ -10,7 +10,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 StoredRows::StoredRows(metal::MetalBuffer rows, uint32_t formatId) : rows(std::move(rows)), formatId(formatId) {
   if (formatId >= GGUF_FMT_COUNT) throw std::invalid_argument("unsupported embedding format");
@@ -53,13 +53,13 @@ void Embedding::add(metal::CommandGraph &graph, metal::MetalBuffer tokens,
 
 void Embedding::addDraftMaskRows(metal::CommandGraph &graph, metal::MetalBuffer mask, metal::MetalBuffer rows,
                                  uint32_t width, uint32_t lanes) {
-  if (!width || !lanes || lanes > SPLASH_MAXIMUM_BATCH_WIDTH)
+  if (!width || !lanes || lanes > PLOUF_MAXIMUM_BATCH_WIDTH)
     throw std::invalid_argument("invalid draft mask rows");
   requireBytes(mask, uint64_t{width} * sizeof(uint16_t), "draft mask embedding");
-  requireBytes(rows, uint64_t{lanes} * SPLASH_DRAFT_QUERY_ROWS * width * sizeof(uint16_t), "draft input row");
+  requireBytes(rows, uint64_t{lanes} * PLOUF_DRAFT_QUERY_ROWS * width * sizeof(uint16_t), "draft input row");
   const DraftMaskRowsParams params{width};
   graph.add("draft_mask_rows", {std::move(mask), std::move(rows)}, params,
-            {(width + 255) / 256, SPLASH_DRAFT_QUERY_ROWS - 1, lanes}, {256, 1, 1});
+            {(width + 255) / 256, PLOUF_DRAFT_QUERY_ROWS - 1, lanes}, {256, 1, 1});
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

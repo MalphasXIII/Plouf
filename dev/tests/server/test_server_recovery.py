@@ -262,7 +262,7 @@ class ServerRecoveryTests(HarnessTestCase):
             old = factory.processes[0]
             old.stdin.wait_for(wire.RequestFrame)
             try:
-                with thread_start_refused("splash-engine-recovery"):
+                with thread_start_refused("plouf-engine-recovery"):
                     old.close_stdout()
                     status, _, body = client.result(timeout=1)
                     # Probes may arrive while the system still cannot start a worker.
@@ -290,7 +290,7 @@ class ServerRecoveryTests(HarnessTestCase):
             process_factory=factory, eager_start=True
         )
         harness = self.harness(runtime, vision=False)
-        with thread_start_refused("splash-engine-recovery"):
+        with thread_start_refused("plouf-engine-recovery"):
             self.assertEqual(harness.request("GET", "/ready")[0], 503)
             code, _, payload = harness.request("GET", "/status")
             self.assertEqual(code, 200)
@@ -365,10 +365,10 @@ class ServerRecoveryTests(HarnessTestCase):
         reason = backend.stop_reason
         self.assertEqual(
             reason,
-            "Splash stopped restarting the engine: it failed 6 times in a row, "
+            "Plouf stopped restarting the engine: it failed 6 times in a row, "
             "each within 60 s of starting (native protocol reached EOF). "
-            "Set SPLASH_CRASH_TRACE=1 to record a crash trace. "
-            "Start the Splash server again after fixing the cause.",
+            "Set PLOUF_CRASH_TRACE=1 to record a crash trace. "
+            "Start the Plouf server again after fixing the cause.",
         )
         self.assertEqual(
             console.call_args_list[-1].args[0], f"Engine stopped · {reason}"
@@ -583,8 +583,8 @@ class ServerRecoveryTests(HarnessTestCase):
         self.assertEqual(
             reason,
             "the engine's start ran out of GPU memory another process holds "
-            "(another Splash server?); Splash stopped restarting it. Quit that "
-            "process, then start the Splash server again.",
+            "(another Plouf server?); Plouf stopped restarting it. Quit that "
+            "process, then start the Plouf server again.",
         )
         self.assertEqual(lines[-1], f"Engine stopped · {reason}")
 
@@ -603,10 +603,10 @@ class ServerRecoveryTests(HarnessTestCase):
         )
         self.assertTrue(
             reason.startswith(
-                "Splash stopped restarting the engine: --kv-format bf16 is refused. "
+                "Plouf stopped restarting the engine: --kv-format bf16 is refused. "
             )
         )
-        self.assertRegex(reason, "Crash trace|SPLASH_CRASH_TRACE")
+        self.assertRegex(reason, "Crash trace|PLOUF_CRASH_TRACE")
 
     def test_model_start_failure_on_relaunch_stops(self):
         """A relaunch that finds the model's files it cannot serve is not
@@ -627,8 +627,8 @@ class ServerRecoveryTests(HarnessTestCase):
         self.assertEqual(
             reason,
             "the model's files can no longer be served (MODEL_DIRECTORY must name "
-            "an existing directory); Splash stopped restarting the engine. Restore "
-            "or reinstall the model, then start the Splash server again.",
+            "an existing directory); Plouf stopped restarting the engine. Restore "
+            "or reinstall the model, then start the Plouf server again.",
         )
         self.assertEqual(lines[-1], f"Engine stopped · {reason}")
 
@@ -1584,7 +1584,7 @@ class ServerRecoveryTests(HarnessTestCase):
 
         def launch():
             if factory.processes:
-                raise FileNotFoundError("splash")
+                raise FileNotFoundError("plouf")
             return factory()
 
         runtime = engine_runtime.MultiplexedRuntime(

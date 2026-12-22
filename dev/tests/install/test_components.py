@@ -317,8 +317,8 @@ class ComponentTest(unittest.TestCase):
         blob = weights.resolve()
         weights.write_bytes(b"bad")
         root = hub.folder(REPO)
-        stale = root / f".splash-repair-{blob.name}-dead"
-        other = root / f".splash-repair-{'a' * 40}-active"
+        stale = root / f".plouf-repair-{blob.name}-dead"
+        other = root / f".plouf-repair-{'a' * 40}-active"
         for folder in (stale, other):
             folder.mkdir()
             (folder / "file.incomplete").write_bytes(b"partial")

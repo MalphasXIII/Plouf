@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // A claim's reach (ClaimSpec::reach): the highest class of cached memory
 // its free() may take. Ordinary: checkpoints, ordinary states and KV no
@@ -17,4 +17,4 @@ namespace splash::engine {
 // first among that is the ledger's fixed order (MemoryLedger::free).
 enum class ReclaimClass : uint8_t { Ordinary, InUse };
 
-} // namespace splash::engine
+} // namespace plouf::engine

@@ -2,7 +2,7 @@
 
 #include <chrono>
 
-// Every time limit one Splash process holds another to, and those the engine
+// Every time limit one Plouf process holds another to, and those the engine
 // holds itself to, in one place. server/protocol.py SUPERVISION mirrors the
 // ones between the server and the engine, the app mirrors the stop budget (its
 // Supervision.stop), dev/tests/engine/protocol_golden.txt ("supervision")
@@ -30,7 +30,7 @@
 //    outlives its SIGKILL, up to kStop more, runs past it, and the group's
 //    kill ends that. A second signal before kStop could cut a flush 1
 //    allows; one after it adds nothing the server does not do itself.
-namespace splash::supervision {
+namespace plouf::supervision {
 
 using std::chrono::milliseconds;
 
@@ -81,4 +81,4 @@ static_assert(kFlush + kDrain < kStop);
 static_assert(kLoopStall < kProbation);
 static_assert(kStartRetryWindow < kProbation);
 
-} // namespace splash::supervision
+} // namespace plouf::supervision

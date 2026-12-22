@@ -21,7 +21,7 @@
 #include <string_view>
 #include <utility>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Two measured points of a quantity against the experts resident (slots),
 // linear through them and kept to its physical range by the caller.
@@ -305,4 +305,4 @@ extern const std::array<MeasuredCommand, 4> kStudio18GFlashNextQ2Commands;
 extern const std::array<MeasuredPrompt, 3> kDense27BPrompts;
 extern const std::array<MeasuredPrompt, 5> kFlintPrompts;
 
-} // namespace splash::test
+} // namespace plouf::test

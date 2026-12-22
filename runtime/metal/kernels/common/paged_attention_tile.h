@@ -22,7 +22,7 @@ using namespace mpp::tensor_ops;
 // and the next command overwrites a decode step's rejected rows.
 //
 // A threadgroup owns one KV head, query tile (or a part of one,
-// splash_attention_tile_part) and history split. It processes the GQA group
+// plouf_attention_tile_part) and history split. It processes the GQA group
 // as M = rows x query heads per KV head, at most 64, of HeadDim dimensions
 // each, the head dimension a kernel is compiled for. Each split writes fp32
 // partials and statistics for a fixed-order reduce.
@@ -30,29 +30,29 @@ using namespace mpp::tensor_ops;
 // A kernel compiled with a Window attends, for a row at position p, only the
 // keys p - Window to p (Window + 1 with its own; a sliding-window layer's),
 // and a reduce given a layer's learned sinks adds one per query head
-// (splash_attention_combine_splits). Window 0 and no sinks is plain causal
+// (plouf_attention_combine_splits). Window 0 and no sinks is plain causal
 // attention over the whole history.
 //
 // Every dense attention dispatch's tiles share this page loop.
-constant uint SplashAttentionMaximumSplits = SPLASH_ATTENTION_MAXIMUM_SPLITS;
-constant uint SplashAttentionTileRows = SPLASH_ATTENTION_TILE_ROWS;
+constant uint PloufAttentionMaximumSplits = PLOUF_ATTENTION_MAXIMUM_SPLITS;
+constant uint PloufAttentionTileRows = PLOUF_ATTENTION_TILE_ROWS;
 
 // A sequence's tiles run while its rows and splits are within bounds
 // (attention_sequence.h).
-inline bool splash_attention_contract_valid(constant SplashAttentionParams &params,
-                                            constant SplashAttentionSequence &s) {
-  return splash_attention_rows_valid(params, s) && s.split_count > 0 && s.split_count <= SplashAttentionMaximumSplits;
+inline bool plouf_attention_contract_valid(constant PloufAttentionParams &params,
+                                            constant PloufAttentionSequence &s) {
+  return plouf_attention_rows_valid(params, s) && s.split_count > 0 && s.split_count <= PloufAttentionMaximumSplits;
 }
 
 // The query tile a threadgroup owns, of one KV head: the offset of its fused
 // rows in the queries and the output, the position of its first row, its
 // active rows, its history splits and the partial slot of its first split.
 // A sequence's tile t holds its rows (`rows`, its layout entry's,
-// attention_sequence.h) from t SplashAttentionTileRows on; a tile whose
+// attention_sequence.h) from t PloufAttentionTileRows on; a tile whose
 // sequence fails the contract, or past its rows (a spare slot of its bound),
 // is inactive. Split and reduce entries, dense and sparse, take their tiles
 // from here, so they agree on every offset.
-struct SplashAttentionTile {
+struct PloufAttentionTile {
   ulong offset;
   ulong first_slot;
   uint first_position;
@@ -62,40 +62,40 @@ struct SplashAttentionTile {
 };
 
 // Its sequence's splits and their first slot are `splits` and `first_slot`, a
-// dense dispatch's (SplashAttentionSplits), or with neither given the
+// dense dispatch's (PloufAttentionSplits), or with neither given the
 // sequence's own.
 template <uint KVHeads, uint QueryHeadsPerKVHead, uint HeadDim>
-inline SplashAttentionTile splash_attention_tile(constant SplashAttentionParams &params,
-                                                 constant SplashAttentionSequence &sequence, SplashAttentionRows rows,
+inline PloufAttentionTile plouf_attention_tile(constant PloufAttentionParams &params,
+                                                 constant PloufAttentionSequence &sequence, PloufAttentionRows rows,
                                                  uint kv_head, uint tile, uint first_slot, uint splits) {
-  const uint start = tile * SplashAttentionTileRows;
-  if (!splash_attention_rows_valid(params, sequence) || !splits || splits > SplashAttentionMaximumSplits ||
+  const uint start = tile * PloufAttentionTileRows;
+  if (!plouf_attention_rows_valid(params, sequence) || !splits || splits > PloufAttentionMaximumSplits ||
       kv_head >= KVHeads || start >= rows.rows)
     return {};
   return {(ulong(sequence.stage_row) + ulong(kv_head) * sequence.chunk_stride + start) * QueryHeadsPerKVHead *
               HeadDim,
           ulong(first_slot) + (ulong(tile) * KVHeads + kv_head) * splits,
-          sequence.committed_tokens + start, min(SplashAttentionTileRows, rows.rows - start),
+          sequence.committed_tokens + start, min(PloufAttentionTileRows, rows.rows - start),
           splits, true};
 }
 
 template <uint KVHeads, uint QueryHeadsPerKVHead, uint HeadDim>
-inline SplashAttentionTile splash_attention_tile(constant SplashAttentionParams &params,
-                                                 constant SplashAttentionSequence &sequence, SplashAttentionRows rows,
+inline PloufAttentionTile plouf_attention_tile(constant PloufAttentionParams &params,
+                                                 constant PloufAttentionSequence &sequence, PloufAttentionRows rows,
                                                  uint kv_head, uint tile) {
-  return splash_attention_tile<KVHeads, QueryHeadsPerKVHead, HeadDim>(params, sequence, rows, kv_head, tile,
+  return plouf_attention_tile<KVHeads, QueryHeadsPerKVHead, HeadDim>(params, sequence, rows, kv_head, tile,
                                                                       sequence.first_slot, sequence.split_count);
 }
 
 // Part `part` of a tile run as Parts parts of RowsPerTile / Parts rows each
-// (SPLASH_ATTENTION_TILE_PARTS: at most 64 fused rows each, the 256-thread page
+// (PLOUF_ATTENTION_TILE_PARTS: at most 64 fused rows each, the 256-thread page
 // loop's), each a threadgroup of the split over the same pages. A part is a
 // tile of its own rows: their queries and output, positions and active rows,
 // and partial slots of its own, slot_stride (the slot splits of each of the
 // tile's slots) apart. A part past the tile's active rows is inactive. One
 // part is the tile.
 template <uint QueryHeadsPerKVHead, uint RowsPerTile, uint Parts, uint HeadDim>
-inline SplashAttentionTile splash_attention_tile_part(SplashAttentionTile tile, uint part,
+inline PloufAttentionTile plouf_attention_tile_part(PloufAttentionTile tile, uint part,
                                                       uint slot_stride) {
   static_assert(Parts > 0 && RowsPerTile % Parts == 0, "parts of whole rows");
   constexpr uint Rows = RowsPerTile / Parts;
@@ -107,20 +107,20 @@ inline SplashAttentionTile splash_attention_tile_part(SplashAttentionTile tile, 
           min(Rows, tile.active_rows - first), tile.splits, true};
 }
 
-// A tile of a decode lane's block as a tree (SplashAttentionParams::trees):
+// A tile of a decode lane's block as a tree (PloufAttentionParams::trees):
 // the place in its tree of the tile's first row, and the slot of the block's
 // anchor, from which the block's rows' K/V sit at the slots of their rows.
 // A prompt's tile has none (null rows) and attends causally.
-struct SplashAttentionTree {
-  device const SplashTreeRow *rows;
+struct PloufAttentionTree {
+  device const PloufTreeRow *rows;
   uint anchor;
 };
 
 // The tree of a sequence's tile whose first row is at `first_position`, of
 // the command's tree rows (a row each of its packed rows).
-inline SplashAttentionTree splash_attention_tree(constant SplashAttentionParams &params,
-                                                 constant SplashAttentionSequence &sequence, SplashAttentionRows rows,
-                                                 device const SplashTreeRow *tree, uint first_position) {
+inline PloufAttentionTree plouf_attention_tree(constant PloufAttentionParams &params,
+                                                 constant PloufAttentionSequence &sequence, PloufAttentionRows rows,
+                                                 device const PloufTreeRow *tree, uint first_position) {
   if (!params.trees)
     return {nullptr, 0};
   return {tree + rows.first + (first_position - sequence.committed_tokens), sequence.committed_tokens};
@@ -128,39 +128,39 @@ inline SplashAttentionTree splash_attention_tree(constant SplashAttentionParams 
 
 // The position a tile's window starts from: its first row's, or a tree's
 // anchor's, since a tree row's depth may be less than its row.
-inline uint splash_attention_window_position(bool tree, uint anchor, uint first_position) {
+inline uint plouf_attention_window_position(bool tree, uint anchor, uint first_position) {
   return tree ? anchor : first_position;
 }
 
 // Split and reduce derive the same balanced partition of each query tile's
-// visible pages (splash_attention_first_page on). Causal and window masking
+// visible pages (plouf_attention_first_page on). Causal and window masking
 // remain per query row inside each split.
-inline uint splash_attention_pages(uint visible_tokens) {
-  return (visible_tokens + SplashKvPageTokens - 1) / SplashKvPageTokens;
+inline uint plouf_attention_pages(uint visible_tokens) {
+  return (visible_tokens + PloufKvPageTokens - 1) / PloufKvPageTokens;
 }
 
-inline uint splash_attention_pages_per_split(uint pages, uint splits) {
+inline uint plouf_attention_pages_per_split(uint pages, uint splits) {
   return (pages + splits - 1) / splits;
 }
 
 // The first key a row at `position` attends: Window keys before it, or with
 // no window (0) the history's first.
-template <uint Window> inline uint splash_attention_window_start(uint position) {
+template <uint Window> inline uint plouf_attention_window_start(uint position) {
   return Window && position > Window ? position - Window : 0;
 }
 
-// The first page a tile whose window position (splash_attention_window_position)
+// The first page a tile whose window position (plouf_attention_window_position)
 // is first_position reads: that position's window start's, the tile's rows
 // starting their windows on it or after it and masking the keys before them.
-// Its pages end with its last row's (splash_attention_pages), and with no
+// Its pages end with its last row's (plouf_attention_pages), and with no
 // window begin at page 0.
-template <uint Window> inline uint splash_attention_first_page(uint first_position) {
-  return splash_attention_window_start<Window>(first_position) / SplashKvPageTokens;
+template <uint Window> inline uint plouf_attention_first_page(uint first_position) {
+  return plouf_attention_window_start<Window>(first_position) / PloufKvPageTokens;
 }
 
 // The scale of a head's scores, 1/sqrt(HeadDim), as the literal of each head
 // dimension the kernels are compiled for.
-template <uint HeadDim> constexpr float splash_attention_scale() {
+template <uint HeadDim> constexpr float plouf_attention_scale() {
   static_assert(HeadDim == 128 || HeadDim == 256, "a score scale for each compiled head dimension");
   return HeadDim == 256 ? 0.0625f : 0.08838834764831845f;
 }
@@ -176,23 +176,23 @@ template <uint HeadDim> constexpr float splash_attention_scale() {
 // cores (attention-sweep, INT8 KV, 32K and 98K): the 35B's split 1.4-3.9%
 // faster in prefill and verify, the 27B's prefill 2.3% and its 16-row lanes'
 // verify 0.7-1.5%; output bits unchanged.
-struct SplashAttentionWholePages {
+struct PloufAttentionWholePages {
   uint begin;
   uint end;
 };
 
 template <uint Window>
-inline SplashAttentionWholePages splash_attention_whole_pages(uint first_position, uint active_rows, bool tree,
+inline PloufAttentionWholePages plouf_attention_whole_pages(uint first_position, uint active_rows, bool tree,
                                                               uint anchor) {
-  constexpr uint N = SplashKvPageTokens;
-  const uint last_start = splash_attention_window_start<Window>(first_position + active_rows - 1);
+  constexpr uint N = PloufKvPageTokens;
+  const uint last_start = plouf_attention_window_start<Window>(first_position + active_rows - 1);
   return {(last_start + N - 1) / N, (tree ? anchor : first_position) / N};
 }
 
 // The lanes of one fused row in the page loop: the softmax's, eight of a
 // page's tokens each, and the query quantization's, so that each lane holds
 // its own row's query scale.
-constant uint SplashAttentionLanesPerRow = 4;
+constant uint PloufAttentionLanesPerRow = 4;
 
 // One Page32 block of one tile: key-scaled scores (fp32, or the int32
 // products of INT8 queries) times score_scale, the row's, become value-scaled
@@ -203,20 +203,20 @@ constant uint SplashAttentionLanesPerRow = 4;
 // (kv4_g6: simdgroups 6 and 7) only take part in the caller's barriers.
 // The float4 loads need 16-byte aligned slabs (alignas in the entries) and
 // the page's 32 key and value scales as float4 vectors, in device memory
-// (splash_q8_scale_index is a multiple of 32 floats and every region of an
+// (plouf_q8_scale_index is a multiple of 32 floats and every region of an
 // extent starts 64 KiB-aligned).
 // Rows whose running maximum grew atomically set the shared boolean rescale
 // flag. Existing threadgroup barriers separate reset, concurrent set, and
 // read; relaxed atomics make the same-value writes safe without changing
 // arithmetic.
-// A tree's row (SplashAttentionTree) attends the history of its position's
+// A tree's row (PloufAttentionTree) attends the history of its position's
 // window, its position the anchor's plus its `depth`, and of the block's
 // rows those its `ancestors` hold, itself among them; only a page that
 // holds rows of the block tests them.
 // Masked false is a page every row of the tile sees wholly
-// (splash_attention_whole_pages): its tokens are all seen, untested.
+// (plouf_attention_whole_pages): its tokens are all seen, untested.
 template <uint QueryHeadsPerKVHead, uint RowsPerTile, uint Window, bool Quantized, bool Masked, typename Score>
-inline void splash_attention_page_softmax(
+inline void plouf_attention_page_softmax(
     threadgroup const Score *scores, float score_scale, threadgroup bfloat *probabilities,
     threadgroup float *row_max, threadgroup float *row_sum,
     threadgroup float *previous_scale, threadgroup atomic_uint *rescale,
@@ -225,10 +225,10 @@ inline void splash_attention_page_softmax(
     uint visible_tokens, uint committed_tokens, uint active_rows,
     bool tree, uint anchor, uint ancestors, uint depth,
     uint thread_index) {
-  constexpr uint N = SplashKvPageTokens;
+  constexpr uint N = PloufKvPageTokens;
   constexpr uint FusedRows = RowsPerTile * QueryHeadsPerKVHead;
   constexpr uint TokensPerLane = 8;
-  constexpr uint LanesPerRow = SplashAttentionLanesPerRow;
+  constexpr uint LanesPerRow = PloufAttentionLanesPerRow;
   static_assert(N == LanesPerRow * TokensPerLane, "four lanes of eight tokens span one page");
   static_assert(LanesPerRow * FusedRows <= 256,
                 "one softmax lane per thread of the 256-thread tile");
@@ -245,7 +245,7 @@ inline void splash_attention_page_softmax(
     // with no window its whole history's. Tokens and limit count from start,
     // so one unsigned comparison tests both ends: a token before start wraps
     // past every limit.
-    const uint start = splash_attention_window_start<Window>(tree ? anchor + depth : causal_end - 1);
+    const uint start = plouf_attention_window_start<Window>(tree ? anchor + depth : causal_end - 1);
     const uint limit = min(visible_tokens, causal_end) - start;
     const uint token = token_start + column - start;
     // Bit j: the lane's token j is a row of the tree's block off the row's
@@ -337,9 +337,9 @@ inline void splash_attention_page_softmax(
 // an infinity or a NaN, whose scores are then NaN, as with bf16 queries.
 // Lanes past those of M rows return 0.
 template <uint M, uint HeadDim>
-inline float splash_attention_query_codes(device const bfloat *queries, device int8_t *codes,
+inline float plouf_attention_query_codes(device const bfloat *queries, device int8_t *codes,
                                           uint thread_index) {
-  constexpr uint LanesPerRow = SplashAttentionLanesPerRow;
+  constexpr uint LanesPerRow = PloufAttentionLanesPerRow;
   static_assert(LanesPerRow == 4, "two xor shuffles reduce a row's four lanes");
   constexpr uint Quarter = HeadDim / LanesPerRow;
   if (thread_index >= LanesPerRow * M)
@@ -371,28 +371,28 @@ inline float splash_attention_query_codes(device const bfloat *queries, device i
 // for K and then, after the QK barrier, for V. Each thread takes half a
 // group (16 consecutive dimensions) of one token's keys.
 template <uint D>
-inline void splash_q4_stage_keys(SplashKvPageTensors<SplashKvQ4> page, threadgroup bfloat *stage, uint thread_index) {
-  constexpr ushort Block = SplashKvFormat<SplashKvQ4>::ScaleBlock;
-  static_assert(D == 128 && SplashKvPageTokens == 32 && Block == 32);
+inline void plouf_q4_stage_keys(PloufKvPageTensors<PloufKvQ4> page, threadgroup bfloat *stage, uint thread_index) {
+  constexpr ushort Block = PloufKvFormat<PloufKvQ4>::ScaleBlock;
+  static_assert(D == 128 && PloufKvPageTokens == 32 && Block == 32);
   const uint key = thread_index * 16;
   const ushort4 codes = *reinterpret_cast<device const ushort4 *>(page.keys + key / 2);
   const half2 scale = page.key_scales[key / Block];
 #pragma unroll
   for (ushort i = 0; i < 4; ++i)
-    *reinterpret_cast<threadgroup bfloat4 *>(stage + key + i * 4) = splash_q4_expand4(codes[i], scale);
+    *reinterpret_cast<threadgroup bfloat4 *>(stage + key + i * 4) = plouf_q4_expand4(codes[i], scale);
 }
 
 // A thread reads eight dimensions of V for two tokens. Fetch the codes
 // and scales before the QK barrier and expand them after the softmax.
 // A stale, non-finite scale beyond the last visible token must never
 // reach PV, even at zero weight.
-template <uint D> struct SplashQ4PageValues {
-  static constexpr constant ushort N = SplashKvPageTokens, Block = SplashKvFormat<SplashKvQ4>::ScaleBlock;
+template <uint D> struct PloufQ4PageValues {
+  static constexpr constant ushort N = PloufKvPageTokens, Block = PloufKvFormat<PloufKvQ4>::ScaleBlock;
   ushort token, dimension;
   half2 first, second;
   uchar2 codes[4];
 
-  void load(SplashKvPageTensors<SplashKvQ4> page, uint live, uint thread_index) {
+  void load(PloufKvPageTensors<PloufKvQ4> page, uint live, uint thread_index) {
     token = (thread_index % 16) * 2;
     dimension = thread_index / 16 * 8;
     const auto scale = [&](ushort t) {
@@ -409,7 +409,7 @@ template <uint D> struct SplashQ4PageValues {
 #pragma unroll
     for (ushort i = 0; i < 4; ++i) {
       const ushort d = dimension + i * 2;
-      const bfloat2 a = splash_q4_expand(codes[i].x, first), b = splash_q4_expand(codes[i].y, second);
+      const bfloat2 a = plouf_q4_expand(codes[i].x, first), b = plouf_q4_expand(codes[i].y, second);
       *reinterpret_cast<threadgroup bfloat2 *>(stage + d * N + token) = bfloat2(a.x, b.x);
       *reinterpret_cast<threadgroup bfloat2 *>(stage + (d + 1) * N + token) = bfloat2(a.y, b.y);
     }
@@ -428,34 +428,34 @@ template <uint D> struct SplashQ4PageValues {
 // against the INT8 keys, exact in int32 (|sum| < 2^22 at 256 dimensions);
 // the codes live in the threadgroup's own partials slot, which it writes
 // only after its last page.
-// A tree's tile (SplashAttentionTree) masks each row to its path's rows of
+// A tree's tile (PloufAttentionTree) masks each row to its path's rows of
 // the block; its K/V, the store's, sit at the slots of their rows before
 // any tile runs, so a row of a later tile reads its ancestors' from them.
 template <uint KVHeads, uint QueryHeadsPerKVHead, uint RowsPerTile, uint HeadDim,
           uint Window, typename CacheElement, bool Int8Queries>
-inline void splash_paged_attention_tile(
-    device bfloat *tile_queries, device const SplashKvPage *page_table,
-    SplashKvLayer kv, uint kv_head, uint committed_tokens, uint active_rows, uint splits,
+inline void plouf_paged_attention_tile(
+    device bfloat *tile_queries, device const PloufKvPage *page_table,
+    PloufKvLayer kv, uint kv_head, uint committed_tokens, uint active_rows, uint splits,
     uint split, device float *partials, device float *statistics, ulong slot,
     threadgroup float *scores, threadgroup bfloat *probabilities,
     threadgroup float *row_max, threadgroup float *row_sum,
     threadgroup float *previous_scale, threadgroup atomic_uint *rescale,
-    SplashAttentionTree tree, uint thread_index, threadgroup bfloat *stage) {
+    PloufAttentionTree tree, uint thread_index, threadgroup bfloat *stage) {
   constexpr ushort M = RowsPerTile * QueryHeadsPerKVHead;
-  constexpr bool Packed = is_same<CacheElement, SplashKvQ4>::value;
-  static_assert(Packed || splash_kv_element_per_dimension<CacheElement>());
+  constexpr bool Packed = is_same<CacheElement, PloufKvQ4>::value;
+  static_assert(Packed || plouf_kv_element_per_dimension<CacheElement>());
   using Operand = conditional_t<Packed, threadgroup bfloat *, device CacheElement *>;
-  constexpr bool Quantized = SplashKvFormat<CacheElement>::TokenScales;
-  constexpr ushort N = SplashKvPageTokens;
+  constexpr bool Quantized = PloufKvFormat<CacheElement>::TokenScales;
+  constexpr ushort N = PloufKvPageTokens;
   constexpr ushort D = HeadDim;
   const bool in_tree = tree.rows != nullptr;
   uint visible_tokens = committed_tokens + active_rows;
-  uint pages = splash_attention_pages(visible_tokens);
+  uint pages = plouf_attention_pages(visible_tokens);
   uint first_page = 0;
   if constexpr (Window != 0)
-    first_page = splash_attention_first_page<Window>(
-        splash_attention_window_position(in_tree, tree.anchor, committed_tokens));
-  uint per_split = splash_attention_pages_per_split(pages - first_page, splits);
+    first_page = plouf_attention_first_page<Window>(
+        plouf_attention_window_position(in_tree, tree.anchor, committed_tokens));
+  uint per_split = plouf_attention_pages_per_split(pages - first_page, splits);
   uint page_begin = first_page + split * per_split;
   if (page_begin >= pages)
     return;
@@ -464,10 +464,10 @@ inline void splash_paged_attention_tile(
   using QueryElement = conditional_t<Int8Queries, int8_t, bfloat>;
   using Score = conditional_t<Int8Queries, int, float>;
   device QueryElement *queries;
-  float score_scale = splash_attention_scale<HeadDim>();
+  float score_scale = plouf_attention_scale<HeadDim>();
   if constexpr (Int8Queries) {
     queries = reinterpret_cast<device int8_t *>(partials + slot * M * D);
-    score_scale *= splash_attention_query_codes<M, HeadDim>(tile_queries, queries, thread_index);
+    score_scale *= plouf_attention_query_codes<M, HeadDim>(tile_queries, queries, thread_index);
   } else {
     queries = tile_queries;
   }
@@ -477,23 +477,23 @@ inline void splash_paged_attention_tile(
   }
   // A tree row's ancestors and depth, for its softmax lanes.
   uint ancestors = 0, depth = 0;
-  if (in_tree && thread_index < SplashAttentionLanesPerRow * M) {
-    const SplashTreeRow place =
-        tree.rows[min(thread_index / SplashAttentionLanesPerRow / QueryHeadsPerKVHead, active_rows - 1)];
+  if (in_tree && thread_index < PloufAttentionLanesPerRow * M) {
+    const PloufTreeRow place =
+        tree.rows[min(thread_index / PloufAttentionLanesPerRow / QueryHeadsPerKVHead, active_rows - 1)];
     ancestors = place.ancestors;
     depth = place.depth;
   }
-  const SplashKvAddressing<KVHeads, HeadDim, CacheElement> addressing(kv, kv_head);
+  const PloufKvAddressing<KVHeads, HeadDim, CacheElement> addressing(kv, kv_head);
   // The split reserves 64 rows of scores even for a partial tile.
   // At D = 128 that is the size of one expanded plane (8 KiB).
   // Stage the first K now; subsequent pages use the previous scores.
-  SplashKvPageTensors<CacheElement> tensors{};
+  PloufKvPageTensors<CacheElement> tensors{};
   if constexpr (Packed) {
-    constexpr uint Capacity = SPLASH_ATTENTION_TILE_ROWS * QueryHeadsPerKVHead /
-                              SPLASH_ATTENTION_TILE_PARTS(QueryHeadsPerKVHead);
+    constexpr uint Capacity = PLOUF_ATTENTION_TILE_ROWS * QueryHeadsPerKVHead /
+                              PLOUF_ATTENTION_TILE_PARTS(QueryHeadsPerKVHead);
     static_assert(Capacity * sizeof(Score) == D * sizeof(bfloat));
     tensors = addressing.page(page_table[page_begin]);
-    splash_q4_stage_keys<D>(tensors, stage, thread_index);
+    plouf_q4_stage_keys<D>(tensors, stage, thread_index);
   }
   // Share staged keys and, for INT8 queries, the codes written to device memory.
   threadgroup_barrier(Int8Queries ? mem_flags::mem_threadgroup | mem_flags::mem_device
@@ -532,8 +532,8 @@ inline void splash_paged_attention_tile(
       running[index] = 0.0f;
   }
 
-  const SplashAttentionWholePages whole =
-      splash_attention_whole_pages<Window>(committed_tokens, active_rows, in_tree, tree.anchor);
+  const PloufAttentionWholePages whole =
+      plouf_attention_whole_pages<Window>(committed_tokens, active_rows, in_tree, tree.anchor);
   for (uint page = page_begin; page < page_end; ++page) {
     uint token_start = page * N;
     Operand keys, values;
@@ -558,20 +558,20 @@ inline void splash_paged_attention_tile(
     qk.run(q0, ks, page_scores);
     auto st = tensor(page_score_tile, dextents<int, 2>{N, M}, array<int, 2>{1, N});
     page_scores.store(st.template slice<N, M>(0, 0));
-    SplashQ4PageValues<D> pending;
+    PloufQ4PageValues<D> pending;
     if constexpr (Packed)
       pending.load(tensors, visible_tokens - token_start, thread_index);
     if (thread_index == 0)
       atomic_store_explicit(rescale, 0u, memory_order_relaxed);
     threadgroup_barrier(mem_flags::mem_threadgroup);
     if (page >= whole.begin && page < whole.end)
-      splash_attention_page_softmax<QueryHeadsPerKVHead, RowsPerTile, Window, Quantized, false>(
+      plouf_attention_page_softmax<QueryHeadsPerKVHead, RowsPerTile, Window, Quantized, false>(
           page_score_tile, score_scale, probabilities, row_max, row_sum, previous_scale, rescale,
           reinterpret_cast<device const float4 *>(key_scales),
           reinterpret_cast<device const float4 *>(value_scales), token_start,
           visible_tokens, committed_tokens, active_rows, in_tree, tree.anchor, ancestors, depth, thread_index);
     else
-      splash_attention_page_softmax<QueryHeadsPerKVHead, RowsPerTile, Window, Quantized, true>(
+      plouf_attention_page_softmax<QueryHeadsPerKVHead, RowsPerTile, Window, Quantized, true>(
           page_score_tile, score_scale, probabilities, row_max, row_sum, previous_scale, rescale,
           reinterpret_cast<device const float4 *>(key_scales),
           reinterpret_cast<device const float4 *>(value_scales), token_start,
@@ -585,7 +585,7 @@ inline void splash_paged_attention_tile(
       if (page + 1 < page_end) {
         tensors = addressing.page(page_table[page + 1]);
         auto next = reinterpret_cast<threadgroup bfloat *>(page_score_tile);
-        splash_q4_stage_keys<D>(tensors, next, thread_index);
+        plouf_q4_stage_keys<D>(tensors, next, thread_index);
         page_score_tile = reinterpret_cast<threadgroup Score *>(stage);
         stage = next;
       }
@@ -614,10 +614,10 @@ inline void splash_paged_attention_tile(
 
 // The sink of a fused row's query head among its group's, or with none a
 // logit below every score.
-template <uint QueryHeadsPerKVHead> inline float splash_row_sink(uint) { return -INFINITY; }
+template <uint QueryHeadsPerKVHead> inline float plouf_row_sink(uint) { return -INFINITY; }
 
 template <uint QueryHeadsPerKVHead>
-inline float splash_row_sink(uint fused_row, device const float *group_sinks) {
+inline float plouf_row_sink(uint fused_row, device const float *group_sinks) {
   return group_sinks[fused_row % QueryHeadsPerKVHead];
 }
 
@@ -644,7 +644,7 @@ inline float splash_row_sink(uint fused_row, device const float *group_sinks) {
 // already applied), so it enters the maximum and, after the splits in their
 // order, the denominator.
 template <uint QueryHeadsPerKVHead, uint RowsPerTile, uint HeadDim, class... GroupSinks>
-inline bfloat splash_attention_combine_splits(
+inline bfloat plouf_attention_combine_splits(
     device const float *partials, device const float *statistics, uint active_rows, uint written,
     ulong head_slot, uint fused_row, uint thread_index,
     threadgroup float2 *weights, threadgroup float *group_values,
@@ -652,7 +652,7 @@ inline bfloat splash_attention_combine_splits(
   constexpr bool Sinks = sizeof...(GroupSinks) != 0;
   constexpr uint M = RowsPerTile * QueryHeadsPerKVHead;
   constexpr uint D = HeadDim;
-  static_assert(D >= SPLASH_ATTENTION_MAXIMUM_SPLITS, "a thread per split");
+  static_assert(D >= PLOUF_ATTENTION_MAXIMUM_SPLITS, "a thread per split");
   if (fused_row / QueryHeadsPerKVHead >= active_rows)
     return bfloat(0.0f);
   device const float2 *split_statistics = reinterpret_cast<device const float2 *>(statistics);
@@ -668,7 +668,7 @@ inline bfloat splash_attention_combine_splits(
   if (lane == 0) group_values[sg] = group_maximum;
   threadgroup_barrier(mem_flags::mem_threadgroup);
   const float split_maximum = simd_max(lane < D / 32 ? group_values[lane] : -INFINITY);
-  const float sink = splash_row_sink<QueryHeadsPerKVHead>(fused_row, group_sinks...);
+  const float sink = plouf_row_sink<QueryHeadsPerKVHead>(fused_row, group_sinks...);
   const float row_maximum = Sinks ? max(split_maximum, sink) : split_maximum;
   if (thread_index < written)
     weights[thread_index] = float2(fast::exp(statistic.x - row_maximum), statistic.y);
@@ -690,35 +690,35 @@ inline bfloat splash_attention_combine_splits(
 // The sinks of KV head kv_head's query heads (its GQA group) among a
 // layer's, one per query head.
 template <uint QueryHeadsPerKVHead>
-inline device const float *splash_group_sinks(uint kv_head, device const float *sinks) {
+inline device const float *plouf_group_sinks(uint kv_head, device const float *sinks) {
   return sinks + kv_head * QueryHeadsPerKVHead;
 }
 
 // Fused row `fused_row` of a tile run as Parts parts
-// (splash_attention_tile_part) combines the splits of its part's page loop:
+// (plouf_attention_tile_part) combines the splits of its part's page loop:
 // those that own at least one page wrote their partials, and the partition
 // is recomputed here, of the same Window and, for a tree's tile, from the
 // same anchor. A part past the tile's active rows ran no split; its rows are
 // zero.
 template <uint QueryHeadsPerKVHead, uint RowsPerTile, uint Parts, uint HeadDim,
           uint Window, class... GroupSinks>
-inline bfloat splash_attention_reduce_row(
-    device const float *partials, device const float *statistics, SplashAttentionTile whole, uint slot_stride,
+inline bfloat plouf_attention_reduce_row(
+    device const float *partials, device const float *statistics, PloufAttentionTile whole, uint slot_stride,
     bool tree, uint anchor, uint fused_row, uint thread_index, threadgroup float2 *weights,
     threadgroup float *group_values, GroupSinks... group_sinks) {
   constexpr uint PartRows = RowsPerTile / Parts;
   constexpr uint PartM = PartRows * QueryHeadsPerKVHead;
-  const SplashAttentionTile tile =
-      splash_attention_tile_part<QueryHeadsPerKVHead, RowsPerTile, Parts, HeadDim>(
+  const PloufAttentionTile tile =
+      plouf_attention_tile_part<QueryHeadsPerKVHead, RowsPerTile, Parts, HeadDim>(
           whole, fused_row / PartM, slot_stride);
   if (!tile.active)
     return bfloat(0.0f);
-  uint pages = splash_attention_pages(tile.first_position + tile.active_rows);
+  uint pages = plouf_attention_pages(tile.first_position + tile.active_rows);
   if constexpr (Window != 0)
-    pages -= splash_attention_first_page<Window>(splash_attention_window_position(tree, anchor, tile.first_position));
-  const uint per_split = splash_attention_pages_per_split(pages, tile.splits);
+    pages -= plouf_attention_first_page<Window>(plouf_attention_window_position(tree, anchor, tile.first_position));
+  const uint per_split = plouf_attention_pages_per_split(pages, tile.splits);
   const uint written = (pages + per_split - 1) / per_split;
-  return splash_attention_combine_splits<QueryHeadsPerKVHead, PartRows, HeadDim>(
+  return plouf_attention_combine_splits<QueryHeadsPerKVHead, PartRows, HeadDim>(
       partials, statistics, tile.active_rows, written, tile.first_slot, fused_row % PartM, thread_index, weights,
       group_values, group_sinks...);
 }

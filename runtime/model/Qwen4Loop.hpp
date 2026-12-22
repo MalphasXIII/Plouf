@@ -31,7 +31,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct Qwen4ExpLayout;
 
@@ -94,4 +94,4 @@ private:
 // The bytes of the adapter's image (ModelSizing).
 [[nodiscard]] uint64_t qwen4LoopImageBytes(const std::filesystem::path &directory, const Qwen4ExpLayout &layout);
 
-} // namespace splash::model
+} // namespace plouf::model

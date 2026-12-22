@@ -14,11 +14,11 @@
 #include <cstdint>
 #include <span>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // Where a layer's block index sits for a dispatch's lanes: lane l's pooled
 // keys through its index table, entry l of `tables` (laneTable), an entry per
-// logical page (SplashKvPage), `offset` bytes into the index plane each entry
+// logical page (PloufKvPage), `offset` bytes into the index plane each entry
 // names (metal/abi/BlockIndexer.h). Every KV page keeps its index in its
 // extent's index plane, whatever its form, so an index table has entries of
 // its own (kv::PageStorage::writeIndexEntries and indexOffset).
@@ -74,9 +74,9 @@ struct IndexerBlocks final {
 // The indexer's rows of a verify step, whose lanes are blocks of rows from
 // their anchors as the step's proposer lays them out on the device
 // (metal/abi/VerifyTree.h): each lane's rows of the step's `rows` rows from
-// row 0 (SplashLaneRows, in lane order, 1 to laneCap a lane,
+// row 0 (PloufLaneRows, in lane order, 1 to laneCap a lane,
 // ops::verifyLaneCap) in `laneRows` and every row's place in its lane's tree
-// (SplashTreeRow) in `tree`; lane l's anchor at logical position anchors[l];
+// (PloufTreeRow) in `tree`; lane l's anchor at logical position anchors[l];
 // and as a sequence's (IndexerSequence) the lanes' index, the budget, and the
 // words of a row's bitmap and its scores, a row of each per row of the step.
 struct IndexerTreeRows final {
@@ -129,7 +129,7 @@ struct BlockIndexer final {
   }
   // The indexer's query heads of a command's sequences' rows (a prompt
   // chunk's sequences, or a verify step's lanes) as its layout holds them
-  // (`layout`, a SplashLaneRows a sequence, of `rows`), normalized and
+  // (`layout`, a PloufLaneRows a sequence, of `rows`), normalized and
   // rotated by each row's RoPE table (bf16 rows of BLOCK_INDEXER_HEADS
   // heads), and the rows' raw keys (bf16), each in its packed row: one
   // dispatch, whose grid spans the sequences' bound.
@@ -214,4 +214,4 @@ struct BlockIndexer final {
   static void addFold(metal::CommandGraph &graph, const IndexerCommit &fold, uint32_t pathRows);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

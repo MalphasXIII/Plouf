@@ -16,7 +16,7 @@
 #include <optional>
 #include <utility>
 
-namespace splash::test {
+namespace plouf::test {
 
 // The governor of `limits` over FakeMemory's host and the stand-in backend.
 // connect() completes an engine config wired to it (connectToGovernor),
@@ -96,4 +96,4 @@ private:
   bool paused_ = false;
 };
 
-} // namespace splash::test
+} // namespace plouf::test

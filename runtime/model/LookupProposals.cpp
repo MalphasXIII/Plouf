@@ -5,7 +5,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // The table's first size in slots, 2 KB a request. A 128K-token prompt of
@@ -226,7 +226,7 @@ void LookupAcceptance::observe(bool samples, uint32_t length, std::span<const Lo
 }
 
 LookupAgreement lookupAgreement(uint32_t token, uint32_t depth, std::span<const uint32_t> candidates) {
-  constexpr uint32_t kCandidates = SPLASH_DRAFT_CANDIDATES;
+  constexpr uint32_t kCandidates = PLOUF_DRAFT_CANDIDATES;
   if ((uint64_t{depth} + 1) * kCandidates > candidates.size())
     return LookupAgreement::Unknown;
   const std::span<const uint32_t> at = candidates.subspan(uint64_t{depth} * kCandidates, kCandidates);
@@ -257,4 +257,4 @@ LookupOutcome lookupOutcome(std::span<const uint32_t> chain, std::span<const uin
   return outcome;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

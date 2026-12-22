@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <span>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 struct DraftSelectorWorkspace final {
   uint64_t partialIdsBytes = 0;
@@ -29,24 +29,24 @@ struct DraftSelectorBuffers final {
   metal::MetalBuffer partialValues;
   metal::MetalBuffer candidates;
   metal::MetalBuffer unary;
-  // bf16 [places][SPLASH_DRAFT_PROPOSAL_TOKENS][SPLASH_DRAFT_SELECTOR_RANK],
+  // bf16 [places][PLOUF_DRAFT_PROPOSAL_TOKENS][PLOUF_DRAFT_SELECTOR_RANK],
   // at the lanes' places (DraftLogits).
   metal::MetalBuffer selectorHidden;
   // Each lane's host chain (DraftTreeParams in metal/abi/Sampling.h): uint32
-  // [lanes][SPLASH_TREE_CHAIN_TOKENS] tokens, and fp32
-  // [lanes][SPLASH_TREE_CHAIN_TOKENS][SPLASH_TREE_AGREEMENTS] estimates.
+  // [lanes][PLOUF_TREE_CHAIN_TOKENS] tokens, and fp32
+  // [lanes][PLOUF_TREE_CHAIN_TOKENS][PLOUF_TREE_AGREEMENTS] estimates.
   metal::MetalBuffer chainTokens;
   metal::MetalBuffer chainRates;
-  // Each lane's tree (DraftTreeParams), up to SPLASH_TARGET_VERIFY_ROWS rows
-  // from row lane x SPLASH_TARGET_VERIFY_ROWS in the order the selector took
+  // Each lane's tree (DraftTreeParams), up to PLOUF_TARGET_VERIFY_ROWS rows
+  // from row lane x PLOUF_TARGET_VERIFY_ROWS in the order the selector took
   // them, best first: each row's token, its tree row (metal/abi/VerifyTree.h)
   // and its scores, fp32 pairs of its draft probability (-1 for a row a host
   // chain token made) and its estimate, the chance that the target accepts
   // it, which a later step's choice of rows reads; uint32 [lanes], the rows
   // each tree holds; and of each row the candidate indices of the children
-  // it drew, in the order drawn (uint8 [SPLASH_TREE_CHILDREN], 0xff past
+  // it drew, in the order drawn (uint8 [PLOUF_TREE_CHILDREN], 0xff past
   // them), and its next position's candidates' probabilities (fp32
-  // [SPLASH_DRAFT_CANDIDATES]), which a sampled verify row's selection tests
+  // [PLOUF_DRAFT_CANDIDATES]), which a sampled verify row's selection tests
   // (metal/abi/Sampling.h); and each row's cap (fp32), at most which the
   // draft step to it estimated it (DraftTreeParams; 1 for a row of no draft
   // probability).
@@ -59,9 +59,9 @@ struct DraftSelectorBuffers final {
   metal::MetalBuffer treeCaps;
   // A decode step's rows (ops::StepRows) as addVerifyRows lays them out from
   // the trees: each row's token, its verify input, its tree row, and its
-  // source, the row of its lane's tree it is (uint32, SPLASH_NO_TOKEN for a
+  // source, the row of its lane's tree it is (uint32, PLOUF_NO_TOKEN for a
   // row of no lane), packed in lane order; and each lane's rows
-  // (SplashLaneRows).
+  // (PloufLaneRows).
   metal::MetalBuffer inputTokens;
   metal::MetalBuffer treeRows;
   metal::MetalBuffer laneRows;
@@ -72,7 +72,7 @@ struct DraftSelectorBuffers final {
 // logit(estimate) = slope * logit(q) + intercepts[p] (DraftTreeParams).
 struct DraftCalibration final {
   float slope = 1.0F;
-  std::array<float, SPLASH_DRAFT_PROPOSAL_TOKENS> intercepts{};
+  std::array<float, PLOUF_DRAFT_PROPOSAL_TOKENS> intercepts{};
 };
 
 // How one lane's tree grows (DraftTreeParams): from its anchor, over a
@@ -87,7 +87,7 @@ struct DraftTreeLane final {
   uint32_t anchor = 0;
   uint32_t depth = 0;
   uint32_t chain = 0;
-  uint32_t children = SPLASH_TREE_CHILDREN;
+  uint32_t children = PLOUF_TREE_CHILDREN;
   DraftCalibration calibration{};
   float temperature = 0.0F;
   uint64_t noise = 0;
@@ -122,9 +122,9 @@ struct DraftVocabulary final {
 // blocks of a head's outputs each, and each lane's place in them: its
 // proposal rows' in every block and its selector hidden rows'.
 struct DraftLogits final {
-  std::array<DraftTokenRun, SPLASH_DRAFT_TOKEN_RUNS> runs{};
+  std::array<DraftTokenRun, PLOUF_DRAFT_TOKEN_RUNS> runs{};
   uint32_t count = 0;
-  std::array<uint8_t, SPLASH_MAXIMUM_BATCH_WIDTH> places{};
+  std::array<uint8_t, PLOUF_MAXIMUM_BATCH_WIDTH> places{};
 
   // Adds the block of the lanes at places 0 to `lanes` - 1, whose rows hold
   // the tokens of `tokens` in order, `stride` floats apart from float `first`
@@ -144,7 +144,7 @@ struct DraftCodebooks final {
 
 // The DFlash draft's proposal policy (draft_select_* in
 // metal/kernels/decode/sampling.metal): each lane keeps the
-// SPLASH_DRAFT_CANDIDATES most likely draft tokens of every proposal
+// PLOUF_DRAFT_CANDIDATES most likely draft tokens of every proposal
 // position, scores each candidate with its edge from the previous position's
 // candidate, and grows its verify block's rows into a tree over them and its
 // host chain, best first by the estimate that the target accepts each row's
@@ -159,12 +159,12 @@ public:
   explicit DraftSelector(uint32_t vocabulary, StopTokens stopTokens = {});
 
   // Exact scratch/output bytes for that many proposal positions, at the
-  // most shards a row (SPLASH_DRAFT_SAMPLING_MOST_SHARDS).
+  // most shards a row (PLOUF_DRAFT_SAMPLING_MOST_SHARDS).
   [[nodiscard]] static DraftSelectorWorkspace workspace(uint32_t positions);
   // The shards of each proposal row's top-16 in a step of `lanes` lanes on
   // `cores` GPU cores, every four of which keep `threadgroupsPerFourCores`
   // of its threadgroups resident (KernelCalibration::draft): the power of
-  // two from 2 to SPLASH_DRAFT_SAMPLING_MOST_SHARDS nearest in ratio to the
+  // two from 2 to PLOUF_DRAFT_SAMPLING_MOST_SHARDS nearest in ratio to the
   // rows' share of them; the most where no share binds (kNever).
   [[nodiscard]] static uint32_t shards(uint32_t lanes, uint32_t cores, uint32_t threadgroupsPerFourCores);
 
@@ -188,4 +188,4 @@ private:
   StopTokens stopTokens_;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

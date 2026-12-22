@@ -13,7 +13,7 @@
 #include <optional>
 #include <string>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // What the planner sizes the streamed stores and a spill-capable target's
 // floors by, before the model loads (RuntimeResources::create), and what the
@@ -131,4 +131,4 @@ struct StreamedMemoryResult final {
 // floors beyond the budget are refused.
 [[nodiscard]] StreamedMemoryResult planStreamedMemory(const StreamedMemoryInputs &inputs);
 
-} // namespace splash::engine
+} // namespace plouf::engine

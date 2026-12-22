@@ -4,7 +4,7 @@
 #include <array>
 #include <cstddef>
 
-namespace splash {
+namespace plouf {
 
 // The most times a cost sample counts what its line prices it at, or the
 // samples' mean where larger (DecayedSums::counted), and a decode cycle's
@@ -42,4 +42,4 @@ private:
   std::array<double, Terms> sums_{};
 };
 
-} // namespace splash
+} // namespace plouf

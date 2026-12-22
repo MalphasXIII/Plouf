@@ -10,9 +10,9 @@
 #include <cstdint>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
-// The shapes the families Splash serves run (model::kFamilies), each once, in
+// The shapes the families Plouf serves run (model::kFamilies), each once, in
 // the families' order, which the kernel tests take so that every family's
 // kernels are tested, a new family's with no edit here.
 
@@ -100,7 +100,7 @@ template <class Family> [[nodiscard]] AttentionGeometry attentionGeometry(const 
   std::vector<AttentionGeometry> geometries;
   model::forEachFamily([&](const auto &family) {
     const AttentionGeometry geometry = attentionGeometry(family);
-    if (!family.relativeAttention().empty() || geometry.headDimension != SPLASH_KV_HEAD_DIMENSION) return;
+    if (!family.relativeAttention().empty() || geometry.headDimension != PLOUF_KV_HEAD_DIMENSION) return;
     if (std::find(geometries.begin(), geometries.end(), geometry) == geometries.end())
       geometries.push_back(geometry);
   });
@@ -145,4 +145,4 @@ template <class Runs> [[nodiscard]] std::vector<bool> normsOfFamilies(Runs runs)
       [&](const auto &family) { return family.relativeAttention().empty() && attentionGeometry(family) == geometry; });
 }
 
-} // namespace splash::test
+} // namespace plouf::test

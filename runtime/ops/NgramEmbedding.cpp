@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 constexpr uint32_t kThreads = HYPER_CONNECTION_ROW_THREADS;
@@ -54,7 +54,7 @@ void addPathHistory(metal::CommandGraph &graph, metal::MetalBuffer convolutionIn
   for (const metal::MetalBuffer &history : historyOut)
     requireBytes(history, historyBytes(shape), "n-gram embedding next history");
   requireBytes(paths, uint64_t{sequences} * sizeof(uint32_t), "n-gram embedding accepted path");
-  requireBytes(layout, uint64_t{sequences} * sizeof(SplashLaneRows), "n-gram embedding layout");
+  requireBytes(layout, uint64_t{sequences} * sizeof(PloufLaneRows), "n-gram embedding layout");
   graph.add("ngram_embedding_commit", {std::move(convolutionInput), std::move(paths), std::move(layout)},
             ngramParams(shape, stepRows, true, false, sequences, foldRows),
             {shape.history(), groups(shape.width()), sequences}, {kThreads, 1, 1});
@@ -96,8 +96,8 @@ void NgramEmbedding::addConvolution(metal::CommandGraph &graph, metal::MetalBuff
   // rows.
   const bool inTree = static_cast<bool>(tree), writeHistory = !inTree;
   requireLayoutRows(rows, inTree ? 32 : std::numeric_limits<uint32_t>::max());
-  if (inTree) requireBytes(tree, uint64_t{rows.rows} * sizeof(SplashTreeRow), "n-gram embedding tree rows");
-  requireBytes(layout, uint64_t{rows.sequences} * sizeof(SplashLaneRows), "n-gram embedding layout");
+  if (inTree) requireBytes(tree, uint64_t{rows.rows} * sizeof(PloufTreeRow), "n-gram embedding tree rows");
+  requireBytes(layout, uint64_t{rows.sequences} * sizeof(PloufLaneRows), "n-gram embedding layout");
   requireBytes(convolutionInput, bfloat16Rows(shape, rows.rows), "n-gram embedding convolution input");
   if (writeHistory)
     requireLaneTable(histories, rows.sequences,
@@ -174,4 +174,4 @@ void NgramEmbedding::addHash(metal::CommandGraph &graph, NgramHashBuffers buffer
             params, {groups(step.rows), 1, 1}, {kThreads, 1, 1});
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

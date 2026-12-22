@@ -4,10 +4,10 @@ set -eu
 
 completion_dir=$(CDPATH= cd -P "$(dirname "$0")" && pwd -P)
 root=$(CDPATH= cd -P "$completion_dir/../.." && pwd -P)
-# The data directory as install/paths.py reads SPLASH_DATA_DIR: ~ and ~USER
+# The data directory as install/paths.py reads PLOUF_DATA_DIR: ~ and ~USER
 # expanded, USER's home as the user database names it, and only an absolute
 # path; paths.py refuses the rest, under which nothing is installed.
-data_dir=${SPLASH_DATA_DIR-}
+data_dir=${PLOUF_DATA_DIR-}
 case $data_dir in
     '~'*)
         user=${data_dir%%/*}
@@ -30,13 +30,13 @@ if [ -n "$data_dir" ]; then
         *) models_dir= ;;
     esac
 elif [ -f "$root/release.json" ]; then
-    models_dir="$HOME/Library/Application Support/Splash/models"
+    models_dir="$HOME/Library/Application Support/Plouf/models"
 else
     models_dir="$root/install/models"
 fi
 
 {
-    # The models Splash suggests, the MODEL field of each row.
+    # The models Plouf suggests, the MODEL field of each row.
     if [ -r "$root/install/suggested-models.tsv" ]; then
         awk -F '\t' '!/^#/ { print $1 }' "$root/install/suggested-models.tsv"
     fi
@@ -51,9 +51,9 @@ fi
             printf '%s/%s\n' "${owner_directory##*/}" "$repository"
         done
     fi
-} | SPLASH_COMPLETION_PREFIX=${1-} LC_ALL=C awk '
+} | PLOUF_COMPLETION_PREFIX=${1-} LC_ALL=C awk '
     BEGIN {
-        prefix = ENVIRON["SPLASH_COMPLETION_PREFIX"]
+        prefix = ENVIRON["PLOUF_COMPLETION_PREFIX"]
         component = "^[A-Za-z0-9_]([A-Za-z0-9._-]*[A-Za-z0-9_])?$"
         variant = "^[A-Za-z0-9][A-Za-z0-9._-]*$"
     }

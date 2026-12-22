@@ -888,7 +888,7 @@ test-engine-metal: $(TEST_METAL_TARGETS)
 	$(METAL_TEST_ENV) $(TEST_GGUF_DEQUANT) $(TEST_GGUF_DEQUANT_LIB)
 	$(METAL_TEST_ENV) $(TEST_GGUF_ROTATION) $(LIB)
 	$(METAL_TEST_ENV) $(TEST_GGUF_PROJECTION) $(TEST_PRODUCTION_LIB)
-	GGUF_PROJECTION_ONLY=prefill SPLASH_TEST_FORMATS=af8g32 $(TEST_GGUF_PROJECTION) $(TEST_PRODUCTION_LIB)
+	GGUF_PROJECTION_ONLY=prefill PLOUF_TEST_FORMATS=af8g32 $(TEST_GGUF_PROJECTION) $(TEST_PRODUCTION_LIB)
 	$(METAL_TEST_ENV) $(TEST_TRELLIS) $(LIB)
 	$(METAL_TEST_ENV) $(TEST_TRELLIS_LINEAR) $(LIB)
 	$(METAL_TEST_ENV) $(TEST_TRELLIS_MOE) $(LIB)
@@ -981,9 +981,9 @@ test-engine-metal: $(TEST_METAL_TARGETS)
 # vision, whose default checks alone fit only up to about 7700M of experts
 # (docs/validate.md). Without --ple-memory the oracle loads
 # Qwen3.8-Flash-Next's PLE table whole (the weights then need 37555 MiB, M6
-# 11-03) where splash serve streams it; 237M is the row cache splash serve
+# 11-03) where plouf serve streams it; 237M is the row cache plouf serve
 # gives it on the M6. Qwen4-35B-A3B's runs take --ple-memory 198M, about the
-# row cache splash serve gives its 10986 MiB table (199 MiB, docs/validate.md).
+# row cache plouf serve gives its 10986 MiB table (199 MiB, docs/validate.md).
 ORACLE_ARGS ?=
 # The lanes of the oracle's batched and sibling runs: by default eight, the
 # most a step holds on the decode tiles; up to the runtime's 64 where the
@@ -1287,16 +1287,16 @@ METAL_TSAN_CXXFLAGS := $(ENGINE_SANITIZER_CXXFLAGS) -fsanitize=thread
 METAL_TSAN_TEST_ENV := $(TSAN_TEST_ENV):suppressions=dev/tests/engine/metal_tsan_suppressions.txt
 .PHONY: test-sanitizers-metal
 test-sanitizers-metal:
-	$(MAKE) --no-print-directory -f "$(SPLASH_MAKEFILE)" BUILD=$(METAL_TSAN_BUILD) \
+	$(MAKE) --no-print-directory -f "$(PLOUF_MAKEFILE)" BUILD=$(METAL_TSAN_BUILD) \
 		ENGINE_CXXFLAGS='$(METAL_TSAN_CXXFLAGS)' ENGINE_TEST_CXXFLAGS='$(METAL_TSAN_CXXFLAGS)' \
-		$(METAL_TSAN_BUILD)/splash.metallib $(METAL_TSAN_BUILD)/host-step.metallib \
+		$(METAL_TSAN_BUILD)/plouf.metallib $(METAL_TSAN_BUILD)/host-step.metallib \
 		$(METAL_TSAN_BUILD)/engine-tests/kv-block-cache $(METAL_TSAN_BUILD)/engine-tests/kv-history-stream \
 		$(METAL_TSAN_BUILD)/engine-tests/expert-store $(METAL_TSAN_BUILD)/engine-tests/metal-backend \
 		$(METAL_TSAN_BUILD)/engine-tests/kv-page-tier \
 		$(METAL_TSAN_BUILD)/engine-tests/metal-backend.metallib $(METAL_TSAN_BUILD)/engine-tests/host-step.metallib
-	$(METAL_TSAN_TEST_ENV) $(METAL_TSAN_BUILD)/engine-tests/kv-block-cache $(METAL_TSAN_BUILD)/splash.metallib
-	$(METAL_TSAN_TEST_ENV) $(METAL_TSAN_BUILD)/engine-tests/kv-history-stream $(METAL_TSAN_BUILD)/splash.metallib
-	$(METAL_TSAN_TEST_ENV) $(METAL_TSAN_BUILD)/engine-tests/expert-store $(METAL_TSAN_BUILD)/splash.metallib
+	$(METAL_TSAN_TEST_ENV) $(METAL_TSAN_BUILD)/engine-tests/kv-block-cache $(METAL_TSAN_BUILD)/plouf.metallib
+	$(METAL_TSAN_TEST_ENV) $(METAL_TSAN_BUILD)/engine-tests/kv-history-stream $(METAL_TSAN_BUILD)/plouf.metallib
+	$(METAL_TSAN_TEST_ENV) $(METAL_TSAN_BUILD)/engine-tests/expert-store $(METAL_TSAN_BUILD)/plouf.metallib
 	$(METAL_TSAN_TEST_ENV) $(METAL_TSAN_BUILD)/engine-tests/kv-page-tier \
 		$(METAL_TSAN_BUILD)/engine-tests/metal-backend.metallib
 	$(METAL_TSAN_TEST_ENV) $(METAL_TSAN_BUILD)/engine-tests/metal-backend \

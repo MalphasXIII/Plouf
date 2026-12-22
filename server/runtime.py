@@ -1,4 +1,4 @@
-"""Thin multiplexed subprocess client for the Splash native protocol.
+"""Thin multiplexed subprocess client for the Plouf native protocol.
 
 The native scheduler owns execution. Calls accepted under ``pending_limit``
 are written directly to the child; the Python executor handles CPU grammar masks.
@@ -618,11 +618,11 @@ class MultiplexedRuntime:
         # Native cancellation frees a request slot before its CPU mask job
         # necessarily finishes. Bound queued + running jobs independently.
         self._mask_slots = threading.BoundedSemaphore(pending_limit)
-        self._mask_executor = _ProviderPool("splash-mask", mask_workers)
+        self._mask_executor = _ProviderPool("plouf-mask", mask_workers)
         # A cancelled request can leave a decode running after it freed
         # its admission slot. Bound such work without blocking the reader.
         self._pixel_slots = threading.BoundedSemaphore(pending_limit)
-        self._pixel_executor = _ProviderPool("splash-image-pixels")
+        self._pixel_executor = _ProviderPool("plouf-image-pixels")
 
         self._state_lock = threading.RLock()
         self._write_lock = threading.Lock()
@@ -671,7 +671,7 @@ class MultiplexedRuntime:
         self._request_ids = itertools.count(1)
         self._status_ids = itertools.count(1)
         self._crash_trace = CrashTraceRing(
-            self._command, enabled=os.environ.get("SPLASH_CRASH_TRACE") == "1"
+            self._command, enabled=os.environ.get("PLOUF_CRASH_TRACE") == "1"
         )
         # Called once an engine that reached Ready has failed for any reason
         # but close() (FailureListener). It runs, without locks, on the
@@ -709,7 +709,7 @@ class MultiplexedRuntime:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             bufsize=0,
-            env=dict(os.environ, SPLASH_ENGINE_STOPPED_BY_PARENT="1"),
+            env=dict(os.environ, PLOUF_ENGINE_STOPPED_BY_PARENT="1"),
         )
 
     @property
@@ -1107,7 +1107,7 @@ class MultiplexedRuntime:
                     threading.Thread(
                         target=self._run_startup_attempt,
                         args=(attempt,),
-                        name="splash-native-startup",
+                        name="plouf-native-startup",
                         daemon=True,
                     ).start()
                 except RuntimeError as error:
@@ -1235,7 +1235,7 @@ class MultiplexedRuntime:
             failure = (
                 EngineLaunchFailed(
                     "native engine executable is missing; the installation may "
-                    "have been upgraded or removed. Start Splash again from the "
+                    "have been upgraded or removed. Start Plouf again from the "
                     "current installation"
                 )
                 if isinstance(error, FileNotFoundError)
@@ -1285,7 +1285,7 @@ class MultiplexedRuntime:
                 reader = threading.Thread(
                     target=self._reader_loop,
                     args=(process, generation),
-                    name=f"splash-native-reader-{generation}",
+                    name=f"plouf-native-reader-{generation}",
                     daemon=True,
                 )
                 reader.start()
@@ -1464,7 +1464,7 @@ class MultiplexedRuntime:
             threading.Thread(
                 target=self._probe_liveness,
                 args=(generation, self._generation_failed),
-                name="splash-native-liveness",
+                name="plouf-native-liveness",
                 daemon=True,
             ).start()
         except RuntimeError as error:

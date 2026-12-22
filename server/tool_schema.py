@@ -918,7 +918,7 @@ def _schema_with_root(schema, root):
     if next(local_refs(schema), None) is None:
         return schema
     root_defs, schema_defs = _definitions(root), _definitions(schema)
-    name = "__splash_root"
+    name = "__plouf_root"
     while name in root_defs or name in schema_defs:
         name += "_"
     prefix = f"#/$defs/{name}"

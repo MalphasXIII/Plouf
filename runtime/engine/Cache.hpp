@@ -27,7 +27,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // What a prompt's KV blocks are cached under beside its tokens: the images
 // its rows depend on and its request's cache salt (blockIdentity).
@@ -2303,4 +2303,4 @@ private:
   std::function<void()> completionNotifier_;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

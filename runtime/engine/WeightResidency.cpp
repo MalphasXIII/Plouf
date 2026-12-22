@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 WeightResidency::WeightResidency(WeightResidencyConfig config) : config_(std::move(config)) {
   if (!config_.weights || !config_.admit)
@@ -79,4 +79,4 @@ WeightsSnapshot WeightResidency::snapshot() const noexcept {
           restoringSince_.has_value(), restores_, failures_};
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

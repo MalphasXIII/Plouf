@@ -21,9 +21,9 @@
 
 namespace {
 
-using namespace splash::ops::ane_ffn;
-using splash::test::rejects;
-using splash::test::require;
+using namespace plouf::ops::ane_ffn;
+using plouf::test::rejects;
+using plouf::test::require;
 
 bool near(double got, double expected) { return std::abs(got - expected) <= 1e-9 * std::max(1.0, std::abs(expected)); }
 
@@ -373,8 +373,8 @@ Readers settling(double first) {
 // gain; read beside them, 328.2 and 180.2 ms against 470, whose fit puts the units it chooses under half the GPU
 // alone's layer.
 void testSharesAreTimedBesideTheirGpuAlone() {
-  const Timings settled = splash::ops::ane_ffn::time(34, 2048, settling(352.9), 32),
-                steady = splash::ops::ane_ffn::time(34, 2048, settling(470.0), 32);
+  const Timings settled = plouf::ops::ane_ffn::time(34, 2048, settling(352.9), 32),
+                steady = plouf::ops::ane_ffn::time(34, 2048, settling(470.0), 32);
   const auto same = [](const Timing &a, const Timing &b) {
     return near(a.share, b.share) && near(a.gpu, b.gpu) && near(a.split, b.split) && near(a.alone, b.alone);
   };
@@ -386,7 +386,7 @@ void testSharesAreTimedBesideTheirGpuAlone() {
   const std::optional<uint32_t> units = choose(model, settled.gpuAlone, 34, 33);
   require(units && model(*units / 34.0) < 0.5 * settled.gpuAlone,
           "the settled timings chose " + (units ? std::to_string(*units) : "no") + " units");
-  const Timing alone = splash::ops::ane_ffn::time(20, 34, 2048, settling(352.9));
+  const Timing alone = plouf::ops::ane_ffn::time(20, 34, 2048, settling(352.9));
   require(near(alone.split, 180.2) && near(alone.alone, 470.0), "a split of given units was timed apart from its GPU alone");
 }
 
@@ -395,7 +395,7 @@ std::vector<uint32_t> timedUnits(uint32_t units, uint32_t limited) {
   auto loaded = std::make_shared<std::vector<uint32_t>>();
   const Readers readers{[loaded](uint32_t aneUnits, bool) { loaded->push_back(aneUnits); }, [] { return 1.0; },
                         [](uint32_t) { return 1.0; }, [](uint32_t, double) { return 1.0; }};
-  static_cast<void>(splash::ops::ane_ffn::time(units, 2048, readers, limited));
+  static_cast<void>(plouf::ops::ane_ffn::time(units, 2048, readers, limited));
   return *loaded;
 }
 

@@ -20,7 +20,7 @@
 // command's `sequences` sequences of its `rows` rows: `taps` taps `dilation`
 // rows apart, whose history is the (taps - 1) * dilation rows before a
 // sequence's first. Sequence s's rows are entry s of the command's layout
-// (SplashLaneRows, metal/abi/VerifyTree.h): a prompt chunk's sequences' as its
+// (PloufLaneRows, metal/abi/VerifyTree.h): a prompt chunk's sequences' as its
 // host writes them, a verify step's lanes' as its proposer does.
 // ngram_embedding_conv writes each sequence's history after its rows when
 // write_history is set; ngram_embedding_history writes the history after a
@@ -50,7 +50,7 @@ static_assert(sizeof(NgramEmbeddingParams) == 36,
 // The table rows (the n-gram hash, model/Qwen4Steps.hpp qwen4PleRows) of each
 // of `lanes` lanes' rows of a verify step of `rows` rows on the GPU
 // (ngram_embedding_hash), and none past them: lane l's rows as the step's
-// proposer lays them out (SplashLaneRows, metal/abi/VerifyTree.h), each row's
+// proposer lays them out (PloufLaneRows, metal/abi/VerifyTree.h), each row's
 // from its token and the ngram - 1 tokens before it on its path, its tree
 // row's parents' and then the tokens before the lane's first row, nearest
 // first (NGRAM_EMBEDDING_NONE for none), and a row of no lane's lane 0's

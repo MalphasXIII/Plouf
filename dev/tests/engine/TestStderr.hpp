@@ -11,7 +11,7 @@
 #include <sstream>
 #include <string>
 
-namespace splash::test {
+namespace plouf::test {
 
 // What `write` puts on stderr. Stderr comes back however `write` ends, so a
 // check that fails inside it still reports.
@@ -40,4 +40,4 @@ inline std::string capturedStderr(const std::function<void()> &write) {
   return text.str();
 }
 
-} // namespace splash::test
+} // namespace plouf::test

@@ -1,4 +1,4 @@
-// Times Splash's production attention kernels on one layer of Page32 KV
+// Times Plouf's production attention kernels on one layer of Page32 KV
 // across cache lengths, for prefill chunks (2048 rows, or each of --rows), and
 // a decode step's lanes (8 rows a lane, or each of --verify-rows up to a lane's
 // 16; one and four lanes). Each case builds the same
@@ -115,8 +115,8 @@
 
 namespace {
 
-using namespace splash;
-using namespace splash::ops;
+using namespace plouf;
+using namespace plouf::ops;
 
 using test::AttentionFixture;
 using test::AttentionFixturePlan;
@@ -124,9 +124,9 @@ using test::AttentionShape;
 using test::HostKvExtents;
 using test::moveBlock;
 
-constexpr uint32_t kMaximumLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
-constexpr uint32_t kVerifyRows = splash::ops::kNarrowLaneRows;
-constexpr uint32_t kPrefillRows = SPLASH_PREFILL_TOKEN_BUDGET;
+constexpr uint32_t kMaximumLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
+constexpr uint32_t kVerifyRows = plouf::ops::kNarrowLaneRows;
+constexpr uint32_t kPrefillRows = PLOUF_PREFILL_TOKEN_BUDGET;
 
 // The swept attention layer is the second of the extents' two.
 constexpr uint32_t kLayer = 1;
@@ -134,7 +134,7 @@ constexpr uint32_t kLayer = 1;
 constexpr uint32_t kModelLayers27b = 16, kModelLayers35b = 10, kModelLayers122b = 12, kModelLayersFn = 12, kModelLayersQ4 = 10,
                    kModelLayersFlint = 49, kModelLayersInkling = 48, kModelLayersMuseFull = 13;
 // Qwen3.8-Flash-Next's QSA: the indexer's top_k of 2048 tokens in blocks of 4.
-constexpr uint32_t kQsaTopBlocks = 512, kQsaBlockTokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+constexpr uint32_t kQsaTopBlocks = 512, kQsaBlockTokens = PLOUF_ATTENTION_BLOCK_TOKENS;
 // --qsa overlapping: the blocks a tile's rows choose theirs from, three times
 // a row's, which makes unions of about 1,500 blocks, those Flash-Next's
 // verify steps make at 126K-252K tokens of real text and code.
@@ -348,17 +348,17 @@ QsaIndexer qsaIndexer(metal::MetalBackend &backend, const AttentionFixturePlan &
     static_cast<float *>(result.key.contents())[value] = noise(value, 4);
   result.norm = sharedBuffer<float>(backend, D, "attention-sweep-indexer-norm");
   std::fill_n(static_cast<float *>(result.norm.contents()), D, 1.0f);
-  result.inverseFrequencies = sharedBuffer<float>(backend, SPLASH_TARGET_ROPE_PAIRS, "attention-sweep-frequencies");
+  result.inverseFrequencies = sharedBuffer<float>(backend, PLOUF_TARGET_ROPE_PAIRS, "attention-sweep-frequencies");
   auto *frequencies = static_cast<float *>(result.inverseFrequencies.contents());
-  for (uint32_t pair = 0; pair < SPLASH_TARGET_ROPE_PAIRS; ++pair)
-    frequencies[pair] = std::pow(10'000'000.0f, -float(pair) / SPLASH_TARGET_ROPE_PAIRS);
-  result.ropeCos = sharedBuffer<float>(backend, uint64_t{laneRows} * SPLASH_TARGET_ROPE_PAIRS, "attention-sweep-cos");
-  result.ropeSin = sharedBuffer<float>(backend, uint64_t{laneRows} * SPLASH_TARGET_ROPE_PAIRS, "attention-sweep-sin");
+  for (uint32_t pair = 0; pair < PLOUF_TARGET_ROPE_PAIRS; ++pair)
+    frequencies[pair] = std::pow(10'000'000.0f, -float(pair) / PLOUF_TARGET_ROPE_PAIRS);
+  result.ropeCos = sharedBuffer<float>(backend, uint64_t{laneRows} * PLOUF_TARGET_ROPE_PAIRS, "attention-sweep-cos");
+  result.ropeSin = sharedBuffer<float>(backend, uint64_t{laneRows} * PLOUF_TARGET_ROPE_PAIRS, "attention-sweep-sin");
   for (uint32_t row = 0; row < laneRows; ++row)
-    for (uint32_t pair = 0; pair < SPLASH_TARGET_ROPE_PAIRS; ++pair) {
+    for (uint32_t pair = 0; pair < PLOUF_TARGET_ROPE_PAIRS; ++pair) {
       const float angle = float(plan.histories[row / rows] + row % rows) * frequencies[pair];
-      static_cast<float *>(result.ropeCos.contents())[row * SPLASH_TARGET_ROPE_PAIRS + pair] = std::cos(angle);
-      static_cast<float *>(result.ropeSin.contents())[row * SPLASH_TARGET_ROPE_PAIRS + pair] = std::sin(angle);
+      static_cast<float *>(result.ropeCos.contents())[row * PLOUF_TARGET_ROPE_PAIRS + pair] = std::cos(angle);
+      static_cast<float *>(result.ropeSin.contents())[row * PLOUF_TARGET_ROPE_PAIRS + pair] = std::sin(angle);
     }
   result.queries = sharedBuffer<uint16_t>(backend, uint64_t{laneRows} * H * D, "attention-sweep-indexer-queries");
   result.keys = sharedBuffer<uint16_t>(backend, uint64_t{laneRows} * D, "attention-sweep-indexer-keys");
@@ -412,7 +412,7 @@ QsaBlocks qsaBlocks(metal::MetalBackend &backend, const AttentionFixturePlan &pl
 // --located: each listed block of the lanes' complete pages moves from the
 // fixture's pool to a block cache of the pool's layout and extents, at a
 // shuffled place (moveBlock), where the attention reads it through its
-// location; a block of the page its rows write stays SPLASH_ATTENTION_PAGED.
+// location; a block of the page its rows write stays PLOUF_ATTENTION_PAGED.
 // A block that more than one of a lane's lists holds (its tiles' parts) moves
 // once and every such list reads it there, as the hot block cache places a
 // block once a resolve (model::KvBlockCache::resolve): a second move would
@@ -431,7 +431,7 @@ void locate(metal::MetalBackend &backend, AttentionFixture &fixture, QsaBlocks &
   std::iota(cachePages.begin(), cachePages.end(), 0U);
   std::iota(slots.begin(), slots.end(), 0U);
   std::shuffle(slots.begin(), slots.end(), std::mt19937(1));
-  qsa.blocks.locationPages = sharedBuffer<SplashKvPage>(backend, cachePages.size(), "attention-sweep-cache-pages");
+  qsa.blocks.locationPages = sharedBuffer<PloufKvPage>(backend, cachePages.size(), "attention-sweep-cache-pages");
   qsa.cache->writeTable(cachePages, qsa.blocks.locationPages);
   qsa.blocks.locations = sharedBuffer<uint32_t>(backend, uint64_t{qsa.lists} * stride, "attention-sweep-locations");
   auto *locations = static_cast<uint32_t *>(qsa.blocks.locations.contents());
@@ -440,10 +440,10 @@ void locate(metal::MetalBackend &backend, AttentionFixture &fixture, QsaBlocks &
   std::map<std::pair<uint32_t, uint32_t>, uint32_t> moved;
   for (uint32_t list = 0; list < qsa.lists; ++list)
     for (uint32_t entry = 0, lane = list / laneLists; entry < counts[list]; ++entry) {
-      const uint32_t block = lists[uint64_t{list} * stride + entry] >> SPLASH_ATTENTION_BLOCK_ROW_BITS;
+      const uint32_t block = lists[uint64_t{list} * stride + entry] >> PLOUF_ATTENTION_BLOCK_ROW_BITS;
       uint32_t &location = locations[uint64_t{list} * stride + entry];
       if ((block / pageBlocks + 1) * kv::kPageTokens > plan.histories[lane]) {
-        location = SPLASH_ATTENTION_PAGED;
+        location = PLOUF_ATTENTION_PAGED;
         continue;
       }
       const auto [place, first] = moved.try_emplace({lane, block}, 0U);
@@ -585,7 +585,7 @@ RelativeCase relativeCase(metal::MetalBackend &backend, const AttentionFixture &
           bfloat16(noise(row * RelativeAttention::kProjectionWidth + column, 5));
   fillNoise(result.rows.keys, kvElements, 6, 1.0f);
   fillNoise(result.rows.values, kvElements, 7, 1.0f);
-  constexpr uint32_t states = SPLASH_RELATIVE_ATTENTION_STATES;
+  constexpr uint32_t states = PLOUF_RELATIVE_ATTENTION_STATES;
   result.weights = {sharedBuffer<float>(backend, RelativeAttention::kQueryHeads * RelativeAttention::kHeadDimension,
                                         "inkling-query-scale"),
                     sharedBuffer<float>(backend, RelativeAttention::kQueryHeads * states, "inkling-relative-scale"),
@@ -594,7 +594,7 @@ RelativeCase relativeCase(metal::MetalBackend &backend, const AttentionFixture &
               1.0f);
   std::fill_n(contents<float>(result.weights.relativeScale), RelativeAttention::kQueryHeads * states, 1.0f);
   // A bias of bf16 values, as Inkling-2-Mini's are.
-  std::vector<float> bias(uint64_t{SPLASH_RELATIVE_ATTENTION_EXTENT} * states);
+  std::vector<float> bias(uint64_t{PLOUF_RELATIVE_ATTENTION_EXTENT} * states);
   for (uint32_t index = 0; index < bias.size(); ++index)
     bias[index] = std::bit_cast<float>(uint32_t{bfloat16(0.5f * noise(index, 8))} << 16);
   result.weights.bias.low = RelativeAttention::writeBiasTable(
@@ -613,7 +613,7 @@ RelativeCase relativeCase(metal::MetalBackend &backend, const AttentionFixture &
                       sharedBuffer<uint32_t>(backend, RelativeAttention::kCountersBytes / sizeof(uint32_t),
                                              "inkling-counters")};
   std::memset(result.workspace.counters.contents(), 0, result.workspace.counters.sizeBytes());
-  const SplashKvLayer layer = fixture.pool().layer(plan.geometry.layer);
+  const PloufKvLayer layer = fixture.pool().layer(plan.geometry.layer);
   const std::vector<AttentionHistory> histories(plan.lanes, {layer});
   if (attention.storesApart())
     RelativeAttention::addStore(result.graph, result.rows, layer, fixture.pageTables(), sequences, fixture.rows(), layout);
@@ -811,13 +811,13 @@ int main(int argc, const char *argv[]) {
       else if (option == "--rows")
         prefillRows = parseList(value, 1, kPrefillRows, option);
       else if (option == "--verify-rows")
-        verifyRows = parseList(value, 1, SPLASH_TARGET_VERIFY_ROWS, option);
+        verifyRows = parseList(value, 1, PLOUF_TARGET_VERIFY_ROWS, option);
       else if (option == "--lane-rows")
-        laneRows = parseList(value, 1, SPLASH_TARGET_VERIFY_ROWS, option);
+        laneRows = parseList(value, 1, PLOUF_TARGET_VERIFY_ROWS, option);
       else if (option == "--repeat")
         repeat = parseCount(value, 1, std::numeric_limits<uint32_t>::max(), option);
       else if (option == "--extent-pages")
-        extentPages = parseCount(value, 1, SPLASH_KV_PAGE_INDEX_MASK, option);
+        extentPages = parseCount(value, 1, PLOUF_KV_PAGE_INDEX_MASK, option);
       else if (option == "--kv-format") {
         const std::optional<kv::Format> parsed = kv::parseFormat(value);
         if (!parsed) throw std::invalid_argument("--kv-format takes " + kv::formatChoices());

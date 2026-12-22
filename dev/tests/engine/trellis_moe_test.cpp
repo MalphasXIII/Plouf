@@ -30,8 +30,8 @@
 // (moe_trellis_load) against the fixture's oQh v2 words. The reference decodes with OqhFixture.hpp's, apart from the
 // kernels' trellis_bytes.
 namespace {
-using namespace splash;
-using namespace splash::ops;
+using namespace plouf;
+using namespace plouf::ops;
 using test::require;
 
 template <typename Params> Params paramsOf(const metal::ComputeDispatch &dispatch) {
@@ -229,10 +229,10 @@ MoeBuffers buffersFor(metal::MetalBackend &backend, const MoePlan &plan, uint32_
   b.output = buffer(uint64_t{rows} * hidden * 2);
   if (lanes) {
     b.lanes = lanes;
-    b.laneRows = buffer(lanes * sizeof(SplashLaneRows));
+    b.laneRows = buffer(lanes * sizeof(PloufLaneRows));
     // Lanes of 14 rows, packed from row 0 as the selector lays them out, and after them two rows of no lane a lane.
     for (uint32_t lane = 0; lane < lanes; ++lane)
-      static_cast<SplashLaneRows *>(b.laneRows.contents())[lane] = {lane * 14, 14};
+      static_cast<PloufLaneRows *>(b.laneRows.contents())[lane] = {lane * 14, 14};
   }
   for (const MoeScratchField &field : kMoeScratchFields)
     if (const auto bytes = plan.workspace().*field.bytes) b.scratch.*field.buffer = buffer(bytes);
@@ -448,7 +448,7 @@ std::vector<uint32_t> check(metal::MetalBackend &backend, const Block &block, ui
 // wider pass's inputs with a block sum, a gate and an up row, and a down row.
 void checkArena(const metal::MetalBackend &backend) {
   const ExecutionPlans plans(backend.capabilities(), Int8Activations::On);
-  constexpr uint32_t maximum = SPLASH_MAXIMUM_BATCH_WIDTH * SPLASH_TARGET_VERIFY_ROWS;
+  constexpr uint32_t maximum = PLOUF_MAXIMUM_BATCH_WIDTH * PLOUF_TARGET_VERIFY_ROWS;
   constexpr auto router = QuantizedSegment::kFloat32;
   MoeShape shape{2048, 256, 8, 512};
   shape.trellisExperts = true;
@@ -470,8 +470,8 @@ void checkArena(const metal::MetalBackend &backend) {
   for (uint32_t rows : {64u, 65u, 128u, 255u, 256u, 257u, 2048u})
     require(holds(plans.moe(shape, router, rows, StepKind::Prefill).workspace(), rows),
             "a trellis prefill plan holds its routes' rows");
-  require(holds(plans.moeWorkspace(shape, router, SPLASH_PREFILL_TOKEN_BUDGET, StepKind::Prefill),
-                SPLASH_PREFILL_TOKEN_BUDGET),
+  require(holds(plans.moeWorkspace(shape, router, PLOUF_PREFILL_TOKEN_BUDGET, StepKind::Prefill),
+                PLOUF_PREFILL_TOKEN_BUDGET),
           "the prefill arena holds its most routes' rows");
 }
 

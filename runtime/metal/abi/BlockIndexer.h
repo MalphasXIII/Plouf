@@ -19,7 +19,7 @@
 // masks (metal/abi/PagedAttention.h); `top_blocks` blocks per query row past
 // which the row attends sparsely. The layer's index holds the pooled key of
 // every complete block (bf16 [dimension]): a lane's index table holds an
-// entry per logical page (SplashKvPage), the page's blocks' keys
+// entry per logical page (PloufKvPage), the page's blocks' keys
 // `index_offset` bytes into the index plane the entry names, after those
 // of the pages before it (ops::BlockIndex). A block pools the raw keys of
 // its tokens: a step's rows' (bf16 [row][dimension], which the project
@@ -31,8 +31,8 @@
 // A prompt's rows are committed as they run: the blocks they complete go into
 // the index, from which every row scores them. A verify step's lane is a
 // block of rows from its anchor, a tree (metal/abi/VerifyTree.h) whose rows'
-// lanes and places the step's proposer writes on the device (SplashLaneRows,
-// SplashTreeRow): a row's position is the anchor's plus its depth, so
+// lanes and places the step's proposer writes on the device (PloufLaneRows,
+// PloufTreeRow): a row's position is the anchor's plus its depth, so
 // siblings share positions, and a block one of its rows completes holds that
 // row's path's tokens. Such a row keeps the block's pooled key as its own,
 // its block key (bf16 [row][dimension], block_indexer_pool_tree); a row
@@ -42,7 +42,7 @@
 // (block_indexer_commit).
 #define BLOCK_INDEXER_DIMENSION 128u
 #define BLOCK_INDEXER_HEADS 4u
-#define BLOCK_INDEXER_BLOCK SPLASH_ATTENTION_BLOCK_TOKENS
+#define BLOCK_INDEXER_BLOCK PLOUF_ATTENTION_BLOCK_TOKENS
 #define BLOCK_INDEXER_PENDING (BLOCK_INDEXER_BLOCK - 1u)
 // The score kernels' tiles, a threadgroup of BLOCK_INDEXER_SCORE_THREADS
 // threads each, over a run of steps of BLOCK_INDEXER_SCORE_BLOCKS blocks: a
@@ -70,14 +70,14 @@
   (BLOCK_INDEXER_SELECT_CANDS_OFFSET + BLOCK_INDEXER_SELECT_MAX_CANDIDATES * 8u)
 // How far past a row's own tail block the block lists of the tile that holds
 // it read its bitmap (attention_block_lists, metal/abi/PagedAttention.h): a
-// tile of at most SPLASH_ATTENTION_BLOCK_ROW_BITS rows lists up to its last
+// tile of at most PLOUF_ATTENTION_BLOCK_ROW_BITS rows lists up to its last
 // row's tail, at most this many blocks past any of its rows'. The select
 // writes a row's bitmap that far.
 #define BLOCK_INDEXER_TILE_SLACK \
-  ((SPLASH_ATTENTION_BLOCK_ROW_BITS - 1u + BLOCK_INDEXER_BLOCK - 1u) / BLOCK_INDEXER_BLOCK)
+  ((PLOUF_ATTENTION_BLOCK_ROW_BITS - 1u + BLOCK_INDEXER_BLOCK - 1u) / BLOCK_INDEXER_BLOCK)
 // The projection of a command's `sequences` sequences' rows of its `rows`
 // rows (block_indexer_project): sequence s's rows are entry s of the
-// command's layout (SplashLaneRows), a prompt chunk's sequences' as its host
+// command's layout (PloufLaneRows), a prompt chunk's sequences' as its host
 // writes them or a verify step's lanes' as its proposer does.
 struct BlockIndexerProjectParams {
   uint32_t sequences;
@@ -124,8 +124,8 @@ static_assert(sizeof(BlockIndexerSequenceParams) == 36,
 // states, the score their index tables, through its lane table.
 struct BlockIndexerTreeParams {
   uint32_t lanes;
-  uint32_t first_position[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t counts[SPLASH_MAXIMUM_BATCH_WIDTH];
+  uint32_t first_position[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t counts[PLOUF_MAXIMUM_BATCH_WIDTH];
   uint32_t lane_records;
   uint32_t pending_offset;
   uint32_t top_blocks;
@@ -136,7 +136,7 @@ struct BlockIndexerTreeParams {
   uint32_t select_shards;
 };
 
-static_assert(sizeof(BlockIndexerTreeParams) == 36 + 8 * SPLASH_MAXIMUM_BATCH_WIDTH,
+static_assert(sizeof(BlockIndexerTreeParams) == 36 + 8 * PLOUF_MAXIMUM_BATCH_WIDTH,
               "block indexer tree parameters are the same size on both sides");
 
 // A verify step's projection and pool in one dispatch
@@ -177,10 +177,10 @@ struct BlockIndexerCommitParams {
   uint32_t index_layer_bytes;
   uint32_t fold_rows;
   uint32_t pending_offset;
-  uint32_t first_position[SPLASH_MAXIMUM_BATCH_WIDTH];
+  uint32_t first_position[PLOUF_MAXIMUM_BATCH_WIDTH];
 };
 
-static_assert(sizeof(BlockIndexerCommitParams) == 20 + 4 * SPLASH_MAXIMUM_BATCH_WIDTH,
+static_assert(sizeof(BlockIndexerCommitParams) == 20 + 4 * PLOUF_MAXIMUM_BATCH_WIDTH,
               "block indexer commit parameters are the same size on both sides");
 
 // One block to pool: its first token's logical position and RoPE position

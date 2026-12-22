@@ -154,7 +154,7 @@ inline std::vector<test_gguf::Key> museGlimmerMetadata(const model::MuseGlimmerL
 // Writes a muse-glimmer GGUF of the tensors declaring the layout.
 inline void writeMuseGlimmerGguf(const std::filesystem::path &path, const std::vector<Tensor> &tensors,
                                  const model::MuseGlimmerLayout &layout) {
-  splash::test::writeFile(path, test_gguf::file(museGlimmerMetadata(layout), tensors));
+  plouf::test::writeFile(path, test_gguf::file(museGlimmerMetadata(layout), tensors));
 }
 
 } // namespace gguf_fixtures

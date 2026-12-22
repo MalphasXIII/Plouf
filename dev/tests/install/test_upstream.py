@@ -74,7 +74,7 @@ from dev.tests.installer_fixtures import (
 from install import assembly, families, hub, models, paths, upstream
 
 CHECK_VISION = upstream.check_vision  # the engine's, which tests stand in for
-# The engine's refusal of a model of no family Splash serves, naming what
+# The engine's refusal of a model of no family Plouf serves, naming what
 # tells it apart.
 UNSUPPORTED = (
     "no supported model has this architecture [(]{}[)]; "
@@ -1163,14 +1163,14 @@ class UpstreamTest(unittest.TestCase):
             self.assertEqual(fake.requests, [(model, None)])
             self.assertEqual(fake.downloads, [f"{model}/config.json"])
 
-    def test_only_a_splash_manifest_is_refused_as_a_package(self):
+    def test_only_a_plouf_manifest_is_refused_as_a_package(self):
         def target(root):
             mlx_target(root, DENSE)
             (root / "manifest.json").write_text(json.dumps({"name": "a tool's file"}))
 
         fake = fake_hub(self, self.cache)
         fake.publish(MODEL, "b" * 40, target)
-        package = {"format": {"name": "splash-packed-q4"}}
+        package = {"format": {"name": "plouf-packed-q4"}}
         fake.publish(
             "someone/package",
             "c" * 40,
@@ -1186,20 +1186,20 @@ class UpstreamTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(
             models.ModelError,
-            "someone/package is a Splash package, which Splash no longer loads; "
-            "serve the MLX model of its family instead: splash serve --model "
+            "someone/package is a Plouf package, which Plouf no longer loads; "
+            "serve the MLX model of its family instead: plouf serve --model "
             "mlx-community/Qwen3.8-27B-4bit",
         ):
             self.prepare(selection(self.root, "someone/package", language_only=False))
         self.assertFalse(selection(self.root, "someone/package").link.exists())
 
-    def test_an_installed_splash_package_is_refused_before_any_request(self):
+    def test_an_installed_plouf_package_is_refused_before_any_request(self):
         # What an earlier release installed: a link to the package's snapshot.
         chosen = selection(self.root, "someone/package", language_only=False)
         snapshot = self.cache / "models--someone--package/snapshots" / ("c" * 40)
         snapshot.mkdir(parents=True)
         (snapshot / "manifest.json").write_text(
-            json.dumps({"format": {"name": "splash-packed-q4-moe"}})
+            json.dumps({"format": {"name": "plouf-packed-q4-moe"}})
         )
         chosen.link.parent.mkdir(parents=True)
         chosen.link.symlink_to(snapshot, target_is_directory=True)
@@ -1208,16 +1208,16 @@ class UpstreamTest(unittest.TestCase):
         with self.assertRaisesRegex(
             models.ModelError,
             re.escape(
-                "someone/package is a Splash package, which Splash no longer loads "
+                "someone/package is a Plouf package, which Plouf no longer loads "
                 f"(its files in {(self.cache / 'models--someone--package').resolve()} "
                 "can be deleted); serve the MLX model of its family instead: "
-                "splash serve --model mlx-community/Qwen3.6-35B-A3B-4bit"
+                "plouf serve --model mlx-community/Qwen3.6-35B-A3B-4bit"
             ),
         ):
             self.prepare(chosen)
         self.assertEqual((fake.requests, fake.downloads), ([], []))
 
-    def test_only_mlx_formats_splash_loads_are_accepted(self):
+    def test_only_mlx_formats_plouf_loads_are_accepted(self):
         def target(quantization):
             def build(root):
                 mlx_target(root, DENSE)
@@ -1231,7 +1231,7 @@ class UpstreamTest(unittest.TestCase):
 
         def unloaded(method):
             return (
-                f"quantization_config quant_method {method} is no method Splash "
+                f"quantization_config quant_method {method} is no method Plouf "
                 "loads: it loads checkpoints of quant_method modelopt"
             )
 
@@ -1487,7 +1487,7 @@ class UpstreamTest(unittest.TestCase):
         self.assertLess(time.monotonic() - begun, 2)
         interrupter.join()
 
-    def test_a_model_splash_cannot_serve_is_refused_before_its_vision_tower(self):
+    def test_a_model_plouf_cannot_serve_is_refused_before_its_vision_tower(self):
         # With vision or without, a model of another size with an MLX tower,
         # as Qwen3.5-4B is, is refused for what it is, before anything but
         # config.json is fetched.
@@ -1533,7 +1533,7 @@ class UpstreamTest(unittest.TestCase):
         # built before the check it runs, which refuses the command line as
         # it does any it does not take (EX_USAGE).
         fake_hub(self, self.cache)
-        missing, stale = self.root / "missing/splash", self.root / "stale/splash"
+        missing, stale = self.root / "missing/plouf", self.root / "stale/plouf"
         stale.parent.mkdir()
         stale.write_text(
             "#!/bin/sh\n"
@@ -1553,7 +1553,7 @@ class UpstreamTest(unittest.TestCase):
                 missing,
                 True,
                 f"cannot run the engine {missing} (No such file or directory); "
-                "reinstall Splash",
+                "reinstall Plouf",
             ),
             (
                 stale,
@@ -2242,7 +2242,7 @@ class UpstreamTest(unittest.TestCase):
                 )
                 with self.assertRaisesRegex(
                     models.ModelError,
-                    f"{refusal}.*; Splash does not load a tiktoken tokenizer",
+                    f"{refusal}.*; Plouf does not load a tiktoken tokenizer",
                 ):
                     self.prepare(selection(self.root, name))
         self.assertNotIn((RELEASE.repo, RELEASE.revision), fake.requests)
@@ -2291,7 +2291,7 @@ class UpstreamTest(unittest.TestCase):
         with self.assertRaisesRegex(
             models.ModelError,
             f"target repository {MODEL} holds only a tiktoken tokenizer "
-            r"\(tiktoken.model\), which Splash does not load, and no "
+            r"\(tiktoken.model\), which Plouf does not load, and no "
             "tokenizer.json at its root or in tokenizer-compat/",
         ):
             self.prepare(selection(self.root))
@@ -3043,12 +3043,12 @@ class UpstreamTest(unittest.TestCase):
             self.prepare(chosen)
             refs = sorted(
                 (
-                    self.cache / "models--mlx-community--Qwen3.8-27B-4bit/refs/splash"
+                    self.cache / "models--mlx-community--Qwen3.8-27B-4bit/refs/plouf"
                 ).glob("*/*")
             )
             self.assertEqual([ref.name for ref in refs], [commit])
             draft_refs = sorted(
-                (self.cache / hub.folder_name(DENSE.draft_repo) / "refs/splash").glob(
+                (self.cache / hub.folder_name(DENSE.draft_repo) / "refs/plouf").glob(
                     "*/*"
                 )
             )
@@ -3327,7 +3327,7 @@ class UpstreamTest(unittest.TestCase):
         app = selection(self.root / "app")
         checkout = selection(self.root / "checkout")
         self.prepare(app)
-        for ref in self.cache.glob("*/refs/splash/*/*"):
+        for ref in self.cache.glob("*/refs/plouf/*/*"):
             hub.unpin(ref)
         self.prepare(checkout)
         self.assertEqual(self.remove(checkout), 0)
@@ -3348,7 +3348,7 @@ class UpstreamTest(unittest.TestCase):
         self.prepare(app)
         apps = pin_owners(self.cache).parent / "models"
         self.assertTrue(os.path.samefile(app.models_root, apps))
-        for ref in self.cache.glob("*/refs/splash/*/*"):
+        for ref in self.cache.glob("*/refs/plouf/*/*"):
             hub.unpin(ref)
         shutil.rmtree(pin_owners(self.cache))
         self.prepare(checkout)
@@ -3379,7 +3379,7 @@ class UpstreamTest(unittest.TestCase):
                 named = selection(root.joinpath(*folders))
                 checkout = selection(root / "checkout")
                 self.prepare(named)
-                for ref in cache.glob("*/refs/splash/*/*"):
+                for ref in cache.glob("*/refs/plouf/*/*"):
                     hub.unpin(ref)
                 self.prepare(checkout)
                 self.assertEqual(self.remove(checkout), 0)
@@ -3444,7 +3444,7 @@ class UpstreamTest(unittest.TestCase):
         self.assertNotEqual(owner, earlier)
 
         def named_as_earlier():
-            for folder in self.cache.glob(f"*/refs/splash/{owner}"):
+            for folder in self.cache.glob(f"*/refs/plouf/{owner}"):
                 folder.rename(folder.with_name(earlier))
 
         named_as_earlier()
@@ -3457,7 +3457,7 @@ class UpstreamTest(unittest.TestCase):
         fake.publish(MODEL, "e" * 40, vision_target)
         self.prepare(given)
         model = "models--" + MODEL.replace("/", "--")
-        self.assertEqual(list(self.cache.glob(f"{model}/refs/splash/*/{'d' * 40}")), [])
+        self.assertEqual(list(self.cache.glob(f"{model}/refs/plouf/*/{'d' * 40}")), [])
         self.assertEqual(list(fake.snapshot(MODEL, "d" * 40).glob("*.safetensors")), [])
 
     def test_removing_a_model_takes_its_other_selections(self):
@@ -3805,7 +3805,7 @@ class UpstreamTest(unittest.TestCase):
         self.assertEqual(pinned.call_count, 2)
         self.assertEqual(pins(self.cache), expected)
         # A verified start restores lost pins.
-        for ref in self.cache.glob("*/refs/splash/*/*"):
+        for ref in self.cache.glob("*/refs/plouf/*/*"):
             ref.unlink()
         with mock.patch.object(hub, "pin", side_effect=locked):
             self.prepare(chosen)
@@ -3815,7 +3815,7 @@ class UpstreamTest(unittest.TestCase):
         fake_hub(self, self.cache)
         chosen = selection(self.root)
         self.prepare(chosen)
-        for ref in self.cache.glob("*/refs/splash/*/*"):
+        for ref in self.cache.glob("*/refs/plouf/*/*"):
             ref.unlink()
         with mock.patch.object(
             hub.os, "replace", side_effect=OSError(errno.EROFS, "read only")
@@ -4186,10 +4186,10 @@ class UpstreamTest(unittest.TestCase):
                 self.prepare(selection(self.root, revision="v2"))
         self.assertEqual(fake.requests, [])
 
-    def test_offline_install_takes_the_default_branch_another_splash_recorded(self):
-        """The Hub cache another Splash filled, such as a source checkout's,
+    def test_offline_install_takes_the_default_branch_another_plouf_recorded(self):
+        """The Hub cache another Plouf filled, such as a source checkout's,
         installs here without the Hub for the default branch, at the commit
-        that Splash recorded for it when the Hub named it; a commit installed
+        that Plouf recorded for it when the Hub named it; a commit installed
         for a --revision never stands in for it, and a branch named is still
         left to the Hub."""
         fake = fake_hub(self, self.cache)

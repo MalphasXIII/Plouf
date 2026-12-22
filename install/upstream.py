@@ -42,7 +42,7 @@ TOKENIZER_FILES = (
 )
 # Where Qwen4's release, and the checkpoints made of it, keep a transformers
 # tokenizer whole beside the tiktoken one at their root (tiktoken.model and
-# its remote code, which Splash does not run).
+# its remote code, which Plouf does not run).
 TOKENIZER_COMPAT = "tokenizer-compat/"
 # The tiktoken tokenizer of Qwen4's release, which a checkpoint made of it
 # may keep alone, without TOKENIZER_COMPAT: its family's release then serves
@@ -118,7 +118,7 @@ def companion_named(name):
     than a model: an MTP head (mtp-*.gguf, as ggml-org publishes one for each
     quant), a DFlash draft (dflash-*.gguf, as
     meta-models/Muse-Glimmer-1.5-30B-GGUF holds one beside its target), which
-    Splash does not load from a GGUF, or an importance matrix (imatrix*.gguf,
+    Plouf does not load from a GGUF, or an importance matrix (imatrix*.gguf,
     *-imatrix.gguf, or *.imatrix.gguf as mradermacher names theirs). None is
     a target."""
     stem = Path(name).stem.lower()
@@ -501,7 +501,7 @@ def split_order(names, split):
     return [parts[n][1] for n in range(1, count + 1)]
 
 
-# The weight types of the vision projectors Splash loads. A projector's
+# The weight types of the vision projectors Plouf loads. A projector's
 # precision is the first of them its tensors hold (read_projector): the type
 # of its quantized matrices where it has any, the least precise first, else
 # F16 where it holds F16 weights, else BF16, else F32.
@@ -511,7 +511,7 @@ PROJECTOR_TYPES = ("Q4_1", "Q8_0", "F16", "BF16", "F32")
 def select_vision(repo, family):
     """The name and header of the GGUF repository's vision projector for
     family's tower, chosen by content among its root GGUF files named
-    mmproj, whatever the publisher calls them: a projector Splash loads
+    mmproj, whatever the publisher calls them: a projector Plouf loads
     (read_projector) of the family's projector type (another type's, such
     as a muse-glimmer one beside a muse-glimmer-1.5 one, is passed over) and
     of a weight type the family's tower takes, preferred in its order
@@ -523,7 +523,7 @@ def select_vision(repo, family):
         try:
             header, precision, kind = read_projector(repo, name)
         except models.ModelError as error:
-            # A header Splash cannot read is no projector it loads.
+            # A header Plouf cannot read is no projector it loads.
             found.append(f"{name} ({error})")
             continue
         loads, description = projector_fit(header, precision, kind, family)
@@ -574,7 +574,7 @@ def either(names):
 
 def read_projector(repo, name):
     """The header of the GGUF name in repo; the precision of a vision
-    projector Splash loads (a clip model of BF16, F32 or F16 weights, or of
+    projector Plouf loads (a clip model of BF16, F32 or F16 weights, or of
     Q8_0 or Q4_1 matrices beside them), named by its weight types
     (PROJECTOR_TYPES), else None; and how a refusal describes it,
     ARCHITECTURE: TYPES. The tower runs in BF16 and preparation rounds no
@@ -674,7 +674,7 @@ def inspect_target(repo, variant, language_only, scratch):
     GGUF, and so does a repository without a safetensors checkpoint; a GGUF's
     configuration and headers are written into scratch. The target's text
     configuration is checked first, then its vision tower and the tower's
-    configuration, so a model Splash cannot serve is refused for that,
+    configuration, so a model Plouf cannot serve is refused for that,
     whatever its tower; a refusal of the tower alone names --language-only,
     but for a family that serves text instead (with_text_fallback)."""
 
@@ -884,7 +884,7 @@ def mlx_target(repo, language_only, scratch):
     if tiktoken and family.tokenizer_release is None:
         raise models.ModelError(
             f"target repository {repo.name} holds only a tiktoken tokenizer "
-            f"({TIKTOKEN_MODEL}), which Splash does not load, and no tokenizer.json "
+            f"({TIKTOKEN_MODEL}), which Plouf does not load, and no tokenizer.json "
             f"at its root or in {TOKENIZER_COMPAT}"
         )
     # The target's shards: those holding a tensor other than a tower's, as
@@ -954,7 +954,7 @@ def borrowed_tokenizer(repo, release, resolve):
     which is said where it is not release's."""
     pinned = dict(release.files)
     unserved = (
-        f"; Splash does not load a tiktoken tokenizer, and {repo.name} holds no "
+        f"; Plouf does not load a tiktoken tokenizer, and {repo.name} holds no "
         f"tokenizer.json at its root or in {TOKENIZER_COMPAT}"
     )
     if missing := sorted(set(pinned) - repo.files):
@@ -1120,7 +1120,7 @@ def safetensors_headers(repo, shards, scratch):
 
 
 def _validate_processor(config, family):
-    """Splash prepares images one way for each family's tower
+    """Plouf prepares images one way for each family's tower
     (server/images.py, ModelFamily.image_format): patches of its side and
     temporal slots (ImageFormat.temporal_patch: Qwen's 16 pixels in two,
     Inkling's 20 in one), merged 2x2 and normalized to [-1, 1]. A processor
@@ -1168,7 +1168,7 @@ def prepare(selection):
     assembly of the resolved commits, or a new commit installed and published
     atomically, or the verified installation when the Hub cannot answer or the
     new commit cannot be installed; and return what it did (UPDATED and the
-    other outcomes). A Splash package is refused (models.refuse_package)."""
+    other outcomes). A Plouf package is refused (models.refuse_package)."""
     kind = models.installation_kind(selection.link)
     if kind == models.PACKAGE:
         models.refuse_package(
@@ -1235,7 +1235,7 @@ def _cached_holding(selection, target):
             )
         )
         with (
-            tempfile.TemporaryDirectory(prefix="splash-target-") as scratch,
+            tempfile.TemporaryDirectory(prefix="plouf-target-") as scratch,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             try:
@@ -1385,11 +1385,11 @@ def _start_installed(selection, target, installed):
     # takes it in once the Hub answers for its commit: the Hub's listing names
     # a GGUF's projector, which downloads, where the snapshots the
     # installation links hold none. Until then, and for a repository whose
-    # tower Splash cannot serve, it serves text only.
+    # tower Plouf cannot serve, it serves text only.
     tower = _lacks_tower(selection, installed)
     if tower:
         # The Hub's listing of the commit, which a commit revision resolves
-        # without: one request, which a listing without a tower Splash serves
+        # without: one request, which a listing without a tower Plouf serves
         # is not asked again for (vision_unavailable).
         listing = target
         if not listing.listed and not target.unreachable_reason:
@@ -1435,7 +1435,7 @@ def _start_as_installed(selection, installed, draft, changes, answered):
         return UPDATED if answered else UNREACHABLE
     if (replaced := _retain_installed(selection)) is None:
         print(
-            f"Splash model {selection.model} is already installed in {selection.link}",
+            f"Plouf model {selection.model} is already installed in {selection.link}",
             flush=True,
         )
         return UP_TO_DATE if answered else UNREACHABLE
@@ -1467,7 +1467,7 @@ def _reassemble(selection, installed, draft):
 def _lacks_tower(selection, installed):
     """Whether installed, a verified assembly of selection, serves text only
     though its family serves images and the selection asks for them, and the
-    Hub's listing of its commit was not found without a tower Splash serves
+    Hub's listing of its commit was not found without a tower Plouf serves
     (vision_unavailable): one assembled while its family served text only
     (Inkling-2-Mini's before 1.7.3), or from the Hub cache."""
     family = families.named(installed["family"])
@@ -1562,7 +1562,7 @@ def _install(
     # Every Hub request (header reads, downloads) happens here.
     with (
         hub.as_model_errors(f"cannot install {selection.model}"),
-        tempfile.TemporaryDirectory(prefix="splash-target-") as scratch,
+        tempfile.TemporaryDirectory(prefix="plouf-target-") as scratch,
     ):
         if language_only is None:
             language_only = selection.language_only
@@ -1700,7 +1700,7 @@ def _weights_auto_changes(target_format, files):
     files under each (its model check, given them): what the app offers the
     option by. files maps each assembly path to its file. None where the
     engine does not say, of a target it refuses when it loads it."""
-    with tempfile.TemporaryDirectory(prefix="splash-weights-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="plouf-weights-") as scratch:
         try:
             for name, path in files.items():
                 if name.startswith("target/"):
@@ -1729,7 +1729,7 @@ def _reasoning(family, files):
     os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
     from server import chat_templates
 
-    with tempfile.TemporaryDirectory(prefix="splash-tokenizer-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="plouf-tokenizer-") as scratch:
         try:
             for name, path in files.items():
                 if name.startswith("tokenizer/"):

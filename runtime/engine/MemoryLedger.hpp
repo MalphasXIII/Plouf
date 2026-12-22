@@ -16,7 +16,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // macOS's memory pressure, as the host reports it (MemoryGovernor).
 enum class MemoryPressure : uint8_t {
@@ -701,4 +701,4 @@ private:
   uint64_t refusals_ = 0;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

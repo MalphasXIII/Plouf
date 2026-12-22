@@ -34,21 +34,21 @@
 #include <utility>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
-using splash::test::Events;
-using splash::test::Executor;
-using splash::test::HarnessOptions;
-using splash::test::guardReleases;
-using splash::test::idle;
-using splash::test::LandingUnit;
-using splash::test::request;
-using splash::test::runUntilIdle;
-using splash::test::Spilling;
+using namespace plouf;
+using namespace plouf::engine;
+using plouf::test::Events;
+using plouf::test::Executor;
+using plouf::test::HarnessOptions;
+using plouf::test::guardReleases;
+using plouf::test::idle;
+using plouf::test::LandingUnit;
+using plouf::test::request;
+using plouf::test::runUntilIdle;
+using plouf::test::Spilling;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 // Whether the engine lists the request with its KV in `mode`.
 bool listedAs(const Engine &engine, uint64_t id, KvMode mode) {
@@ -2320,7 +2320,7 @@ void testAnImageThatCannotFitIsRefusedBeforeItTakesAnything() {
   const auto withImage = [&](uint64_t id, uint32_t tokens) {
     EngineRequest value = waitRequest(id, tokens, 7, 8);
     value.images = {{0, 16, 8, 8, id, id}};
-    value.imagePixels.assign(value.images.front().pixelBytes(splash::ops::kImagePatchPixels), 1);
+    value.imagePixels.assign(value.images.front().pixelBytes(plouf::ops::kImagePatchPixels), 1);
     return value;
   };
   harness.model.imageBytes = 600 * 1024;
@@ -2359,7 +2359,7 @@ void testAPromptTakesKvBesideItsImagesOnlyThroughTheirCommand() {
   const auto withImage = [&](uint64_t id, uint32_t at) {
     EngineRequest value = waitRequest(id, 4000, 7 + static_cast<uint32_t>(id), 8);
     value.images = {{at, 16, 8, 8, id, id}};
-    value.imagePixels.assign(value.images.front().pixelBytes(splash::ops::kImagePatchPixels), 1);
+    value.imagePixels.assign(value.images.front().pixelBytes(plouf::ops::kImagePatchPixels), 1);
     return value;
   };
   harness.engine.submit(withImage(1, 0));

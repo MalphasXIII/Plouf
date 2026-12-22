@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 constexpr uint32_t kThreads = HYPER_CONNECTION_ROW_THREADS;
@@ -191,4 +191,4 @@ void HyperConnection::addLoopMixer(metal::CommandGraph &graph, metal::MetalBuffe
             {rows, 1, 1}, {kThreads, 1, 1});
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

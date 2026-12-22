@@ -546,7 +546,7 @@ class GgufMetadataTests(unittest.TestCase):
             upstream.select_vision(
                 projectors(**{"mmproj-a": bf16, "mmproj-b": bf16}), qwen
             )
-        # A file named mmproj whose header Splash cannot read is no projector:
+        # A file named mmproj whose header Plouf cannot read is no projector:
         # another is chosen, and alone it leaves the model its text.
         unreadable = b"GGUF" + bytes(20)
         self.assertEqual(
@@ -780,8 +780,8 @@ class GgufMetadataTests(unittest.TestCase):
         self.assertEqual(fake.downloads, [])
         self.assertIn("is already installed", self.prepare(chosen))
 
-    def test_a_gguf_splash_cannot_serve_is_refused_before_its_projector(self):
-        # Another architecture, with a projector Splash would not take either.
+    def test_a_gguf_plouf_cannot_serve_is_refused_before_its_projector(self):
+        # Another architecture, with a projector Plouf would not take either.
         fake = FakeHub(self, self.root / "hub")
 
         def build(root):
@@ -804,7 +804,7 @@ class GgufMetadataTests(unittest.TestCase):
         self.assertEqual(fake.range_reads, ["someone/gemma-GGUF/model-Q4_K_M.gguf"])
         self.assertEqual(fake.downloads, [])
 
-    def test_a_header_splash_refuses_is_refused_before_any_download(self):
+    def test_a_header_plouf_refuses_is_refused_before_any_download(self):
         # A GGUF whose header states what the planner refuses at every start,
         # with its projector: the header is checked before the projector is
         # chosen, and neither a weight file nor the draft is downloaded. An
@@ -1252,7 +1252,7 @@ class GgufMetadataTests(unittest.TestCase):
         scratch.mkdir()
         target = upstream.inspect_target(repo, "Q4_K_M", False, scratch)
         paths = repo.download(set(target.files.values()))
-        engine = self.root / "engine" / "splash"
+        engine = self.root / "engine" / "plouf"
         engine.parent.mkdir()
         for status, report, refused in (
             (70, "error: the vision tower is quantized", models.VisionError),
@@ -1281,7 +1281,7 @@ class GgufMetadataTests(unittest.TestCase):
         scratch.mkdir()
         target = upstream.inspect_target(repo, "Q4_K_M", False, scratch)
         paths = repo.download(set(target.files.values()))
-        engine = self.root / "engine" / "splash"
+        engine = self.root / "engine" / "plouf"
         engine.parent.mkdir()
         engine.write_text(
             "#!/bin/sh\n"
@@ -1306,7 +1306,7 @@ class GgufMetadataTests(unittest.TestCase):
         self.gguf_repository()
         self.as_family(text_fallback=True)
         repo = hub.Repository.resolve(GGUF_REPO)
-        engine = self.root / "engine" / "splash"
+        engine = self.root / "engine" / "plouf"
         engine.parent.mkdir()
         engine.write_text(
             "#!/bin/sh\n"

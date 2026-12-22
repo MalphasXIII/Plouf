@@ -15,13 +15,13 @@
 #include <stdexcept>
 #include <string>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // Admits bytes through the governor's one admission path for a claim of
 // `cls`, open while it runs (a start's Floor claim unless the test names

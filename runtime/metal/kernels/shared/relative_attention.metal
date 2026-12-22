@@ -9,26 +9,26 @@
 // Inkling-2-Mini's: 24 query heads over 8 KV heads of 128 dimensions.
 
 // Bindings: the convolved K and V rows, the command's layout, the parameters
-// and its page tables (splash_attention_page_table). StagedCodes: the bytes
+// and its page tables (plouf_attention_page_table). StagedCodes: the bytes
 // an INT8 page's codes stage in (RelativeAttentionStored::StagedBytes), a word
 // where BF16 pages stage none.
 #define RELATIVE_ATTENTION_STORE(Name, CacheElement, StagedCodes)                                              \
   kernel void Name(device const bfloat *keys [[buffer(0)]], device const bfloat *values [[buffer(1)]],        \
-                   device const SplashLaneRows *layout [[buffer(2)]],                                         \
-                   constant SplashAttentionParams &params [[buffer(3)]],                                      \
+                   device const PloufLaneRows *layout [[buffer(2)]],                                         \
+                   constant PloufAttentionParams &params [[buffer(3)]],                                      \
                    constant ulong *page_tables [[buffer(4)]], uint3 group [[threadgroup_position_in_grid]],   \
                    uint thread_index [[thread_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]], \
                    uint simd_group [[simdgroup_index_in_threadgroup]]) {                                      \
     alignas(4) threadgroup int8_t staged[StagedCodes];                                                        \
-    relative_attention_store_phase<SplashRelativeKvHeads, CacheElement>(                                      \
-        keys, values, splash_attention_page_table(page_tables, params, group.z), layout, params, staged, group, \
+    relative_attention_store_phase<PloufRelativeKvHeads, CacheElement>(                                      \
+        keys, values, plouf_attention_page_table(page_tables, params, group.z), layout, params, staged, group, \
         thread_index, lane, simd_group);                                                                      \
   }
 RELATIVE_ATTENTION_STORE(relative_attention_q8_store, int8_t, RelativeAttentionStored::StagedBytes)
 RELATIVE_ATTENTION_STORE(relative_attention_bf16_store, bfloat, 4)
 #undef RELATIVE_ATTENTION_STORE
 
-// The attention: threadgroup splash_relative_attention_place's of a dispatch's
+// The attention: threadgroup plouf_relative_attention_place's of a dispatch's
 // sequences, a split of a part of one KV head. It stages its part's queries
 // and states, reads its pages and ends its part (relative_attention_part.h).
 // Each part runs in the first of Forms that holds its rows, so that a lane's
@@ -40,7 +40,7 @@ RELATIVE_ATTENTION_STORE(relative_attention_bf16_store, bfloat, 4)
 // is the only one of its KV head that reads the lane's pages (lanes of more
 // parts have theirs stored by a dispatch before,
 // ops::RelativeAttentionPlan::storesApart), a page is in one split's run alone,
-// by which the rows are taken here too (splash_relative_attention_run and
+// by which the rows are taken here too (plouf_relative_attention_run and
 // _stores, which execution_plans_test.cc walks), and the page is no other
 // lane's: lanes share whole pages of an earlier command's, which no command
 // writes (Cache::publishCommittedBlocks). Its own threads load them past
@@ -50,41 +50,41 @@ inline void relative_attention_phase(
     device const bfloat *projection, device const bfloat *keys, device const bfloat *values,
     device const float *query_scale, device const float *relative_scale, device bfloat *table,
     device coherent(device) float *partials, device coherent(device) float *statistics, device atomic_uint *counters,
-    device bfloat *hidden, device bfloat *out_table, device float *out_sums, device const SplashTreeRow *tree,
-    device const SplashLaneRows *layout, constant SplashRelativeAttentionParams &relative, constant ulong *page_tables,
+    device bfloat *hidden, device bfloat *out_table, device float *out_sums, device const PloufTreeRow *tree,
+    device const PloufLaneRows *layout, constant PloufRelativeAttentionParams &relative, constant ulong *page_tables,
     threadgroup Scratch &scratch, uint group, ushort lane, ushort sg) {
-  constexpr ushort D = SplashRelativeHeadDim;
-  constexpr uint MostRows = SPLASH_RELATIVE_ATTENTION_PART_ROWS, SlotValues = MostRows * D;
-  constant SplashAttentionParams &params = relative.attention;
-  const uint s = splash_attention_sequence_of_tile(params, group / SplashRelativeKvHeads);
-  constant SplashAttentionSequence &sequence = params.sequence[s];
-  const SplashRelativeAttentionPlace place = splash_relative_attention_place(
-      group - sequence.first_slot, SPLASH_RELATIVE_ATTENTION_PARTS(sequence.row_bound), sequence.split_count);
-  const SplashAttentionRows rows = splash_attention_rows(layout, params, s);
-  const uint fused = rows.rows * SplashRelativeGroup, first = place.part * MostRows;
-  // A part's merge holds SPLASH_RELATIVE_ATTENTION_SPLITS splits, fewer than
+  constexpr ushort D = PloufRelativeHeadDim;
+  constexpr uint MostRows = PLOUF_RELATIVE_ATTENTION_PART_ROWS, SlotValues = MostRows * D;
+  constant PloufAttentionParams &params = relative.attention;
+  const uint s = plouf_attention_sequence_of_tile(params, group / PloufRelativeKvHeads);
+  constant PloufAttentionSequence &sequence = params.sequence[s];
+  const PloufRelativeAttentionPlace place = plouf_relative_attention_place(
+      group - sequence.first_slot, PLOUF_RELATIVE_ATTENTION_PARTS(sequence.row_bound), sequence.split_count);
+  const PloufAttentionRows rows = plouf_attention_rows(layout, params, s);
+  const uint fused = rows.rows * PloufRelativeGroup, first = place.part * MostRows;
+  // A part's merge holds PLOUF_RELATIVE_ATTENTION_SPLITS splits, fewer than
   // the paged attention's contract allows.
-  if (!splash_attention_contract_valid(params, sequence) || sequence.split_count > SPLASH_RELATIVE_ATTENTION_SPLITS ||
-      place.kv_head >= SplashRelativeKvHeads || first >= fused)
+  if (!plouf_attention_contract_valid(params, sequence) || sequence.split_count > PLOUF_RELATIVE_ATTENTION_SPLITS ||
+      place.kv_head >= PloufRelativeKvHeads || first >= fused)
     return;
   const RelativeAttentionPart part{sequence.committed_tokens, first, min(MostRows, fused - first),
                                    Decode && params.trees ? tree + rows.first : nullptr};
-  const SplashRelativeAttentionRun run =
+  const PloufRelativeAttentionRun run =
       relative_attention_run<Window>(part, sequence.split_count, place.split, relative.pass, relative.pass_pages,
                                      relative.passes[s]);
   if (run.begin >= run.end) return;
   // The part's slots, its splits' partials, which the last of them to finish
   // reads (split_reduce.h): no pointer but these coherent ones reaches them.
-  const uint index = place.kv_head * SPLASH_RELATIVE_ATTENTION_PARTS(sequence.row_bound) + place.part;
+  const uint index = place.kv_head * PLOUF_RELATIVE_ATTENTION_PARTS(sequence.row_bound) + place.part;
   const ulong slot = ulong(sequence.first_slot) + ulong(index) * sequence.split_count;
-  device const SplashKvPage *page_table = splash_attention_page_table(page_tables, params, s);
-  if (Decode && SPLASH_RELATIVE_ATTENTION_PARTS(sequence.row_bound) == 1)
-    for (uint row = sg; row < rows.rows; row += SplashRelativeSimdgroups) {
-      const uint at = sequence.committed_tokens + row, page = at / SplashKvPageTokens;
-      if (splash_relative_attention_stores(run, page))
-        relative_attention_store_head<SplashRelativeKvHeads, CacheElement>(
-            keys, values, (ulong(rows.first) + row) * (SplashRelativeKvHeads * D) + place.kv_head * D,
-            page_table[page], params.kv, place.kv_head, at % SplashKvPageTokens, lane);
+  device const PloufKvPage *page_table = plouf_attention_page_table(page_tables, params, s);
+  if (Decode && PLOUF_RELATIVE_ATTENTION_PARTS(sequence.row_bound) == 1)
+    for (uint row = sg; row < rows.rows; row += PloufRelativeSimdgroups) {
+      const uint at = sequence.committed_tokens + row, page = at / PloufKvPageTokens;
+      if (plouf_relative_attention_stores(run, page))
+        relative_attention_store_head<PloufRelativeKvHeads, CacheElement>(
+            keys, values, (ulong(rows.first) + row) * (PloufRelativeKvHeads * D) + place.kv_head * D,
+            page_table[page], params.kv, place.kv_head, at % PloufKvPageTokens, lane);
     }
   const auto attend = [&](auto form) RELATIVE_INLINE {
     using Form = decltype(form);
@@ -121,7 +121,7 @@ template <class... Forms> constexpr ushort relative_attention_step_pages() {
 
 // Bindings: the projection rows, the convolved K and V rows and the learned
 // scales of the queries and states, the bias table
-// (SPLASH_RELATIVE_ATTENTION_TABLE_ROWS), the workspace's partials, statistics
+// (PLOUF_RELATIVE_ATTENTION_TABLE_ROWS), the workspace's partials, statistics
 // and counters (zero before and after), the out-projection's input rows, its
 // table and the table's sums (other buffers of the dispatch without a table),
 // the command's tree rows (another buffer of the dispatch without), its
@@ -134,9 +134,9 @@ template <class... Forms> constexpr ushort relative_attention_step_pages() {
                    device coherent(device) float *statistics [[buffer(7)]],                                    \
                    device atomic_uint *counters [[buffer(8)]], device bfloat *hidden [[buffer(9)]],           \
                    device bfloat *out_table [[buffer(10)]], device float *out_sums [[buffer(11)]],            \
-                   device const SplashTreeRow *tree [[buffer(12)]],                                           \
-                   device const SplashLaneRows *layout [[buffer(13)]],                                        \
-                   constant SplashRelativeAttentionParams &params [[buffer(14)]],                             \
+                   device const PloufTreeRow *tree [[buffer(12)]],                                           \
+                   device const PloufLaneRows *layout [[buffer(13)]],                                        \
+                   constant PloufRelativeAttentionParams &params [[buffer(14)]],                             \
                    constant ulong *page_tables [[buffer(15)]], uint group [[threadgroup_position_in_grid]],   \
                    ushort lane [[thread_index_in_simdgroup]], ushort sg [[simdgroup_index_in_threadgroup]]) { \
     using Scratch = RelativeAttentionScratch<relative_attention_page_rows<__VA_ARGS__>(), QueryElement>;       \
@@ -154,8 +154,8 @@ template <class... Forms> constexpr ushort relative_attention_step_pages() {
 #define RELATIVE_QUAD_FORMS RelativeAttentionForm<8, 4>, RelativeAttentionForm<16, 2>, RelativeAttentionForm<32, 2>
 #define RELATIVE_PAIR_FORMS \
   RelativeAttentionForm<8, 4>, RelativeAttentionForm<16, 4>, RelativeAttentionForm<24, 4>, RelativeAttentionForm<32, 2>
-static_assert(relative_attention_step_pages<RELATIVE_QUAD_FORMS>() == SPLASH_RELATIVE_ATTENTION_STEP_PAGES &&
-                  relative_attention_step_pages<RELATIVE_PAIR_FORMS>() == SPLASH_RELATIVE_ATTENTION_STEP_PAGES,
+static_assert(relative_attention_step_pages<RELATIVE_QUAD_FORMS>() == PLOUF_RELATIVE_ATTENTION_STEP_PAGES &&
+                  relative_attention_step_pages<RELATIVE_PAIR_FORMS>() == PLOUF_RELATIVE_ATTENTION_STEP_PAGES,
               "a plan counts a step's pages as the fewest any form takes");
 #define RELATIVE_ATTENTION_FORMATS(Suffix, Decode, Window)                                                    \
   RELATIVE_ATTENTION(relative_attention_q8##Suffix, Decode, Window, int8_t, bfloat, MatmulLaneQuads,          \
@@ -180,6 +180,6 @@ RELATIVE_ATTENTION_FORMATS(_lanes_w1023, true, 1023)
 // The path commit (kernels/common/kv_path_commit.h) of the pages relative
 // attention stores: its KV heads, values dimension-major
 // (ops::RelativeAttention::addPathCommit).
-PAGED_ATTENTION_PATH_COMMIT(relative_attention_q8_commit, SplashRelativeKvHeads, SplashRelativeHeadDim, int8_t, false)
-PAGED_ATTENTION_PATH_COMMIT(relative_attention_bf16_commit, SplashRelativeKvHeads, SplashRelativeHeadDim, bfloat, false)
+PAGED_ATTENTION_PATH_COMMIT(relative_attention_q8_commit, PloufRelativeKvHeads, PloufRelativeHeadDim, int8_t, false)
+PAGED_ATTENTION_PATH_COMMIT(relative_attention_bf16_commit, PloufRelativeKvHeads, PloufRelativeHeadDim, bfloat, false)
 #undef PAGED_ATTENTION_PATH_COMMIT

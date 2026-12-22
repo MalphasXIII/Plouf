@@ -11,13 +11,13 @@
 #include <stdexcept>
 #include <vector>
 
-using namespace splash;
+using namespace plouf;
 using benchmark::draftContextRows;
 
 namespace {
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 DraftContextPlan activePlan(uint32_t replayBegin, uint32_t replayEnd) {
   return planDraftContext(replayBegin, replayEnd, {});

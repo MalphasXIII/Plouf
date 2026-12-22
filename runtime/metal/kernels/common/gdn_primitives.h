@@ -12,20 +12,20 @@
 // (a decode step's pending path, a row mask of its previous step's tape),
 // the rows the path holds in its order.
 struct GdnConvHistory {
-  device const bfloat *row_of[SPLASH_GDN_CONVOLUTION_TAPS - 1];
+  device const bfloat *row_of[PLOUF_GDN_CONVOLUTION_TAPS - 1];
 
   bfloat at(uint row, uint channel) const { return row_of[row][channel]; }
 };
 
 inline GdnConvHistory gdn_conv_history(device const bfloat *carried, device const bfloat *rows, uint conv_dim,
                                        uint rows_width, uint consumed, uint path = 0) {
-  constexpr uint Carried = SPLASH_GDN_CONVOLUTION_TAPS - 1;
+  constexpr uint Carried = PLOUF_GDN_CONVOLUTION_TAPS - 1;
   GdnConvHistory history;
   for (uint row = 0; row < Carried; ++row) {
     const uint source = consumed + row;
     const uint index = source - Carried;
     history.row_of[row] = source < Carried ? carried + source * conv_dim
-                                           : rows + (path ? splash_path_row(path, index) : index) * rows_width;
+                                           : rows + (path ? plouf_path_row(path, index) : index) * rows_width;
   }
   return history;
 }
@@ -35,12 +35,12 @@ inline GdnConvHistory gdn_conv_history(device const bfloat *carried, device cons
 // command at rows path_rows[tap] (tap position depth + tap, the token's own
 // the last), the path's tokens before the command's rows from the history.
 struct GdnConvTaps {
-  device const bfloat *row_of[SPLASH_GDN_CONVOLUTION_TAPS];
+  device const bfloat *row_of[PLOUF_GDN_CONVOLUTION_TAPS];
 };
 
 inline GdnConvTaps gdn_conv_taps(device const bfloat *packed, uint packed_width, GdnConvHistory history, uint depth,
-                                 thread const uint (&path_rows)[SPLASH_GDN_CONVOLUTION_TAPS]) {
-  constexpr uint Taps = SPLASH_GDN_CONVOLUTION_TAPS, Carried = Taps - 1;
+                                 thread const uint (&path_rows)[PLOUF_GDN_CONVOLUTION_TAPS]) {
+  constexpr uint Taps = PLOUF_GDN_CONVOLUTION_TAPS, Carried = Taps - 1;
   GdnConvTaps taps;
   for (uint tap = 0; tap < Taps; ++tap) {
     const uint position = depth + tap;
@@ -53,7 +53,7 @@ inline GdnConvTaps gdn_conv_taps(device const bfloat *packed, uint packed_width,
 // prompt's rows.
 inline GdnConvTaps gdn_conv_taps(device const bfloat *packed, uint packed_width, GdnConvHistory history,
                                  uint token) {
-  constexpr uint Taps = SPLASH_GDN_CONVOLUTION_TAPS, Carried = Taps - 1;
+  constexpr uint Taps = PLOUF_GDN_CONVOLUTION_TAPS, Carried = Taps - 1;
   uint rows[Taps];
   for (uint tap = 0; tap < Taps; ++tap)
     rows[tap] = token + tap - Carried;
@@ -63,12 +63,12 @@ inline GdnConvTaps gdn_conv_taps(device const bfloat *packed, uint packed_width,
 // Causal convolution of one channel over a token's taps, rounded to bf16 and
 // gated by SiLU.
 inline bfloat gdn_conv_silu(GdnConvTaps taps, device const bfloat *conv_weights, uint channel) {
-  constexpr uint Taps = SPLASH_GDN_CONVOLUTION_TAPS;
+  constexpr uint Taps = PLOUF_GDN_CONVOLUTION_TAPS;
   float value = 0.0f;
   for (uint tap = 0; tap < Taps; ++tap)
     value += float(taps.row_of[tap][channel]) * float(conv_weights[channel * Taps + tap]);
   value = float(bfloat(value));
-  return bfloat(splash_silu(value));
+  return bfloat(plouf_silu(value));
 }
 
 // The gates of one (token, value head): beta = sigmoid(b) and
@@ -85,7 +85,7 @@ inline GdnGates gdn_gates(device const bfloat *packed_row,
                           uint a_offset, uint head) {
   float b = float(packed_row[b_offset + head]);
   GdnGates gates;
-  gates.beta = bfloat(splash_sigmoid(b));
+  gates.beta = bfloat(plouf_sigmoid(b));
   bfloat x = bfloat(float(packed_row[a_offset + head]) + float(dt_bias[head]));
   float xf = float(x);
   bfloat softplus =
@@ -134,6 +134,6 @@ gdn_gate_phase(device const bfloat *recurrent, device const bfloat *packed,
   float gate = float(packed[token * PackedWidth + ZOffset + head * HeadDim +
                             thread_index]);
   // Qwen3.5 gates by silu(z), the Qwen4 architecture by sigmoid(z).
-  float gated = sigmoid_gate ? splash_sigmoid(gate) : splash_silu(gate);
+  float gated = sigmoid_gate ? plouf_sigmoid(gate) : plouf_silu(gate);
   hidden[hidden_base + thread_index] = bfloat(float(normalized) * gated);
 }

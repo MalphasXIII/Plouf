@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Splash.app around the packaged runtime, sign it, and wrap it in a DMG."""
+"""Build Plouf.app around the packaged runtime, sign it, and wrap it in a DMG."""
 
 import argparse
 import plistlib
@@ -15,8 +15,8 @@ sys.path.insert(0, str(ROOT))
 
 from dev.tools import package  # noqa: E402
 
-BUNDLE_ID = "ai.inco.splash"
-# Where Splash is released: each release carries the app's disk image and the
+BUNDLE_ID = "io.github.malphasxiii.plouf"
+# Where Plouf is released: each release carries the app's disk image and the
 # appcast that offers it (docs/package.md, Updates).
 RELEASES = f"https://github.com/{package.REPOSITORY}/releases"
 # The appcast the app checks for updates, the latest release's. Every app
@@ -46,13 +46,13 @@ MACH_O_MAGICS = frozenset(
 )
 # The app's own resources, the Chat's transcript page among them: the bundle
 # SwiftPM builds beside the executable, which the app reads from
-# Contents/Resources (Bundle.resources, app/Sources/Splash/WebPage.swift).
-RESOURCE_BUNDLE = "Splash_Splash.bundle"
+# Contents/Resources (Bundle.resources, app/Sources/Plouf/WebPage.swift).
+RESOURCE_BUNDLE = "Plouf_Plouf.bundle"
 # Signing identifiers of the runtime's two programs, by their paths in the
 # runtime; codesign names every other file after itself.
 IDENTIFIERS = {
     "python/bin/python3": f"{BUNDLE_ID}.python",
-    "engine/splash": f"{BUNDLE_ID}.engine",
+    "engine/plouf": f"{BUNDLE_ID}.engine",
 }
 # The disk image's signing identifier; codesign would name it after its file,
 # which carries the version.
@@ -100,9 +100,9 @@ def info_plist(version, build, macos_min):
         sparkle["SUVerifyUpdateBeforeExtraction"] = True
     return {
         "CFBundleIdentifier": BUNDLE_ID,
-        "CFBundleName": "Splash",
-        "CFBundleDisplayName": "Splash",
-        "CFBundleExecutable": "Splash",
+        "CFBundleName": "Plouf",
+        "CFBundleDisplayName": "Plouf",
+        "CFBundleExecutable": "Plouf",
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": short_version(version),
         "CFBundleVersion": build,
@@ -143,7 +143,7 @@ def build_products():
         "--package-path",
         str(ROOT / "app"),
         "--product",
-        "Splash",
+        "Plouf",
     ]
     subprocess.run(command, check=True)
     products = subprocess.run(
@@ -190,7 +190,7 @@ def copy_resources(products, resources):
 def add_sparkle(frameworks, framework):
     """Copy Sparkle.framework into frameworks with ditto, which keeps the links
     a framework's layout is made of, without its XPC services: only a
-    sandboxed app needs them, and Splash is not one."""
+    sandboxed app needs them, and Plouf is not one."""
     frameworks.mkdir()
     copy = frameworks / framework.name
     subprocess.run(["ditto", str(framework), str(copy)], check=True)
@@ -201,15 +201,15 @@ def add_sparkle(frameworks, framework):
 def assemble(app, products, version, macos_min):
     """Lay out app: the executable, Sparkle.framework in Frameworks, where the
     executable's rpath finds it (app/Package.swift), Info.plist, the icon, the
-    app's resource bundle and, in Resources/splash, the runtime build_runtime
+    app's resource bundle and, in Resources/plouf, the runtime build_runtime
     builds, whose layout install/paths.py resolves."""
     contents = app / "Contents"
     (contents / "MacOS").mkdir(parents=True)
-    shutil.copy2(products / "Splash", contents / "MacOS/Splash")
+    shutil.copy2(products / "Plouf", contents / "MacOS/Plouf")
     add_sparkle(contents / "Frameworks", products / "Sparkle.framework")
     with (contents / "Info.plist").open("wb") as stream:
         plistlib.dump(info_plist(version, build_number(), macos_min), stream)
-    runtime = contents / "Resources/splash"
+    runtime = contents / "Resources/plouf"
     runtime.mkdir(parents=True)
     copy_resources(products, contents / "Resources")
     compile_icon(contents / "Resources", macos_min)
@@ -237,7 +237,7 @@ def sign(app, identity):
     by the process's own team, and an ad-hoc signature names none, so an
     ad-hoc build signs without it."""
     hardened = () if identity == "-" else ("--options", "runtime")
-    runtime = app / "Contents/Resources/splash"
+    runtime = app / "Contents/Resources/plouf"
     identifiers = {
         (runtime / path).resolve(): identifier
         for path, identifier in IDENTIFIERS.items()
@@ -266,14 +266,14 @@ def check_signed(app):
     their new signatures, then check that it left the bundle sealed: a
     bytecode file written into it, beside the runtime's own, would break the
     seal."""
-    runtime = app / "Contents/Resources/splash"
+    runtime = app / "Contents/Resources/plouf"
     bytecode = set(app.rglob("*.pyc"))
     subprocess.run(
         [str(runtime / "python/bin/python3"), "-I", "-B", "-c", package.SMOKE_IMPORTS],
         cwd=runtime,
         check=True,
     )
-    subprocess.run([str(runtime / "engine/splash"), "device-check"], check=True)
+    subprocess.run([str(runtime / "engine/plouf"), "device-check"], check=True)
     if set(app.rglob("*.pyc")) != bytecode:
         raise RuntimeError(f"{app} gained bytecode")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
@@ -286,13 +286,13 @@ def build_image(app, image, identity):
     with tempfile.TemporaryDirectory(
         prefix=".package-app-", dir=image.parent
     ) as temporary:
-        folder = Path(temporary) / "Splash"
+        folder = Path(temporary) / "Plouf"
         folder.mkdir()
         subprocess.run(["ditto", str(app), str(folder / app.name)], check=True)
         (folder / "Applications").symlink_to("/Applications")
         temporary_image = Path(temporary) / image.name
         subprocess.run(
-            ["hdiutil", "create", "-volname", "Splash", "-srcfolder", str(folder)]
+            ["hdiutil", "create", "-volname", "Plouf", "-srcfolder", str(folder)]
             + ["-format", "ULFO", str(temporary_image)],
             check=True,
         )
@@ -302,9 +302,9 @@ def build_image(app, image, identity):
 
 
 def build_app(dist, version, macos_min, identity):
-    """Build dist/Splash.app, signed with identity, and return it."""
+    """Build dist/Plouf.app, signed with identity, and return it."""
     products = build_products()
-    app = dist / "Splash.app"
+    app = dist / "Plouf.app"
     with tempfile.TemporaryDirectory(prefix=".package-app-", dir=dist) as temporary:
         bundle = Path(temporary) / app.name
         assemble(bundle, products, version, macos_min)
@@ -322,7 +322,7 @@ def main(argv=None):
     parser.add_argument(
         "target",
         choices=("app", "dmg"),
-        help="app builds dist/Splash.app; dmg also wraps it in dist/Splash-VERSION.dmg",
+        help="app builds dist/Plouf.app; dmg also wraps it in dist/Plouf-VERSION.dmg",
     )
     parser.add_argument("--version", required=True)
     parser.add_argument("--macos-min", required=True, help="minimum macOS, e.g. 26.4")
@@ -337,7 +337,7 @@ def main(argv=None):
         parser.error("release version must start with x.y.z, e.g. 1.4.1-36-g6e9dfe3f")
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    image = dist / f"Splash-{args.version}.dmg"
+    image = dist / f"Plouf-{args.version}.dmg"
     if args.target == "dmg" and image.exists():
         parser.error(f"release already exists: {image}")
     app = build_app(dist, args.version, args.macos_min, args.sign)
@@ -346,10 +346,10 @@ def main(argv=None):
     build_image(app, image, args.sign)
     print(
         f"Built {image}. It is not notarized and is for local testing only: on "
-        "another Mac, Gatekeeper blocks the Splash.app copied from it until it is "
+        "another Mac, Gatekeeper blocks the Plouf.app copied from it until it is "
         "allowed with Open Anyway in System Settings › Privacy & Security, or "
         "its quarantine is removed with "
-        "xattr -dr com.apple.quarantine /Applications/Splash.app. make "
+        "xattr -dr com.apple.quarantine /Applications/Plouf.app. make "
         "release-app makes a release (docs/package.md, Releases)."
     )
 

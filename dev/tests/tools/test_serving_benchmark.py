@@ -288,7 +288,7 @@ class StreamingServer:
                             return
                         if event is KEEPALIVE:
                             time.sleep(0.05)
-                            self.wfile.write(b": splash-keepalive\n\n")
+                            self.wfile.write(b": plouf-keepalive\n\n")
                         else:
                             self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
                     self.wfile.write(b"data: [DONE]\n\n")
@@ -910,8 +910,8 @@ class CheckTests(unittest.TestCase):
 
         self.assertEqual(
             (
-                value(r"#define SPLASH_PREFILL_TOKEN_BUDGET (\d+)u", geometry),
-                value(r"#define SPLASH_DEFAULT_LANES (\d+)u", geometry),
+                value(r"#define PLOUF_PREFILL_TOKEN_BUDGET (\d+)u", geometry),
+                value(r"#define PLOUF_DEFAULT_LANES (\d+)u", geometry),
                 value(r"kOvertakeLanes = (\d+);", scheduler),
                 value(r"kMostOvertakenMilliseconds = ([\d']+\.\d+);", scheduler) / 1000,
                 value(r"double decodeShare = ([\d.]+);", scheduler),
@@ -1578,7 +1578,7 @@ class RunTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             tree = Path(directory)
             (tree / "build").mkdir()
-            (tree / "build" / "splash").write_bytes(b"splash")
+            (tree / "build" / "plouf").write_bytes(b"plouf")
             with (
                 mock.patch.multiple(
                     run,
@@ -1648,7 +1648,7 @@ class RunTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 tree = Path(directory)
                 (tree / "build").mkdir()
-                (tree / "build" / "splash").write_bytes(b"splash")
+                (tree / "build" / "plouf").write_bytes(b"plouf")
                 with (
                     mock.patch.multiple(
                         run,
@@ -1833,7 +1833,7 @@ class RunTests(unittest.TestCase):
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:
                 tree = Path(directory)
                 (tree / "build").mkdir()
-                (tree / "build" / "splash").write_bytes(b"splash")
+                (tree / "build" / "plouf").write_bytes(b"plouf")
                 with (
                     mock.patch.multiple(
                         run,
@@ -2841,7 +2841,7 @@ class ConversationScenarioTests(unittest.TestCase):
         def ran(scenario, *options, part="s"):
             tree = Path(self.directory) / scenario
             (tree / "build").mkdir(parents=True)
-            (tree / "build" / "splash").write_bytes(b"splash")
+            (tree / "build" / "plouf").write_bytes(b"plouf")
             with (
                 mock.patch.multiple(
                     run,

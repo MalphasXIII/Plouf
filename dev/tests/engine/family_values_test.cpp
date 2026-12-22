@@ -1,5 +1,5 @@
 // What the start options and the engine's memory and caches take from each
-// family Splash serves (model::kFamilies), against family_values_golden.txt:
+// family Plouf serves (model::kFamilies), against family_values_golden.txt:
 // the facts the options of a start depend on (model::familyFacts), the bytes
 // of a KV page of each form in each KV format and the extents a pool of each
 // size takes, a lane's and a cached state's bytes in each state format, and the
@@ -25,11 +25,11 @@
 #include <string_view>
 #include <vector>
 
-using namespace splash;
+using namespace plouf;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 // The draft each family's values are taken with: the one
 // dev/tests/fixtures/model-configs describes for it (TestDrafts.hpp).

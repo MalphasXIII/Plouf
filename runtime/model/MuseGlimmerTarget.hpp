@@ -32,7 +32,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 class MuseGlimmerTarget final : public QwenTarget {
 public:
@@ -80,4 +80,4 @@ private:
   const MuseGlimmerWeights &weights_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

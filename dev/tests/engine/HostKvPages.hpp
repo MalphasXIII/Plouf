@@ -9,7 +9,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Pages in host memory, reached as kv::PageStorage reaches its pages: each
 // slot's keys, key scales, values and value scales (kv::Layout::pageSlots),
@@ -34,7 +34,7 @@ public:
   [[nodiscard]] kv::SlotFormat::LayerSpans slotSpans(uint32_t page, uint32_t slot, kv::Layout physical) const {
     std::byte *at = bytes_.data() + page * layout_.bytesPerModelPage() + slot * physical.bytesPerLayerPage();
     kv::SlotFormat::LayerSpans result;
-    for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor) {
+    for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor) {
       const uint64_t bytes = tensor % 2 ? physical.scaleBytesPerLayerPage() : physical.dataBytesPerLayerPage();
       result[tensor] = {at, bytes};
       at += bytes;
@@ -90,4 +90,4 @@ private:
   std::vector<kv::PageForm> forms_;
 };
 
-} // namespace splash::test
+} // namespace plouf::test

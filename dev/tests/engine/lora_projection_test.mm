@@ -38,15 +38,15 @@
 #include <string_view>
 #include <vector>
 
-using namespace splash;
-using namespace splash::ops;
+using namespace plouf;
+using namespace plouf::ops;
 using namespace gguf_reference;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::test::bf16ToFloat;
-using splash::test::floatToBf16;
-using splash::test::ulpBf16;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::test::bf16ToFloat;
+using plouf::test::floatToBf16;
+using plouf::test::ulpBf16;
 
 namespace {
 
@@ -1053,7 +1053,7 @@ void wideUpdate(MetalBackend &backend, const Linear &linear, float odd) {
   m.a[0] = 2.0f;
   m.a[K] = 0x1p25f;
   for (uint32_t n = 0; n < N; ++n) m.b[n * rank + n % 2] = n % 2 ? odd : 0.5f;
-  const test::TemporaryDirectory directory("splash-lora-range");
+  const test::TemporaryDirectory directory("plouf-lora-range");
   test::writeSyntheticShard(directory.path() / "adapter_model.safetensors", tensors({m}, rank));
   auto base = tensor(backend, Q80, N, K);
   std::memset(base.plane0.contents(), 0, base.plane0.sizeBytes());
@@ -1098,7 +1098,7 @@ void adapter(MetalBackend &backend) {
                                     module("1.mlp.gate_proj", "F32", 512, 256, rank)};
   const auto attached = [&](const std::vector<test::SyntheticTensor> &shard, Layers &layers,
                             model::QwenTargetWeightsBase &weights) {
-    const test::TemporaryDirectory directory("splash-lora-adapter");
+    const test::TemporaryDirectory directory("plouf-lora-adapter");
     test::writeSyntheticShard(directory.path() / "adapter_model.safetensors", shard);
     const std::vector<model::LoraLayerTargets> targets = layers.targets();
     model::attachLoraAdapter(backend, targets, directory.path(), layout, weights, true, {});
@@ -1205,7 +1205,7 @@ void adapter(MetalBackend &backend) {
                           std::vector<float>(r * 256, 0.5f), std::vector<float>(512 * r, 0.5f)};
         for (auto &tensor : tensors({gate}, r)) shard.push_back(std::move(tensor));
       }
-      const test::TemporaryDirectory directory("splash-lora-ranks");
+      const test::TemporaryDirectory directory("plouf-lora-ranks");
       test::writeSyntheticShard(directory.path() / "adapter_model.safetensors", shard);
       Layers other(backend);
       model::QwenTargetWeightsBase target;
@@ -1228,11 +1228,11 @@ void adapter(MetalBackend &backend) {
     std::vector<test::SyntheticTensor> shard = good;
     shard.push_back({"base_model.model.model.language_model.layers.0.self_attn.q_proj.lora_magnitude_vector", "F32",
                      {128}, {}});
-    refused(shard, "no A or B of a module Splash applies", "a tensor that is no module's A or B was accepted");
+    refused(shard, "no A or B of a module Plouf applies", "a tensor that is no module's A or B was accepted");
     shard.back().name = "base_model.model.model.embed_tokens.lora_A.weight";
-    refused(shard, "no A or B of a module Splash applies", "a module of no layer was accepted");
+    refused(shard, "no A or B of a module Plouf applies", "a module of no layer was accepted");
     shard.back().name = "base_model.model.model.language_model.layers.0.linear_attn.in_proj.lora_A.weight";
-    refused(shard, "no A or B of a module Splash applies", "a module of another projection was accepted");
+    refused(shard, "no A or B of a module Plouf applies", "a module of another projection was accepted");
   }
   {
     std::vector<test::SyntheticTensor> shard = good;
@@ -1273,17 +1273,17 @@ void adapter(MetalBackend &backend) {
   {
     std::vector<test::SyntheticTensor> shard = tensors({module("0.mlp.down_proj", "F32", 256, 512, rank)}, rank);
     shard[0].name = "base_model.mylayers.0.mlp.down_proj.lora_A.weight";
-    refused(shard, "no A or B of a module Splash applies", "non-boundary layers. prefix was accepted");
+    refused(shard, "no A or B of a module Plouf applies", "non-boundary layers. prefix was accepted");
     shard[0].name = "base_model.layers.99999999999999999999.mlp.down_proj.lora_A.weight";
-    refused(shard, "no A or B of a module Splash applies", "overflowing layer index was accepted");
+    refused(shard, "no A or B of a module Plouf applies", "overflowing layer index was accepted");
     // lm_head alone or after a dot.
     shard[0].name = "base_model.model.not_lm_head.lora_A.weight";
-    refused(shard, "no A or B of a module Splash applies", "a module whose name ends in lm_head was accepted");
+    refused(shard, "no A or B of a module Plouf applies", "a module whose name ends in lm_head was accepted");
     // The layers of another module than the decoder's: Qwen's MTP head, a vision tower.
     for (const char *name : {"base_model.model.mtp.layers.0.mlp.down_proj.lora_A.weight",
                              "base_model.model.model.visual.layers.0.mlp.down_proj.lora_A.weight"}) {
       shard[0].name = name;
-      refused(shard, "no A or B of a module Splash applies", std::string("a module of ") + name + " was accepted");
+      refused(shard, "no A or B of a module Plouf applies", std::string("a module of ") + name + " was accepted");
     }
     // The decoder's layers as PEFT names them on a causal LM, on a VL model and on the bare model.
     for (const char *name : {"base_model.model.model.layers.0.mlp.down_proj", "base_model.model.model.language_model."
@@ -1300,7 +1300,7 @@ void adapter(MetalBackend &backend) {
   // A target that runs no shared expert outside its MoE passes refuses a shared expert's module before its weights
   // load (ModelSizing reads loraAdapterBytes), as the attach does.
   {
-    const test::TemporaryDirectory directory("splash-lora-shared");
+    const test::TemporaryDirectory directory("plouf-lora-shared");
     test::writeSyntheticShard(directory.path() / "adapter_model.safetensors",
                               tensors({module("0.mlp.shared_expert.down_proj", "F32", 256, 512, rank)}, rank));
     model::LoraTargetShapes shapes;
@@ -1325,7 +1325,7 @@ void adapter(MetalBackend &backend) {
       model::LoraLayerTargets target;
       target.gdnOutput = &output;
       target.gdnOutputOrder = order;
-      const test::TemporaryDirectory directory("splash-lora-gdn");
+      const test::TemporaryDirectory directory("plouf-lora-gdn");
       test::writeSyntheticShard(directory.path() / "adapter_model.safetensors", tensors({m}, rank));
       model::QwenTargetWeightsBase w;
       model::attachLoraAdapter(backend, std::span(&target, 1), directory.path(), layout, w, false,
@@ -1355,7 +1355,7 @@ void adapter(MetalBackend &backend) {
     model::LoraLayerTargets target;
     target.gdnOutput = &output;
     target.gdnOutputOrder = ops::GdnHeadOrder::Tiled;
-    const test::TemporaryDirectory directory("splash-lora-gdn");
+    const test::TemporaryDirectory directory("plouf-lora-gdn");
     test::writeSyntheticShard(directory.path() / "adapter_model.safetensors", tensors({m}, rank));
     model::QwenTargetWeightsBase w;
     test::rejects(

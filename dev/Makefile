@@ -15,9 +15,9 @@ package-bottle:
 package-check:
 	$(PYTHON) dev/tools/package_brew.py check --version "$(RELEASE_VERSION)"
 
-# dist/Splash.app, app/ around the runtime make package ships, signed ad hoc
+# dist/Plouf.app, app/ around the runtime make package ships, signed ad hoc
 # or, with SIGN_IDENTITY, a Developer ID Application identity, for the
-# hardened runtime. dmg also wraps it in dist/Splash-RELEASE_VERSION.dmg, for
+# hardened runtime. dmg also wraps it in dist/Plouf-RELEASE_VERSION.dmg, for
 # testing: only release-app notarizes.
 SIGN_IDENTITY ?=
 APP_ARGS = $(PACKAGE_ARGS) \
@@ -29,7 +29,7 @@ app: install-environment all
 dmg: install-environment all
 	$(PYTHON) dev/tools/package_app.py dmg $(APP_ARGS)
 
-# dist/release/RELEASE_VERSION, release RELEASE_VERSION of Splash, made from
+# dist/release/RELEASE_VERSION, release RELEASE_VERSION of Plouf, made from
 # its annotated tag and ready to publish by hand (docs/package.md, Releases):
 # the app and its disk image signed with SIGN_IDENTITY, notarized with
 # NOTARY_PROFILE, a notarytool keychain profile, or NOTARY_KEY, an App Store
@@ -106,7 +106,7 @@ HTTP_SMOKE_ARGS ?=
 install-development: install-environment
 	@$(ANNOUNCE_INSTALL_WAIT)
 	@/usr/bin/lockf -k "$(INSTALL_LOCK)" $(MAKE) --no-print-directory \
-		-f "$(SPLASH_MAKEFILE)" _install-development
+		-f "$(PLOUF_MAKEFILE)" _install-development
 
 _install-development:
 	@set -eu; \
@@ -193,7 +193,7 @@ test-release-real: preflight $(TARGET) agent-preflight verify-build-identity
 # path, and no family specialises those.
 EXACT_STATES_MODEL ?= mlx-community/Qwen3.8-27B-4bit
 
-# BASELINE is a checkout whose build/ holds another build's splash.metallib,
+# BASELINE is a checkout whose build/ holds another build's plouf.metallib,
 # engine-tests/backend-benchmark and engine-tests/weight-digests: this build
 # is compared with it on this machine in ABBA order, and so are their weight
 # images (dev/benchmarks/backend_regression.py). Without it, the release

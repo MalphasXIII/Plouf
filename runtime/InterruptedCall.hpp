@@ -2,7 +2,7 @@
 
 #include <cerrno>
 
-namespace splash {
+namespace plouf {
 
 // Retry only the interrupted syscall, for at most eight attempts. The caller
 // must choose an operation safe to repeat after EINTR; never use this for close.
@@ -15,4 +15,4 @@ template <class F> int retryInterrupted(F call) {
   return -1;
 }
 
-} // namespace splash
+} // namespace plouf

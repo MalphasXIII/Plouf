@@ -6,11 +6,11 @@
 #include <string>
 #include <string_view>
 
-namespace splash::json {
+namespace plouf::json {
 class Writer;
-} // namespace splash::json
+} // namespace plouf::json
 
-namespace splash::engine {
+namespace plouf::engine {
 
 enum class MemoryAuditError {
     None,
@@ -85,4 +85,4 @@ inline constexpr uint32_t kMaximumDevicePeakDeviationBasisPoints = 500;
 [[nodiscard]] MemoryAuditResult auditActualMemory(
     const EngineMemoryPlan &plan, ActualMemoryReport actual);
 
-}  // namespace splash::engine
+}  // namespace plouf::engine

@@ -151,7 +151,7 @@ class SmokeRealTests(unittest.TestCase):
     def test_server_paths_are_resolved_from_caller_directory(self):
         with TemporaryDirectory() as directory, contextlib.chdir(directory):
             model_root = Path("model root")
-            binary = Path("native build/splash")
+            binary = Path("native build/plouf")
             for absolute in (False, True):
                 with self.subTest(absolute=absolute):
                     arguments = SimpleNamespace(
@@ -171,7 +171,7 @@ class SmokeRealTests(unittest.TestCase):
                     )
                     with (
                         mock.patch.object(
-                            smoke_real, "available_port", return_value=8000
+                            smoke_real, "available_port", return_value=8050
                         ),
                         mock.patch.object(smoke_real.subprocess, "Popen") as popen,
                     ):
@@ -207,7 +207,7 @@ class SmokeRealTests(unittest.TestCase):
     def server_arguments():
         return SimpleNamespace(
             model_root=Path("/models/owner/model"),
-            binary=Path("/build/splash"),
+            binary=Path("/build/plouf"),
             model="test-model",
             max_context=None,
             max_memory=None,
@@ -226,7 +226,7 @@ class SmokeRealTests(unittest.TestCase):
         """A RealServer of server_arguments with these options, its process
         a mock."""
         with (
-            mock.patch.object(smoke_real, "available_port", return_value=8000),
+            mock.patch.object(smoke_real, "available_port", return_value=8050),
             mock.patch.object(smoke_real.subprocess, "Popen") as popen,
         ):
             popen.return_value.poll.return_value = 0
@@ -264,7 +264,7 @@ class SmokeRealTests(unittest.TestCase):
         arguments = self.server_arguments()
         arguments.ple_memory, arguments.expert_memory = "2G", "16G"
         with (
-            mock.patch.object(smoke_real, "available_port", return_value=8000),
+            mock.patch.object(smoke_real, "available_port", return_value=8050),
             mock.patch.object(smoke_real.subprocess, "Popen") as popen,
         ):
             popen.return_value.poll.return_value = 0
@@ -290,7 +290,7 @@ class SmokeRealTests(unittest.TestCase):
         arguments = self.server_arguments()
         arguments.max_context = 1010000
         with (
-            mock.patch.object(smoke_real, "available_port", return_value=8000),
+            mock.patch.object(smoke_real, "available_port", return_value=8050),
             mock.patch.object(smoke_real.subprocess, "Popen") as popen,
         ):
             popen.return_value.poll.return_value = 0
@@ -317,7 +317,7 @@ class SmokeRealTests(unittest.TestCase):
         arguments = self.server_arguments()
         arguments.verify_rows = "all"
         with (
-            mock.patch.object(smoke_real, "available_port", return_value=8000),
+            mock.patch.object(smoke_real, "available_port", return_value=8050),
             mock.patch.object(smoke_real.subprocess, "Popen") as popen,
         ):
             popen.return_value.poll.return_value = 0
@@ -339,7 +339,7 @@ class SmokeRealTests(unittest.TestCase):
             [*model, "--max-concurrent-requests", "3"]
         ).max_concurrent_requests
         with (
-            mock.patch.object(smoke_real, "available_port", return_value=8000),
+            mock.patch.object(smoke_real, "available_port", return_value=8050),
             mock.patch.object(smoke_real.subprocess, "Popen") as popen,
         ):
             popen.return_value.poll.return_value = 0
@@ -469,7 +469,7 @@ class SmokeRealTests(unittest.TestCase):
             },
         ]
         turns, starts = [], []
-        server = mock.Mock(port=8000)
+        server = mock.Mock(port=8050)
 
         def request(port, method, path, body, *, timeout):
             turns.append(json.loads(json.dumps(body)))
@@ -589,7 +589,7 @@ class SmokeRealTests(unittest.TestCase):
             ) as request,
             mock.patch.object(smoke_real.time, "sleep") as sleep,
         ):
-            smoke_real.wait_for_timeout_cleanup(8000, before)
+            smoke_real.wait_for_timeout_cleanup(8050, before)
         self.assertEqual(request.call_count, 3)
         self.assertEqual(sleep.call_count, 2)
 
@@ -618,7 +618,7 @@ class SmokeRealTests(unittest.TestCase):
                     mock.patch.object(smoke_real, "request", return_value=(200, after)),
                     self.assertRaises(smoke_real.SmokeFailure),
                 ):
-                    smoke_real.wait_for_timeout_cleanup(8000, self.timeout_status())
+                    smoke_real.wait_for_timeout_cleanup(8050, self.timeout_status())
 
     def test_scoring_timeout_cleanup_has_a_deadline(self):
         for timed_out, pending in ((1, 0), (1, 1), (2, 1)):
@@ -636,7 +636,7 @@ class SmokeRealTests(unittest.TestCase):
                         smoke_real.SmokeFailure, "cleanup did not finish"
                     ),
                 ):
-                    smoke_real.wait_for_timeout_cleanup(8000, self.timeout_status())
+                    smoke_real.wait_for_timeout_cleanup(8050, self.timeout_status())
 
     @staticmethod
     def assistant_message(text):
@@ -683,7 +683,7 @@ class SmokeRealTests(unittest.TestCase):
             ),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            smoke_real.run_images(8000, "test-model", "test-request", switch)
+            smoke_real.run_images(8050, "test-model", "test-request", switch)
         limits = ("max_completion_tokens", "max_tokens", "max_output_tokens")
         return [
             body[key]
@@ -768,7 +768,7 @@ class SmokeRealTests(unittest.TestCase):
     def test_requests_send_the_api_key_the_server_requires(self):
         for key in (None, "", "secret"):
             with self.subTest(key=key):
-                environment = {} if key is None else {"SPLASH_API_KEY": key}
+                environment = {} if key is None else {"PLOUF_API_KEY": key}
                 with (
                     mock.patch.dict(smoke_real.os.environ, environment, clear=True),
                     mock.patch.object(
@@ -778,9 +778,9 @@ class SmokeRealTests(unittest.TestCase):
                     response = connection.return_value.getresponse.return_value
                     response.status = 200
                     response.read.return_value = b"{}"
-                    smoke_real.request(8000, "GET", "/status")
-                    smoke_real.request(8000, "POST", "/v1/models", {"a": 1})
-                    smoke_real.stream_request(8000, "/v1/chat/completions", {})
+                    smoke_real.request(8050, "GET", "/status")
+                    smoke_real.request(8050, "POST", "/v1/models", {"a": 1})
+                    smoke_real.stream_request(8050, "/v1/chat/completions", {})
                 calls = connection.return_value.request.call_args_list
                 headers = [call.args[3] for call in calls]
                 self.assertEqual(
@@ -796,7 +796,7 @@ class SmokeRealTests(unittest.TestCase):
                 server = FakeServer(modalities)
                 with mock.patch.object(smoke_real, "request", server):
                     self.assertEqual(
-                        smoke_real.input_modalities(8000, "test-model"), modalities
+                        smoke_real.input_modalities(8050, "test-model"), modalities
                     )
         cases = {
             "unlisted model": ("other-model", {}),
@@ -817,7 +817,7 @@ class SmokeRealTests(unittest.TestCase):
                     mock.patch.object(smoke_real, "request", server),
                     self.assertRaises(smoke_real.SmokeFailure),
                 ):
-                    smoke_real.input_modalities(8000, model)
+                    smoke_real.input_modalities(8050, model)
 
     def test_run_branches_on_modalities_and_the_template_probe(self):
         stream = (
@@ -877,7 +877,7 @@ class SmokeRealTests(unittest.TestCase):
                     ) as thinking_budget,
                     contextlib.redirect_stdout(io.StringIO()),
                 ):
-                    smoke_real.run(8000, "test-model")
+                    smoke_real.run(8050, "test-model")
                 vision = "image" in modalities
                 self.assertTrue(sampling.called)
                 self.assertTrue(thinking_budget.called)
@@ -962,9 +962,9 @@ class SmokeRealTests(unittest.TestCase):
                         with self.assertRaisesRegex(
                             smoke_real.SmokeFailure, "instruction was not followed"
                         ):
-                            smoke_real.run(8000, "test-model")
+                            smoke_real.run(8050, "test-model")
                         continue
-                    smoke_real.run(8000, "test-model")
+                    smoke_real.run(8050, "test-model")
                 room = 0 if switch else smoke_real.REASONING_ROOM
                 self.assertEqual(
                     limits,
@@ -1033,14 +1033,14 @@ class SmokeRealTests(unittest.TestCase):
                 ):
                     if passes:
                         smoke_real.run_protocol_extensions(
-                            8000, "test-model", False, switch
+                            8050, "test-model", False, switch
                         )
                     else:
                         with self.assertRaisesRegex(
                             smoke_real.SmokeFailure, "hidden thinking"
                         ):
                             smoke_real.run_protocol_extensions(
-                                8000, "test-model", False, switch
+                                8050, "test-model", False, switch
                             )
                 if passes:
                     room = 0 if switch else smoke_real.REASONING_ROOM
@@ -1095,7 +1095,7 @@ class SmokeRealTests(unittest.TestCase):
             mock.patch.object(smoke_real, "request", serve()),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            smoke_real.run_sampling(8000, "test-model")
+            smoke_real.run_sampling(8050, "test-model")
         # Where the measured costs choose the rows, greedy answers need not
         # repeat.
         output = io.StringIO()
@@ -1107,7 +1107,7 @@ class SmokeRealTests(unittest.TestCase):
             ),
             contextlib.redirect_stdout(output),
         ):
-            smoke_real.run_sampling(8000, "test-model")
+            smoke_real.run_sampling(8050, "test-model")
         self.assertIn("greedy answers not compared", output.getvalue())
         for failure, server in (
             ("did not repeat", serve(repeat=False)),
@@ -1121,7 +1121,7 @@ class SmokeRealTests(unittest.TestCase):
                 mock.patch.object(smoke_real, "request", server),
                 self.assertRaisesRegex(smoke_real.SmokeFailure, failure),
             ):
-                smoke_real.run_sampling(8000, "test-model")
+                smoke_real.run_sampling(8050, "test-model")
 
     def test_thinking_budget_under_grammar_needs_every_answer_and_a_wait(self):
         schema = {"type": "object"}
@@ -1164,7 +1164,7 @@ class SmokeRealTests(unittest.TestCase):
                 mock.patch.object(smoke_real, "request", server),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
-                smoke_real.run_thinking_budget_under_grammar(8000, "test-model", schema)
+                smoke_real.run_thinking_budget_under_grammar(8050, "test-model", schema)
         self.assertEqual(
             [body["thinking_token_budget"] for body in bodies], list(range(49))
         )
@@ -1184,7 +1184,7 @@ class SmokeRealTests(unittest.TestCase):
                 self.assertRaisesRegex(smoke_real.SmokeFailure, failure),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
-                smoke_real.run_thinking_budget_under_grammar(8000, "test-model", schema)
+                smoke_real.run_thinking_budget_under_grammar(8050, "test-model", schema)
 
     def test_text_only_refuses_every_media_request_and_serves_text(self):
         def run(server):
@@ -1197,7 +1197,7 @@ class SmokeRealTests(unittest.TestCase):
                 ),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
-                smoke_real.run_text_only(8000, "test-model", "nonce")
+                smoke_real.run_text_only(8050, "test-model", "nonce")
 
         server = FakeServer(["text"])
         run(server)
@@ -1294,7 +1294,7 @@ class SmokeRealTests(unittest.TestCase):
                 mock.patch.object(smoke_real, "request", server),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
-                return smoke_real.run_chat_template(8000, "test-model")
+                return smoke_real.run_chat_template(8050, "test-model")
 
         for later_system in (
             "native",

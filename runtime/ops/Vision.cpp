@@ -16,7 +16,7 @@
 #include <string>
 #include <tuple>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 using metal::CommandGraph;
@@ -29,7 +29,7 @@ constexpr uint64_t kFloatBytes = 4;
 // sizes are DenseLinear's to check (requireWeights).
 constexpr VisionLayout kTower{};
 // Queries and keys of the tower's heads as the dense attention reads them.
-constexpr uint32_t kQkDimension = splash_dense_attention_padded(kTower.headDimension);
+constexpr uint32_t kQkDimension = plouf_dense_attention_padded(kTower.headDimension);
 
 // Scratch tensor byte sizes for one encoder sized to maximumPatches. The
 // projections read whole row tiles, attention reads whole key tiles, and the
@@ -199,7 +199,7 @@ void Vision::encode(CommandGraph &graph, ImageGrid grid,
   const uint32_t padded = DenseAttention::paddedKeys(tokens);
   const uint32_t merged = grid.mergedTokens();
   const uint32_t hiddenSize = layout.hiddenSize;
-  const float epsilon = static_cast<float>(SPLASH_VISION_NORM_EPSILON);
+  const float epsilon = static_cast<float>(PLOUF_VISION_NORM_EPSILON);
   const VisionGridParams gridParams{grid.height, grid.width};
   const VisionQkvParams qkvParams{tokens, padded};
   // vision_qkv_prepare's per-head planes of every padded token: queries and
@@ -257,4 +257,4 @@ void Vision::encode(CommandGraph &graph, ImageGrid grid,
              embeddings, merged);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

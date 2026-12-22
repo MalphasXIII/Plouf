@@ -37,8 +37,8 @@
 
 extern char **environ;
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
@@ -64,8 +64,8 @@ struct Pipes final {
   }
 };
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // For a failure that leaves a thread blocked: unwinding would wait for it.
 [[noreturn]] void abandon(const char *message) {
@@ -813,10 +813,10 @@ pid_t spawnRole(const char *self, std::string_view role, int in, int out, bool u
                            POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT);
   std::vector<std::string> environment;
   for (char **variable = environ; *variable; ++variable)
-    if (!std::string_view(*variable).starts_with("SPLASH_ENGINE_STOPPED_BY_PARENT="))
+    if (!std::string_view(*variable).starts_with("PLOUF_ENGINE_STOPPED_BY_PARENT="))
       environment.emplace_back(*variable);
   if (underServer)
-    environment.emplace_back("SPLASH_ENGINE_STOPPED_BY_PARENT=1");
+    environment.emplace_back("PLOUF_ENGINE_STOPPED_BY_PARENT=1");
   std::vector<char *> envp;
   for (std::string &variable : environment)
     envp.push_back(variable.data());

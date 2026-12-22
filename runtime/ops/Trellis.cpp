@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 void requireTrellis(const QuantizedSegment &s, uint32_t experts, std::string_view label) {
   const uint64_t n = s.outputSize, k = s.inputSize;
@@ -28,4 +28,4 @@ QuantizedSegment QuantizedSegment::trellis(uint32_t code, uint32_t rotIn, uint32
   return result;
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

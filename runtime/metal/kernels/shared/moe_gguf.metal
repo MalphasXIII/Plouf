@@ -178,7 +178,7 @@ template [[host_name("moe_expert_gguf_matrix_down_s0")]] kernel MoeExpertGgufMat
 // Activation: the up simdgroup's output, Activation::value(up, gate) of the bf16 up and gate values: MoeSiluGate's
 // bf16(up) * silu(gate), as gguf_epilogue<EpUpWithGate>, or a compiled routing's (kernels/common/softcapped_swiglu.h).
 struct MoeSiluGate {
-  static float value(float up, float gate) { return up * splash_silu(gate); }
+  static float value(float up, float gate) { return up * plouf_silu(gate); }
 };
 // The input rows of a column tile's live rows: its grouped rows, or a narrow step's rows in place
 // (moe_expert_gguf_gate_up).

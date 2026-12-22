@@ -16,13 +16,13 @@
 // lane's rows, return at once.
 
 // Whether `token` is one of a target's stop tokens (metal/abi/Sampling.h).
-// SPLASH_NO_TOKEN, which pads them, is none, also where acceptance retains
+// PLOUF_NO_TOKEN, which pads them, is none, also where acceptance retains
 // it as the selection of a row with no selectable logit.
 inline bool stop_token(constant uint *stop_tokens, uint token) {
   bool stop = false;
-  for (uint place = 0; place < SPLASH_STOP_TOKENS; ++place)
+  for (uint place = 0; place < PLOUF_STOP_TOKENS; ++place)
     stop |= token == stop_tokens[place];
-  return stop && token != SPLASH_NO_TOKEN;
+  return stop && token != PLOUF_NO_TOKEN;
 }
 
 // The row a lane selects from: its logits, the tokens it admits (its
@@ -54,12 +54,12 @@ struct TargetRow {
 // (sampled or greedy), and its logits row s, which indexes the workspaces
 // and outputs.
 inline bool selects(constant TargetSamplingParams &params,
-                    device const SplashLaneRows *lane_rows, uint lane, uint index,
+                    device const PloufLaneRows *lane_rows, uint lane, uint index,
                     bool sampled) {
   return index < lane_rows[lane].rows &&
-         ((params.flags[lane] & SPLASH_LANE_SAMPLES) != 0) == sampled;
+         ((params.flags[lane] & PLOUF_LANE_SAMPLES) != 0) == sampled;
 }
-inline uint selected_logits_row(device const SplashLaneRows *lane_rows,
+inline uint selected_logits_row(device const PloufLaneRows *lane_rows,
                                 uint lane, uint index) {
   return lane_rows[lane].first + index;
 }
@@ -68,15 +68,15 @@ inline uint selected_logits_row(device const SplashLaneRows *lane_rows,
 inline TargetRow selected_row(device const float *logits,
                               device const uint *token_mask,
                               constant TargetSamplingParams &params,
-                              device const SplashLaneRows *lane_rows, uint lane,
+                              device const PloufLaneRows *lane_rows, uint lane,
                               uint index) {
   return {logits + ulong(selected_logits_row(lane_rows, lane, index)) *
                        params.vocabulary,
-          token_mask + (ulong(lane) * (SPLASH_TARGET_VERIFY_ROWS + 1) +
+          token_mask + (ulong(lane) * (PLOUF_TARGET_VERIFY_ROWS + 1) +
                         params.mask_row + index) *
                            params.mask_words,
-          (params.flags[lane] & SPLASH_LANE_CONSTRAINED) != 0,
-          (params.flags[lane] & SPLASH_LANE_EXCLUDES_STOP) != 0,
+          (params.flags[lane] & PLOUF_LANE_CONSTRAINED) != 0,
+          (params.flags[lane] & PLOUF_LANE_EXCLUDES_STOP) != 0,
           params.stop_tokens,
           params.vocabulary,
           params.temperature[lane],
@@ -88,12 +88,12 @@ inline TargetRow selected_row(device const float *logits,
 // the logits, a tree's root, which the selection's kernels read as a decode
 // cycle's.
 kernel void decode_sample_first_rows(
-    device SplashLaneRows *lane_rows [[buffer(0)]],
-    device SplashTreeRow *tree [[buffer(1)]],
+    device PloufLaneRows *lane_rows [[buffer(0)]],
+    device PloufTreeRow *tree [[buffer(1)]],
     constant SampleFirstRowsParams &params [[buffer(2)]],
     uint lane [[threadgroup_position_in_grid]]) {
   lane_rows[lane] = {params.row[lane], 1};
-  tree[params.row[lane]] = {1u, SPLASH_TREE_ROOT, 0};
+  tree[params.row[lane]] = {1u, PLOUF_TREE_ROOT, 0};
 }
 
 // Shares of a row's softmax denominator combined in order: their largest
@@ -123,7 +123,7 @@ inline void shard_mass(TargetRow row, uint shard,
                        device TargetShardMass &partial,
                        threadgroup TargetShardMass *group_masses,
                        uint thread_index, uint lane, uint simd_group) {
-  constexpr uint Shards = SPLASH_TARGET_SAMPLING_SHARDS;
+  constexpr uint Shards = PLOUF_TARGET_SAMPLING_SHARDS;
   TargetShardMass mass{-FLT_MAX, 0.0f, 0};
   for (uint token = shard * 256 + thread_index; token < row.vocabulary;
        token += Shards * 256) {
@@ -158,31 +158,31 @@ kernel void decode_sample_mass_sharded(
     device const float *logits [[buffer(0)]],
     device const uint *token_mask [[buffer(1)]],
     device TargetShardMass *partial_masses [[buffer(2)]],
-    device const SplashLaneRows *lane_rows [[buffer(3)]],
+    device const PloufLaneRows *lane_rows [[buffer(3)]],
     constant TargetSamplingParams &params [[buffer(4)]],
     uint2 group [[threadgroup_position_in_grid]],
     uint thread_index [[thread_index_in_threadgroup]],
     uint lane [[thread_index_in_simdgroup]],
     uint simd_group [[simdgroup_index_in_threadgroup]]) {
   threadgroup TargetShardMass group_masses[8];
-  const uint batch = group.y, index = group.x / SPLASH_TARGET_SAMPLING_SHARDS;
+  const uint batch = group.y, index = group.x / PLOUF_TARGET_SAMPLING_SHARDS;
   if (!selects(params, lane_rows, batch, index, true))
     return;
-  const uint shard = group.x % SPLASH_TARGET_SAMPLING_SHARDS;
+  const uint shard = group.x % PLOUF_TARGET_SAMPLING_SHARDS;
   shard_mass(selected_row(logits, token_mask, params, lane_rows, batch, index), shard,
              partial_masses[ulong(selected_logits_row(lane_rows, batch, index)) *
-                                SPLASH_TARGET_SAMPLING_SHARDS +
+                                PLOUF_TARGET_SAMPLING_SHARDS +
                             shard],
              group_masses, thread_index, lane, simd_group);
 }
 
 // The groups that search and draw a sampled row.
-constant constexpr uint kVocabularyThreads = SPLASH_TARGET_VOCABULARY_THREADS;
+constant constexpr uint kVocabularyThreads = PLOUF_TARGET_VOCABULARY_THREADS;
 constant constexpr uint kVocabularySimdgroups = kVocabularyThreads / 32;
-constant constexpr uint kVocabularyGroups = SPLASH_TARGET_VOCABULARY_GROUPS;
+constant constexpr uint kVocabularyGroups = PLOUF_TARGET_VOCABULARY_GROUPS;
 // The draw's ranges of the vocabulary; the last group loads them one per
 // thread.
-constant constexpr uint kVocabularyRanges = SPLASH_TARGET_VOCABULARY_RANGES;
+constant constexpr uint kVocabularyRanges = PLOUF_TARGET_VOCABULARY_RANGES;
 static_assert(kVocabularyRanges <= kVocabularyThreads,
               "a group holds one draw range per thread");
 // Pivots per pass: each pass splits a bracket sixteen ways. In logit order
@@ -305,7 +305,7 @@ struct DrawScratch {
   // candidates, which it then holds (vocabulary_draw).
   bool selected;
   bool excluding;
-  uint excluded[SPLASH_DRAFT_CANDIDATES];
+  uint excluded[PLOUF_DRAFT_CANDIDATES];
 };
 
 // Pivots inside [lo, hi) that split the bracket. The tie order splits its
@@ -681,7 +681,7 @@ inline float kept_weight(TargetRow row, OrderBoundary end, uint token) {
 // probabilities of them there (q), the candidate indices of the children its
 // draft drew, in the order drawn (kNoDraw past them), and a uniform for each
 // child's test. A row without children draws from its whole distribution.
-constant constexpr uint kDrawCandidates = SPLASH_DRAFT_CANDIDATES;
+constant constexpr uint kDrawCandidates = PLOUF_DRAFT_CANDIDATES;
 constant constexpr uchar kNoDraw = 0xff;
 struct DrawChildren {
   device const uint *ids;
@@ -771,7 +771,7 @@ inline bool vocabulary_draw(
       for (uint range = 0; range < kVocabularyRanges; ++range)
         outside_weight += scratch.range_weights[range];
       float outside = outside_weight / total;
-      for (uint child = 0; child < SPLASH_TREE_CHILDREN && !scratch.selected; ++child) {
+      for (uint child = 0; child < PLOUF_TREE_CHILDREN && !scratch.selected; ++child) {
         const uint drawn_child = children.draws[child];
         if (drawn_child == kNoDraw)
           break;
@@ -894,7 +894,7 @@ inline void search_row(TargetRow row, device const TargetShardMass *masses,
                        threadgroup VocabularyScratch &scratch,
                        uint thread_index, uint lane, uint simd_group) {
   const TargetShardMass merged =
-      merge_masses(masses, SPLASH_TARGET_SAMPLING_SHARDS, row.temperature);
+      merge_masses(masses, PLOUF_TARGET_SAMPLING_SHARDS, row.temperature);
   row.maximum = merged.maximum;
   const OrderBoundary end =
       distribution_end(row, min_p, top_k, top_p, merged.sum, merged.admitted,
@@ -910,7 +910,7 @@ kernel void decode_sample_vocabulary_search(
     device const uint *token_mask [[buffer(1)]],
     device const TargetShardMass *partial_masses [[buffer(2)]],
     device TargetVocabularyRow *vocabulary_rows [[buffer(3)]],
-    device const SplashLaneRows *lane_rows [[buffer(4)]],
+    device const PloufLaneRows *lane_rows [[buffer(4)]],
     constant TargetSamplingParams &params [[buffer(5)]],
     uint2 group [[threadgroup_position_in_grid]],
     uint thread_index [[thread_index_in_threadgroup]],
@@ -922,7 +922,7 @@ kernel void decode_sample_vocabulary_search(
     return;
   const uint s = selected_logits_row(lane_rows, batch, index);
   search_row(selected_row(logits, token_mask, params, lane_rows, batch, index),
-             partial_masses + ulong(s) * SPLASH_TARGET_SAMPLING_SHARDS,
+             partial_masses + ulong(s) * PLOUF_TARGET_SAMPLING_SHARDS,
              params.min_p[batch], params.top_k[batch], params.top_p[batch],
              vocabulary_rows[s], scratch, thread_index, lane, simd_group);
 }
@@ -932,8 +932,8 @@ kernel void decode_sample_vocabulary_search(
 // decode step's verify row (params.trees) tests the children its lane's
 // draft drew there (sources, its row of the lane's tree, whose draws and next
 // position's probabilities the selector wrote, and that position's
-// candidates) with the lane's uniforms SPLASH_TARGET_VERIFY_ROWS +
-// i * SPLASH_TREE_CHILDREN on.
+// candidates) with the lane's uniforms PLOUF_TARGET_VERIFY_ROWS +
+// i * PLOUF_TREE_CHILDREN on.
 kernel void decode_sample_vocabulary_draw(
     device const float *logits [[buffer(0)]],
     device const uint *token_mask [[buffer(1)]],
@@ -942,8 +942,8 @@ kernel void decode_sample_vocabulary_draw(
     device uint *tokens [[buffer(4)]],
     device coherent(device) TargetVocabularyRange *ranges [[buffer(5)]],
     device atomic_uint *arrivals [[buffer(6)]],
-    device const SplashLaneRows *lane_rows [[buffer(7)]],
-    device const SplashTreeRow *tree [[buffer(8)]],
+    device const PloufLaneRows *lane_rows [[buffer(7)]],
+    device const PloufTreeRow *tree [[buffer(8)]],
     device const uint *sources [[buffer(9)]],
     device const uint *candidates [[buffer(10)]],
     device const uchar *draws [[buffer(11)]],
@@ -961,15 +961,15 @@ kernel void decode_sample_vocabulary_draw(
   const TargetVocabularyRow record = vocabulary_rows[s];
   TargetRow row = selected_row(logits, token_mask, params, lane_rows, batch, index);
   row.maximum = record.maximum;
-  device const float *lane_uniforms = uniforms + ulong(batch) * SPLASH_SAMPLING_UNIFORMS;
+  device const float *lane_uniforms = uniforms + ulong(batch) * PLOUF_SAMPLING_UNIFORMS;
   DrawChildren children{nullptr, nullptr, nullptr, nullptr};
   if (params.trees) {
     const uint source = sources[s], depth = tree[s].depth;
-    if (source != SPLASH_NO_TOKEN && depth < SPLASH_DRAFT_PROPOSAL_TOKENS) {
-      const ulong at = ulong(batch) * SPLASH_TARGET_VERIFY_ROWS + source;
-      children = {candidates + (ulong(batch) * SPLASH_DRAFT_PROPOSAL_TOKENS + depth) * kDrawCandidates,
-                  next + at * kDrawCandidates, draws + at * SPLASH_TREE_CHILDREN,
-                  lane_uniforms + SPLASH_TARGET_VERIFY_ROWS + index * SPLASH_TREE_CHILDREN};
+    if (source != PLOUF_NO_TOKEN && depth < PLOUF_DRAFT_PROPOSAL_TOKENS) {
+      const ulong at = ulong(batch) * PLOUF_TARGET_VERIFY_ROWS + source;
+      children = {candidates + (ulong(batch) * PLOUF_DRAFT_PROPOSAL_TOKENS + depth) * kDrawCandidates,
+                  next + at * kDrawCandidates, draws + at * PLOUF_TREE_CHILDREN,
+                  lane_uniforms + PLOUF_TARGET_VERIFY_ROWS + index * PLOUF_TREE_CHILDREN};
     }
   }
   uint token;
@@ -1016,15 +1016,15 @@ inline float penalize_logit(float value, uint count, float repetition,
 kernel void decode_sample_penalize(
     device float *logits [[buffer(0)]], device const uint *words [[buffer(1)]],
     device const uint *input_tokens [[buffer(2)]],
-    device const SplashTreeRow *tree [[buffer(3)]],
-    device const SplashLaneRows *lane_rows [[buffer(4)]],
+    device const PloufTreeRow *tree [[buffer(3)]],
+    device const PloufLaneRows *lane_rows [[buffer(4)]],
     constant SamplingPenaltyParams &params [[buffer(5)]],
     uint2 position [[thread_position_in_grid]]) {
   const uint token = position.x;
   const uint entry = position.y;
   if (token >= params.vocabulary || entry >= params.entries)
     return;
-  const SplashLaneRows lane = lane_rows[params.lane[entry]];
+  const PloufLaneRows lane = lane_rows[params.lane[entry]];
   const uint rows = lane.rows;
   device const uint *inputs = input_tokens + lane.first;
   uint drafted = 0;
@@ -1037,8 +1037,8 @@ kernel void decode_sample_penalize(
   device float *column = logits + ulong(lane.first) * params.vocabulary + token;
   for (uint row = 0; row < rows; ++row) {
     const uint path = tree[lane.first + row].ancestors;
-    const uint count = (word & SPLASH_PENALTY_COUNT_MASK) + popcount(drafted & path & ~1u);
-    if (!count && !(word & SPLASH_PENALTY_PROMPT_BIT))
+    const uint count = (word & PLOUF_PENALTY_COUNT_MASK) + popcount(drafted & path & ~1u);
+    if (!count && !(word & PLOUF_PENALTY_PROMPT_BIT))
       continue;
     device float &logit = column[ulong(row) * params.vocabulary];
     logit = penalize_logit(logit, count, params.repetition[entry],
@@ -1052,13 +1052,13 @@ kernel void decode_sample_penalize(
 // after the penalties rewrote the rows.
 kernel void decode_sample_exclude(
     device float *logits [[buffer(0)]],
-    device const SplashLaneRows *lane_rows [[buffer(1)]],
+    device const PloufLaneRows *lane_rows [[buffer(1)]],
     constant ExcludedTokenParams &params [[buffer(2)]],
     uint lane [[threadgroup_position_in_grid]]) {
   const uint token = params.token[lane];
   if (token >= params.vocabulary)
     return;
-  const SplashLaneRows rows = lane_rows[lane];
+  const PloufLaneRows rows = lane_rows[lane];
   for (uint row = 0; row < rows.rows; ++row)
     logits[ulong(rows.first + row) * params.vocabulary + token] = -INFINITY;
 }
@@ -1071,9 +1071,9 @@ kernel void decode_sample_exclude(
 // has no path.
 kernel void decode_sample_exclude_after(
     device float *logits [[buffer(0)]],
-    device const SplashLaneRows *lane_rows [[buffer(1)]],
+    device const PloufLaneRows *lane_rows [[buffer(1)]],
     device const uint *input_tokens [[buffer(2)]],
-    device const SplashTreeRow *tree [[buffer(3)]],
+    device const PloufTreeRow *tree [[buffer(3)]],
     constant ExcludedAfterParams &params [[buffer(4)]],
     uint lane [[threadgroup_position_in_grid]]) {
   const uint token = params.token[lane];
@@ -1081,7 +1081,7 @@ kernel void decode_sample_exclude_after(
     return;
   const uint length = params.length[lane];
   constant uint *after = params.after[lane];
-  const SplashLaneRows rows = lane_rows[lane];
+  const PloufLaneRows rows = lane_rows[lane];
   for (uint row = 0; row < rows.rows; ++row) {
     const uint path = tree[rows.first + row].ancestors & ~1u;
     const uint depth = popcount(path);
@@ -1146,9 +1146,9 @@ inline void simd_best_head(float value, uint token, thread float &best,
 // chunk (`threshold`), can be in the threadgroup's top-16, and the exact
 // sorted insert only runs for the few survivors.
 inline void top16_scan(device const float *logits, ulong start, uint token, uint tokens, uint thread_index,
-                       thread float (&values)[SPLASH_DRAFT_CANDIDATES], thread uint (&ids)[SPLASH_DRAFT_CANDIDATES],
+                       thread float (&values)[PLOUF_DRAFT_CANDIDATES], thread uint (&ids)[PLOUF_DRAFT_CANDIDATES],
                        thread float &threshold) {
-  constexpr uint K = SPLASH_DRAFT_CANDIDATES;
+  constexpr uint K = PLOUF_DRAFT_CANDIDATES;
   constexpr uint VectorTokens = 4, ChunkVectors = 16;
   // Vector loads require 16-byte alignment. Handle the run's unaligned head
   // and tail with scalar inserts; the logits binding must also be aligned.
@@ -1218,8 +1218,8 @@ kernel void draft_select_top16_sharded(
     uint thread_index [[thread_index_in_threadgroup]],
     uint lane [[thread_index_in_simdgroup]],
     uint simd_group [[simdgroup_index_in_threadgroup]]) {
-  constexpr uint Positions = SPLASH_DRAFT_PROPOSAL_TOKENS;
-  constexpr uint K = SPLASH_DRAFT_CANDIDATES;
+  constexpr uint Positions = PLOUF_DRAFT_PROPOSAL_TOKENS;
+  constexpr uint K = PLOUF_DRAFT_CANDIDATES;
   const uint shards = params.shards;
   uint batch = group / (Positions * shards);
   uint local = group % (Positions * shards);
@@ -1286,7 +1286,7 @@ kernel void draft_select_top16_sharded(
 }
 
 // Merges the `shards` shard partials of one row (a power of two, 2 to
-// SPLASH_DRAFT_SAMPLING_MOST_SHARDS) into the simdgroup's lanes: each lane
+// PLOUF_DRAFT_SAMPLING_MOST_SHARDS) into the simdgroup's lanes: each lane
 // holds shards / 2 consecutive entries of one shard's sorted list, the rest
 // of its registers the empty sentinel, and sixteen rounds pop the
 // simdgroup-wide best into rank order, lane `rank` keeping it.
@@ -1294,8 +1294,8 @@ inline void top16_merge_shards(device const uint *partial_ids,
                                device const float *partial_values,
                                uint row, uint shards, uint lane,
                                thread float &value, thread uint &token) {
-  constexpr uint K = SPLASH_DRAFT_CANDIDATES;
-  constexpr uint MostEntries = SPLASH_DRAFT_SAMPLING_MOST_SHARDS * K / 32;
+  constexpr uint K = PLOUF_DRAFT_CANDIDATES;
+  constexpr uint MostEntries = PLOUF_DRAFT_SAMPLING_MOST_SHARDS * K / 32;
   static_assert(K % MostEntries == 0, "a lane's entries are of one shard");
   const uint entries = shards * K / 32;
   const uint origin = row * shards * K + lane * entries;
@@ -1338,10 +1338,10 @@ kernel void draft_select_edges(
     uint threads [[threads_per_threadgroup]],
     uint lane [[thread_index_in_simdgroup]],
     uint simd_group [[simdgroup_index_in_threadgroup]]) {
-  constexpr uint Positions = SPLASH_DRAFT_PROPOSAL_TOKENS;
-  constexpr uint MostShards = SPLASH_DRAFT_SAMPLING_MOST_SHARDS;
-  constexpr uint Candidates = SPLASH_DRAFT_CANDIDATES;
-  constexpr uint Rank = SPLASH_DRAFT_SELECTOR_RANK;
+  constexpr uint Positions = PLOUF_DRAFT_PROPOSAL_TOKENS;
+  constexpr uint MostShards = PLOUF_DRAFT_SAMPLING_MOST_SHARDS;
+  constexpr uint Candidates = PLOUF_DRAFT_CANDIDATES;
+  constexpr uint Rank = PLOUF_DRAFT_SELECTOR_RANK;
   uint batch = row / Positions;
   uint position = row % Positions;
   threadgroup uint successors[Candidates];
@@ -1412,10 +1412,10 @@ kernel void draft_select_edges(
 // step the tree may take, from its parent row to a token one deeper, which
 // grows the tree in the order of its score, the estimate of the path it ends,
 // the earlier entry first among equal ones.
-constant constexpr uint kTreeChildren = SPLASH_TREE_CHILDREN;
+constant constexpr uint kTreeChildren = PLOUF_TREE_CHILDREN;
 // A lane's rows, a verify block's at most, each a bit of its descendants'
-// ancestors masks (SplashTreeRow).
-constant constexpr uint kTreeRows = SPLASH_TARGET_VERIFY_ROWS;
+// ancestors masks (PloufTreeRow).
+constant constexpr uint kTreeRows = PLOUF_TARGET_VERIFY_ROWS;
 static_assert(kTreeRows <= 32, "a lane's rows fit its ancestors' masks");
 // An entry's info word: whether its token is a host chain's, its parent row,
 // its proposal position (its depth less one) and its candidate's index.
@@ -1432,10 +1432,10 @@ constant constexpr uint kNoChainToken = 0xffffffffu;
 // each after each predecessor candidate (the anchor for position 0) and the
 // predecessor's kTreeChildren most likely.
 struct TreeLattice {
-  uint ids[SPLASH_DRAFT_PROPOSAL_TOKENS][SPLASH_DRAFT_CANDIDATES];
-  float probability[SPLASH_DRAFT_PROPOSAL_TOKENS][SPLASH_DRAFT_CANDIDATES]
-                   [SPLASH_DRAFT_CANDIDATES];
-  uchar likeliest[SPLASH_DRAFT_PROPOSAL_TOKENS][SPLASH_DRAFT_CANDIDATES]
+  uint ids[PLOUF_DRAFT_PROPOSAL_TOKENS][PLOUF_DRAFT_CANDIDATES];
+  float probability[PLOUF_DRAFT_PROPOSAL_TOKENS][PLOUF_DRAFT_CANDIDATES]
+                   [PLOUF_DRAFT_CANDIDATES];
+  uchar likeliest[PLOUF_DRAFT_PROPOSAL_TOKENS][PLOUF_DRAFT_CANDIDATES]
                  [kTreeChildren];
 };
 
@@ -1466,7 +1466,7 @@ struct TreeRows {
   ulong key[kTreeRows];
   uchar draw[kTreeRows][kTreeChildren];
   float left[kTreeRows][kTreeChildren];
-  float next[kTreeRows][SPLASH_DRAFT_CANDIDATES];
+  float next[kTreeRows][PLOUF_DRAFT_CANDIDATES];
   uint made;
 };
 
@@ -1475,7 +1475,7 @@ struct TreeRows {
 inline void tree_row_clear(threadgroup TreeRows &rows, uint row, uint simd_lane) {
   if (simd_lane < kTreeChildren)
     rows.draw[row][simd_lane] = kNoCandidate;
-  if (simd_lane < SPLASH_DRAFT_CANDIDATES)
+  if (simd_lane < PLOUF_DRAFT_CANDIDATES)
     rows.next[row][simd_lane] = 0.0f;
 }
 
@@ -1521,11 +1521,11 @@ inline float tree_draft_estimate(constant DraftTreeParams &params, uint lane,
 // or past its positions.
 inline uint tree_agreement(threadgroup TreeLattice &lattice, uint token,
                            uint depth) {
-  if (depth >= SPLASH_DRAFT_PROPOSAL_TOKENS)
+  if (depth >= PLOUF_DRAFT_PROPOSAL_TOKENS)
     return 3;
   if (token == lattice.ids[depth][0])
     return 0;
-  for (uint i = 1; i < SPLASH_DRAFT_CANDIDATES; ++i)
+  for (uint i = 1; i < PLOUF_DRAFT_CANDIDATES; ++i)
     if (token == lattice.ids[depth][i])
       return 1;
   return 2;
@@ -1536,7 +1536,7 @@ inline uint tree_agreement(threadgroup TreeLattice &lattice, uint token,
 inline float tree_chain_rate(threadgroup TreeLattice &lattice,
                              device const uint *chain,
                              device const float *rates, uint depth) {
-  return rates[depth * SPLASH_TREE_AGREEMENTS +
+  return rates[depth * PLOUF_TREE_AGREEMENTS +
                tree_agreement(lattice, chain[depth], depth)];
 }
 
@@ -1593,7 +1593,7 @@ inline void tree_expand(threadgroup TreeLattice &lattice,
                         uint children, uint row, uint position,
                         uint predecessor, float score, uint chain_token,
                         float chain_rate, uint simd_lane) {
-  constexpr uint Candidates = SPLASH_DRAFT_CANDIDATES;
+  constexpr uint Candidates = PLOUF_DRAFT_CANDIDATES;
   static_assert(Candidates <= 32, "a candidate a lane");
   threadgroup const float *q = lattice.probability[position][predecessor];
   const float temperature = params.temperature[lane];
@@ -1658,7 +1658,7 @@ inline float tree_cap(threadgroup TreeRows &rows, uint parent, uint index) {
 // the predecessor's most likely, the lowest index first among
 // equal scores, as the chain walk chose; thread 0 then grows the tree. Rows
 // are written in the order the tree takes them, lane l's from row l *
-// SPLASH_TARGET_VERIFY_ROWS, so a row's parent comes before it and its
+// PLOUF_TARGET_VERIFY_ROWS, so a row's parent comes before it and its
 // estimate is at most its parent's; sizes holds each lane's rows. A row's
 // draft probability (scores' x) is that of the draft step that made it, or
 // joined it where a lookup chain's token made it, its token's among the
@@ -1675,7 +1675,7 @@ kernel void draft_select_tree(
     device const uint *chain_tokens [[buffer(3)]],
     device const float *chain_rates [[buffer(4)]],
     device uint *tokens [[buffer(5)]],
-    device SplashTreeRow *tree [[buffer(6)]],
+    device PloufTreeRow *tree [[buffer(6)]],
     device float2 *scores [[buffer(7)]],
     device uint *sizes [[buffer(8)]],
     device uchar *draws [[buffer(9)]],
@@ -1686,9 +1686,9 @@ kernel void draft_select_tree(
     uint thread_index [[thread_index_in_threadgroup]],
     uint simd_lane [[thread_index_in_simdgroup]],
     uint simd_group [[simdgroup_index_in_threadgroup]]) {
-  constexpr uint Positions = SPLASH_DRAFT_PROPOSAL_TOKENS;
-  constexpr uint MostShards = SPLASH_DRAFT_SAMPLING_MOST_SHARDS;
-  constexpr uint Candidates = SPLASH_DRAFT_CANDIDATES;
+  constexpr uint Positions = PLOUF_DRAFT_PROPOSAL_TOKENS;
+  constexpr uint MostShards = PLOUF_DRAFT_SAMPLING_MOST_SHARDS;
+  constexpr uint Candidates = PLOUF_DRAFT_CANDIDATES;
   threadgroup TreeLattice lattice;
   threadgroup TreeEntries entries;
   threadgroup TreeRows rows;
@@ -1739,7 +1739,7 @@ kernel void draft_select_tree(
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
 
-  constexpr uint Rows = SPLASH_TARGET_VERIFY_ROWS;
+  constexpr uint Rows = PLOUF_TARGET_VERIFY_ROWS;
   static_assert(Rows <= 32, "a made row a lane");
   // The first simdgroup grows the tree: its lanes find the next entry
   // together (tree_next_entry) and take a candidate or a made row of each
@@ -1747,10 +1747,10 @@ kernel void draft_select_tree(
   // each write seen by the others past the simdgroup barrier after it.
   if (simd_group == 0) {
     device const uint *chain =
-        chain_tokens + ulong(lane) * SPLASH_TREE_CHAIN_TOKENS;
+        chain_tokens + ulong(lane) * PLOUF_TREE_CHAIN_TOKENS;
     device const float *rates = chain_rates + ulong(lane) *
-                                                  SPLASH_TREE_CHAIN_TOKENS *
-                                                  SPLASH_TREE_AGREEMENTS;
+                                                  PLOUF_TREE_CHAIN_TOKENS *
+                                                  PLOUF_TREE_AGREEMENTS;
     const uint children = params.children[lane];
     const uint deepest = params.depth[lane], chained = params.chain[lane];
     if (simd_lane == 0) {
@@ -1759,7 +1759,7 @@ kernel void draft_select_tree(
       rows.made = 1;
       rows.token[0] = params.anchor[lane];
       rows.ancestors[0] = 1;
-      rows.parent[0] = SPLASH_TREE_ROOT;
+      rows.parent[0] = PLOUF_TREE_ROOT;
       rows.depth[0] = 0;
       rows.on_chain[0] = true;
       rows.q[0] = 1.0f;
@@ -1874,10 +1874,10 @@ kernel void draft_select_tree(
 
 // One threadgroup lays out a decode cycle's rows (VerifyRowsParams) from the
 // trees the selector grew, lane l's sizes[l] rows from row l *
-// SPLASH_TARGET_VERIFY_ROWS of tree_tokens, trees and scores: each lane's
+// PLOUF_TARGET_VERIFY_ROWS of tree_tokens, trees and scores: each lane's
 // rows, and its rows' tokens, tree rows and sources (the row of its lane's
 // tree each is), packed in lane order, and after them the rows of no lane,
-// each lane 0's anchor and no source (SPLASH_NO_TOKEN). A lane's rows are
+// each lane 0's anchor and no source (PLOUF_NO_TOKEN). A lane's rows are
 // numbered in preorder, the earlier-taken (likelier) child first, so that
 // the likeliest path of its tree lies on its first rows. A thread for each
 // of its lanes' verify block rows, so that every candidate row (a lane's rows
@@ -1887,17 +1887,17 @@ kernel void draft_select_tree(
 // one thread did all of it, 10 us at one lane and 60 at four on an M5 Pro.
 // Its arrays hold the most lanes'.
 kernel void draft_verify_rows(device const uint *tree_tokens [[buffer(0)]],
-                              device const SplashTreeRow *trees [[buffer(1)]],
+                              device const PloufTreeRow *trees [[buffer(1)]],
                               device const float2 *scores [[buffer(2)]],
                               device const uint *sizes [[buffer(3)]],
                               device uint *tokens [[buffer(4)]],
-                              device SplashTreeRow *tree [[buffer(5)]],
-                              device SplashLaneRows *lane_rows [[buffer(6)]],
+                              device PloufTreeRow *tree [[buffer(5)]],
+                              device PloufLaneRows *lane_rows [[buffer(6)]],
                               device uint *sources [[buffer(7)]],
                               constant VerifyRowsParams &params [[buffer(8)]],
                               uint index [[thread_position_in_threadgroup]]) {
-  constexpr uint Lanes = SPLASH_MAXIMUM_BATCH_WIDTH;
-  constexpr uint Rows = SPLASH_TARGET_VERIFY_ROWS;
+  constexpr uint Lanes = PLOUF_MAXIMUM_BATCH_WIDTH;
+  constexpr uint Rows = PLOUF_TARGET_VERIFY_ROWS;
   constexpr uint Candidates = Lanes * (Rows - 1);
   threadgroup uint first_candidate[Lanes + 1];
   threadgroup float estimate_of[Candidates];
@@ -1959,7 +1959,7 @@ kernel void draft_verify_rows(device const uint *tree_tokens [[buffer(0)]],
   threadgroup uint placed[Lanes][Rows];
   const uint lane = index / Rows, row = index % Rows;
   const bool laid = row < rows[lane];
-  device const SplashTreeRow *lane_tree = trees + lane * Rows;
+  device const PloufTreeRow *lane_tree = trees + lane * Rows;
   const uint path = laid ? lane_tree[row].ancestors : 0u;
   if (laid) {
     uint place = 0;
@@ -1983,7 +1983,7 @@ kernel void draft_verify_rows(device const uint *tree_tokens [[buffer(0)]],
     uint ancestors = 0;
     for (uint bits = path; bits; bits &= bits - 1)
       ancestors |= 1u << placed[lane][ctz(bits)];
-    const uint up = row ? placed[lane][lane_tree[row].parent] : uint(SPLASH_TREE_ROOT);
+    const uint up = row ? placed[lane][lane_tree[row].parent] : uint(PLOUF_TREE_ROOT);
     tokens[first + at] = tree_tokens[lane * Rows + row];
     tree[first + at] = {ancestors, ushort(up), ushort(popcount(path) - 1)};
     sources[first + at] = row;
@@ -1994,8 +1994,8 @@ kernel void draft_verify_rows(device const uint *tree_tokens [[buffer(0)]],
   // their token, on no path and of no parent: none of an earlier cycle's.
   if (index >= first_row[params.lanes] && index < params.rows) {
     tokens[index] = tree_tokens[0];
-    tree[index] = {0u, ushort(SPLASH_TREE_ROOT), ushort(0)};
-    sources[index] = SPLASH_NO_TOKEN;
+    tree[index] = {0u, ushort(PLOUF_TREE_ROOT), ushort(0)};
+    sources[index] = PLOUF_NO_TOKEN;
   }
 }
 
@@ -2009,7 +2009,7 @@ inline void argmax_shard(TargetRow row, uint shard, device float &partial_value,
                          device uint &partial_index,
                          threadgroup float *group_values,
                          threadgroup uint *group_indices, uint thread_index) {
-  constexpr uint Shards = SPLASH_TARGET_SAMPLING_SHARDS;
+  constexpr uint Shards = PLOUF_TARGET_SAMPLING_SHARDS;
   const uint slice = ((row.vocabulary + Shards - 1) / Shards + 3) & ~3u;
   const uint begin = min(shard * slice, row.vocabulary);
   const uint end = min(begin + slice, row.vocabulary);
@@ -2067,19 +2067,19 @@ kernel void decode_sample_argmax_sharded(
     device const uint *token_mask [[buffer(1)]],
     device float *partial_values [[buffer(2)]],
     device uint *partial_indices [[buffer(3)]],
-    device const SplashLaneRows *lane_rows [[buffer(4)]],
+    device const PloufLaneRows *lane_rows [[buffer(4)]],
     constant TargetSamplingParams &params [[buffer(5)]],
     uint2 group [[threadgroup_position_in_grid]],
     uint thread_index [[thread_index_in_threadgroup]]) {
   threadgroup float group_values[8];
   threadgroup uint group_indices[8];
-  const uint batch = group.y, index = group.x / SPLASH_TARGET_SAMPLING_SHARDS;
+  const uint batch = group.y, index = group.x / PLOUF_TARGET_SAMPLING_SHARDS;
   if (!selects(params, lane_rows, batch, index, false))
     return;
-  const uint shard = group.x % SPLASH_TARGET_SAMPLING_SHARDS;
+  const uint shard = group.x % PLOUF_TARGET_SAMPLING_SHARDS;
   const ulong partial =
       ulong(selected_logits_row(lane_rows, batch, index)) *
-          SPLASH_TARGET_SAMPLING_SHARDS +
+          PLOUF_TARGET_SAMPLING_SHARDS +
       shard;
   argmax_shard(selected_row(logits, token_mask, params, lane_rows, batch, index), shard,
                partial_values[partial], partial_indices[partial],
@@ -2090,7 +2090,7 @@ kernel void decode_sample_argmax_sharded(
 inline uint argmax_reduce(device const float *partial_values,
                           device const uint *partial_indices, uint row,
                           uint lane) {
-  constexpr uint Shards = SPLASH_TARGET_SAMPLING_SHARDS;
+  constexpr uint Shards = PLOUF_TARGET_SAMPLING_SHARDS;
   float value = lane < Shards ? partial_values[row * Shards + lane] : -INFINITY;
   float best = simd_max(value);
   uint index = lane < Shards && value == best
@@ -2104,7 +2104,7 @@ kernel void decode_sample_argmax_reduce(
     device const float *partial_values [[buffer(0)]],
     device const uint *partial_indices [[buffer(1)]],
     device uint *tokens [[buffer(2)]],
-    device const SplashLaneRows *lane_rows [[buffer(3)]],
+    device const PloufLaneRows *lane_rows [[buffer(3)]],
     constant TargetSamplingParams &params [[buffer(4)]],
     uint2 group [[threadgroup_position_in_grid]],
     uint lane [[thread_index_in_simdgroup]]) {
@@ -2126,9 +2126,9 @@ kernel void decode_sample_argmax_reduce(
 kernel void decode_sample_thinking_cutoff(
     device const uint *input_tokens [[buffer(0)]],
     device const uint *token_mask [[buffer(1)]],
-    device const SplashTreeRow *tree [[buffer(2)]],
+    device const PloufTreeRow *tree [[buffer(2)]],
     device uint *tokens [[buffer(3)]],
-    device const SplashLaneRows *lane_rows [[buffer(4)]],
+    device const PloufLaneRows *lane_rows [[buffer(4)]],
     device const uint *cutoff_tokens [[buffer(5)]],
     constant ThinkingCutoffParams &params [[buffer(6)]],
     uint lane [[threadgroup_position_in_grid]]) {
@@ -2136,10 +2136,10 @@ kernel void decode_sample_thinking_cutoff(
   const bool waits = params.waits[lane] != 0;
   // The lane's mask rows, as selected_row reads them.
   device const uint *masks =
-      token_mask + (ulong(lane) * (SPLASH_TARGET_VERIFY_ROWS + 1) +
+      token_mask + (ulong(lane) * (PLOUF_TARGET_VERIFY_ROWS + 1) +
                     params.mask_row) *
                        params.mask_words;
-  device const uint *end = cutoff_tokens + lane * SPLASH_TARGET_VERIFY_ROWS;
+  device const uint *end = cutoff_tokens + lane * PLOUF_TARGET_VERIFY_ROWS;
   const uint start = end[0];
   for (uint at = 0; at < rows; ++at) {
     const uint path = tree[first + at].ancestors;
@@ -2172,19 +2172,19 @@ kernel void decode_sample_thinking_cutoff(
 // first row, each read before an earlier path row's is written there.
 kernel void decode_accept_tree(
     device const uint *input_tokens [[buffer(0)]],
-    device const SplashTreeRow *tree [[buffer(1)]],
+    device const PloufTreeRow *tree [[buffer(1)]],
     device uint *tokens [[buffer(2)]],
     device uint *retained [[buffer(3)]],
     device uint *accepted_count [[buffer(4)]],
     device uint *retained_rows [[buffer(5)]],
-    device const SplashLaneRows *lane_rows [[buffer(6)]],
+    device const PloufLaneRows *lane_rows [[buffer(6)]],
     constant AcceptBatchParams &params [[buffer(7)]],
     uint batch [[threadgroup_position_in_grid]]) {
   const uint first = lane_rows[batch].first, rows = lane_rows[batch].rows;
   device const uint *inputs = input_tokens + first;
-  device const SplashTreeRow *nodes = tree + first;
+  device const PloufTreeRow *nodes = tree + first;
   device uint *selected = tokens + first;
-  uint path[SPLASH_TARGET_VERIFY_ROWS];
+  uint path[PLOUF_TARGET_VERIFY_ROWS];
   path[0] = 0;
   uint accepted = 0;
   for (uint row = 0;;) {
@@ -2202,7 +2202,7 @@ kernel void decode_accept_tree(
     const uint token = selected[path[i]];
     selected[i] = token;
     if (stop_token(params.stop_tokens, token) ||
-        (token != SPLASH_NO_TOKEN &&
+        (token != PLOUF_NO_TOKEN &&
          (token == params.thinking_close[batch] || token == params.thinking_also_ends[batch])))
       kept = i + 1;
   }

@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // What held requests before their first tokens, by TtftPart.
 inline constexpr std::string_view kTtftPartNames[] = {"own_prefill", "claim_wait", "decode", "other_prefill",
@@ -254,4 +254,4 @@ inline double RuntimeMetrics::percentile(const std::deque<double> &samples,
   return sorted[std::min(index, sorted.size() - 1)];
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

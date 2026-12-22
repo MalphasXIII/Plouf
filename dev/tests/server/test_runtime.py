@@ -172,17 +172,17 @@ class RuntimeTests(unittest.TestCase):
         # A stop sent to the process group reaches the engine too: told so,
         # it waits for the server's own SIGTERM, which follows the drain.
         with mock.patch.object(engine_runtime.subprocess, "Popen") as popen:
-            engine_runtime.MultiplexedRuntime._spawn(["splash", "serve-native"])
+            engine_runtime.MultiplexedRuntime._spawn(["plouf", "serve-native"])
         environment = popen.call_args.kwargs["env"]
-        self.assertEqual(environment["SPLASH_ENGINE_STOPPED_BY_PARENT"], "1")
+        self.assertEqual(environment["PLOUF_ENGINE_STOPPED_BY_PARENT"], "1")
         self.assertEqual(environment.get("PATH"), os.environ.get("PATH"))
 
     def test_failed_startup_thread_does_not_block_the_next_launch(self):
         # The startup thread fails before it spawns an engine; the reader
         # fails with its engine spawned, which exits before the next launch.
         for name, spawned in (
-            ("splash-native-startup", 0),
-            ("splash-native-reader-1", 1),
+            ("plouf-native-startup", 0),
+            ("plouf-native-reader-1", 1),
         ):
             with self.subTest(name=name):
                 factory = FakeFactory()
@@ -206,11 +206,11 @@ class RuntimeTests(unittest.TestCase):
     def test_a_failed_console_relay_still_owns_the_engine_until_exit(self):
         old = StuckEngine()
         factory = engine_factory(old)
-        runtime = engine_runtime.MultiplexedRuntime(("splash",), startup_timeout=0.2)
+        runtime = engine_runtime.MultiplexedRuntime(("plouf",), startup_timeout=0.2)
         self.addCleanup(runtime.close)
         self.addCleanup(old.release)
         with mock.patch.object(runtime, "_spawn", lambda command: factory()):
-            with thread_start_refused("splash-engine-console"):
+            with thread_start_refused("plouf-engine-console"):
                 with self.assertRaisesRegex(
                     engine_runtime.EngineUnhealthy, "cannot start thread"
                 ):
@@ -978,7 +978,7 @@ class RuntimeTests(unittest.TestCase):
         )
         response = process.stdin.wait_for(wire.MaskResponseFrame)[0]
         self.assertTrue(provider_called.is_set())
-        self.assertTrue(provider_thread[0].startswith("splash-mask"))
+        self.assertTrue(provider_thread[0].startswith("plouf-mask"))
         self.assertEqual(response.request_id, call.request_id)
         self.assertEqual(response.mask_request_id, 987)
         self.assertEqual(response.mask_words, array("I", range(1, 9)).tobytes())
@@ -1104,7 +1104,7 @@ class RuntimeTests(unittest.TestCase):
             [(call.request_id, 0, b"\0"), (call.request_id, 1, b"\1")],
         )
         self.assertEqual([span for span, _ in given], [0, 1])
-        self.assertTrue(given[0][1].startswith("splash-image-pixels"))
+        self.assertTrue(given[0][1].startswith("plouf-image-pixels"))
         # Reclaiming an image during scheduling can require it again.
         process.send(wire.PixelsRequestEvent(call.request_id, (0,)))
         frames = process.stdin.wait_for(wire.ImagePixelsFrame, count=3)
@@ -2041,9 +2041,9 @@ class RuntimeTests(unittest.TestCase):
             return process
 
         runtime = engine_runtime.MultiplexedRuntime(
-            ("splash", "serve-native"),
+            ("plouf", "serve-native"),
             relaunch_command=lambda first: (
-                "splash",
+                "plouf",
                 "serve-native",
                 str(first.max_context_tokens),
             ),
@@ -2063,8 +2063,8 @@ class RuntimeTests(unittest.TestCase):
             self.assertTrue(runtime.wait_ready(1))
         self.assertEqual(
             commands,
-            [("splash", "serve-native")] * 2
-            + [("splash", "serve-native", str(READY.max_context_tokens))] * 2,
+            [("plouf", "serve-native")] * 2
+            + [("plouf", "serve-native", str(READY.max_context_tokens))] * 2,
         )
 
     def test_a_relaunch_should_be_ready_a_start_after_its_spawn(self):
@@ -2323,7 +2323,7 @@ class RuntimeTests(unittest.TestCase):
         factory = FakeFactory()
         with (
             TemporaryDirectory() as temporary,
-            mock.patch.dict(os.environ, {"SPLASH_CRASH_TRACE": "1"}),
+            mock.patch.dict(os.environ, {"PLOUF_CRASH_TRACE": "1"}),
             mock.patch.object(
                 crash_trace,
                 "DEFAULT_TRACE_DIRECTORY",
@@ -2360,7 +2360,7 @@ class RuntimeTests(unittest.TestCase):
         )
         with (
             TemporaryDirectory() as temporary,
-            mock.patch.dict(os.environ, {"SPLASH_CRASH_TRACE": "1"}),
+            mock.patch.dict(os.environ, {"PLOUF_CRASH_TRACE": "1"}),
             mock.patch.object(crash_trace, "DEFAULT_TRACE_DIRECTORY", Path(temporary)),
         ):
             runtime = engine_runtime.MultiplexedRuntime(
@@ -2386,7 +2386,7 @@ class RuntimeTests(unittest.TestCase):
         failures = []
         with (
             TemporaryDirectory() as temporary,
-            mock.patch.dict(os.environ, {"SPLASH_CRASH_TRACE": "1"}),
+            mock.patch.dict(os.environ, {"PLOUF_CRASH_TRACE": "1"}),
             mock.patch.object(crash_trace, "DEFAULT_TRACE_DIRECTORY", Path(temporary)),
             mock.patch.object(crash_trace.base64, "b64encode", side_effect=MemoryError),
         ):
@@ -2528,7 +2528,7 @@ class RuntimeTests(unittest.TestCase):
             (OSError(12, "Cannot allocate memory"), engine_runtime.EngineUnhealthy),
         ):
             with self.subTest(error=error):
-                runtime = engine_runtime.MultiplexedRuntime(("splash",))
+                runtime = engine_runtime.MultiplexedRuntime(("plouf",))
                 self.addCleanup(runtime.close)
                 with (
                     mock.patch.object(

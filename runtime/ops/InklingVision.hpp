@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // Inkling 2's vision tower (kInklingVisionLayout), from an image's pixels
 // padded right and bottom to whole 40-pixel merge units (the frontend's
@@ -66,4 +66,4 @@ private:
   ScratchArena arena_;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

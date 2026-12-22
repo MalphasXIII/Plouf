@@ -211,7 +211,7 @@ INKLING2_PATTERN = (
     r"(?i:'s|'t|'re|'ve|'m|'ll|'d)?"
     r"|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+"
 )
-# Each GGUF tokenizer profile (tokenizer.ggml.pre) Splash derives a tokenizer
+# Each GGUF tokenizer profile (tokenizer.ggml.pre) Plouf derives a tokenizer
 # for: the patterns that split text, each isolating its matches, in order;
 # whether text is NFC-normalized before them; and whether its BPE takes a
 # piece its vocabulary holds whole as that token before any merge
@@ -998,7 +998,7 @@ TENSOR_TYPES = {
 
 @dataclass(frozen=True)
 class Architecture:
-    """A GGUF text architecture Splash serves, as model_config derives its
+    """A GGUF text architecture Plouf serves, as model_config derives its
     configuration."""
 
     # The model type of its text configuration.
@@ -1017,7 +1017,7 @@ class Architecture:
     flat: bool = False
 
 
-# The GGUF text architectures Splash serves, by general.architecture.
+# The GGUF text architectures Plouf serves, by general.architecture.
 ARCHITECTURES = {
     "qwen35": Architecture("qwen3_5_text", moe=False),
     "qwen35moe": Architecture("qwen3_5_moe_text", moe=True),

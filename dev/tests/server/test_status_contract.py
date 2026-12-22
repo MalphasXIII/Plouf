@@ -63,25 +63,23 @@ class StatusContractTests(unittest.TestCase):
             ],
             [],
         )
-        self.assertIn('splash_memory_pressure{state="normal"} 1', lines)
-        self.assertIn('splash_thermal_state{state="fair"} 1', lines)
-        self.assertIn('splash_thermal_state{state="nominal"} 0', lines)
-        self.assertIn("splash_gpu_share_percent 60", lines)
-        self.assertIn("splash_gpu_share_paused_milliseconds_total 1234.5", lines)
-        self.assertIn('splash_disk_writes_gated{state="budget"} 1', lines)
-        self.assertIn('splash_disk_writes_gated{state="no"} 0', lines)
-        self.assertIn("splash_disk_read_bytes_total 12345", lines)
-        self.assertIn("splash_disk_spilled_kv_read_bytes_total 559600000", lines)
-        self.assertIn("splash_disk_weights_read_bytes_total 1973022500", lines)
-        self.assertIn("splash_disk_written_bytes_total 67890", lines)
-        self.assertIn("splash_disk_written_last_hour_bytes 16384", lines)
-        self.assertIn("splash_disk_written_last_day_bytes 65536", lines)
-        self.assertIn("splash_cache_token_hit_ratio 0.25", lines)
-        self.assertIn(
-            'splash_cache_reuse_ends_total{reason="nothing_matched"} 2', lines
-        )
-        self.assertIn('splash_disk_quota_given_up_total{kind="kv_copies"} 4', lines)
-        self.assertIn('splash_disk_quota_given_up_total{kind="states_in_use"} 0', lines)
+        self.assertIn('plouf_memory_pressure{state="normal"} 1', lines)
+        self.assertIn('plouf_thermal_state{state="fair"} 1', lines)
+        self.assertIn('plouf_thermal_state{state="nominal"} 0', lines)
+        self.assertIn("plouf_gpu_share_percent 60", lines)
+        self.assertIn("plouf_gpu_share_paused_milliseconds_total 1234.5", lines)
+        self.assertIn('plouf_disk_writes_gated{state="budget"} 1', lines)
+        self.assertIn('plouf_disk_writes_gated{state="no"} 0', lines)
+        self.assertIn("plouf_disk_read_bytes_total 12345", lines)
+        self.assertIn("plouf_disk_spilled_kv_read_bytes_total 559600000", lines)
+        self.assertIn("plouf_disk_weights_read_bytes_total 1973022500", lines)
+        self.assertIn("plouf_disk_written_bytes_total 67890", lines)
+        self.assertIn("plouf_disk_written_last_hour_bytes 16384", lines)
+        self.assertIn("plouf_disk_written_last_day_bytes 65536", lines)
+        self.assertIn("plouf_cache_token_hit_ratio 0.25", lines)
+        self.assertIn('plouf_cache_reuse_ends_total{reason="nothing_matched"} 2', lines)
+        self.assertIn('plouf_disk_quota_given_up_total{kind="kv_copies"} 4', lines)
+        self.assertIn('plouf_disk_quota_given_up_total{kind="states_in_use"} 0', lines)
 
     def test_every_metric_has_its_type_before_its_samples(self):
         # A scraper reads a metric without a type as untyped: a counter's
@@ -101,9 +99,9 @@ class StatusContractTests(unittest.TestCase):
                 if name not in types:
                     untyped.append(name)
         self.assertEqual(untyped, [])
-        self.assertEqual(types["splash_requests_failed_total"], "counter")
-        self.assertEqual(types["splash_scheduler_queued"], "gauge")
-        self.assertEqual(types["splash_memory_account_bytes"], "gauge")
+        self.assertEqual(types["plouf_requests_failed_total"], "counter")
+        self.assertEqual(types["plouf_scheduler_queued"], "gauge")
+        self.assertEqual(types["plouf_memory_account_bytes"], "gauge")
         self.assertEqual(
             [name for name, kind in types.items() if kind == "counter"],
             [name for name in types if name.endswith("_total")],
@@ -129,16 +127,16 @@ class StatusContractTests(unittest.TestCase):
             label = f'account="{account["name"]}"'
             for measure in ("floor", "current", "cap"):
                 self.assertIn(
-                    f'splash_memory_account_bytes{{{label},measure="{measure}"}} '
+                    f'plouf_memory_account_bytes{{{label},measure="{measure}"}} '
                     f"{account[measure + '_bytes']}",
                     lines,
                 )
             self.assertIn(
-                f"splash_memory_account_grows_total{{{label}}} {account['grows']}",
+                f"plouf_memory_account_grows_total{{{label}}} {account['grows']}",
                 lines,
             )
             self.assertIn(
-                f"splash_memory_account_shrinks_total{{{label}}} {account['shrinks']}",
+                f"plouf_memory_account_shrinks_total{{{label}}} {account['shrinks']}",
                 lines,
             )
 
@@ -336,72 +334,72 @@ class StatusRouteTests(HarnessTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(content_type, "text/plain; version=0.0.4; charset=utf-8")
         metrics = payload.decode().splitlines()
-        self.assertIn("splash_ready 1", metrics)
-        self.assertIn('splash_memory_pressure{state="normal"} 1', metrics)
-        self.assertIn('splash_thermal_state{state="serious"} 1', metrics)
-        self.assertIn('splash_thermal_state{state="nominal"} 0', metrics)
-        self.assertIn("splash_requests_submitted_total 7", metrics)
-        self.assertIn("splash_scheduler_waiting_resources 3", metrics)
-        self.assertIn("splash_scheduler_waiting_prefix 2", metrics)
-        self.assertIn("splash_admission_waiting_memory 2", metrics)
-        self.assertIn("splash_admission_waiting_concurrency 1", metrics)
-        self.assertIn("splash_admission_held_behind_refusal 4", metrics)
-        self.assertIn("splash_admission_restoring 1", metrics)
-        self.assertIn("splash_admission_suspended 1", metrics)
-        self.assertIn("splash_admission_oldest_wait_milliseconds 1250.0", metrics)
-        self.assertIn("splash_scheduler_prefill_rows_total 2048", metrics)
-        self.assertIn("splash_scheduler_decode_b3_total 3", metrics)
-        self.assertIn("splash_kv_pages_allocated 8", metrics)
-        self.assertIn("splash_kv_extents_active 1", metrics)
-        self.assertIn("splash_kv_active_bytes 4096", metrics)
-        self.assertIn("splash_kv_free_allocated_pages 2", metrics)
-        self.assertFalse([line for line in metrics if "splash_kv_pages_free" in line])
-        self.assertIn("splash_kv_allocated_bytes 8192", metrics)
-        self.assertIn("splash_kv_extent_allocate_max_milliseconds 2.5", metrics)
-        self.assertIn("splash_kv_extent_release_max_milliseconds 0.75", metrics)
-        self.assertIn("splash_kv_extent_compact_max_milliseconds 1.5", metrics)
+        self.assertIn("plouf_ready 1", metrics)
+        self.assertIn('plouf_memory_pressure{state="normal"} 1', metrics)
+        self.assertIn('plouf_thermal_state{state="serious"} 1', metrics)
+        self.assertIn('plouf_thermal_state{state="nominal"} 0', metrics)
+        self.assertIn("plouf_requests_submitted_total 7", metrics)
+        self.assertIn("plouf_scheduler_waiting_resources 3", metrics)
+        self.assertIn("plouf_scheduler_waiting_prefix 2", metrics)
+        self.assertIn("plouf_admission_waiting_memory 2", metrics)
+        self.assertIn("plouf_admission_waiting_concurrency 1", metrics)
+        self.assertIn("plouf_admission_held_behind_refusal 4", metrics)
+        self.assertIn("plouf_admission_restoring 1", metrics)
+        self.assertIn("plouf_admission_suspended 1", metrics)
+        self.assertIn("plouf_admission_oldest_wait_milliseconds 1250.0", metrics)
+        self.assertIn("plouf_scheduler_prefill_rows_total 2048", metrics)
+        self.assertIn("plouf_scheduler_decode_b3_total 3", metrics)
+        self.assertIn("plouf_kv_pages_allocated 8", metrics)
+        self.assertIn("plouf_kv_extents_active 1", metrics)
+        self.assertIn("plouf_kv_active_bytes 4096", metrics)
+        self.assertIn("plouf_kv_free_allocated_pages 2", metrics)
+        self.assertFalse([line for line in metrics if "plouf_kv_pages_free" in line])
+        self.assertIn("plouf_kv_allocated_bytes 8192", metrics)
+        self.assertIn("plouf_kv_extent_allocate_max_milliseconds 2.5", metrics)
+        self.assertIn("plouf_kv_extent_release_max_milliseconds 0.75", metrics)
+        self.assertIn("plouf_kv_extent_compact_max_milliseconds 1.5", metrics)
         self.assertFalse([line for line in metrics if "_max_ms " in line])
-        self.assertIn("splash_state_entries 2", metrics)
-        self.assertIn("splash_state_in_use 1", metrics)
-        self.assertIn("splash_state_in_use_evictions_total 3", metrics)
-        self.assertIn("splash_state_active_lanes 2", metrics)
-        self.assertIn("splash_cache_hits_total 7", metrics)
-        self.assertIn("splash_cache_cold_misses_total 4", metrics)
-        self.assertIn("splash_cache_reused_tokens_total 1024", metrics)
+        self.assertIn("plouf_state_entries 2", metrics)
+        self.assertIn("plouf_state_in_use 1", metrics)
+        self.assertIn("plouf_state_in_use_evictions_total 3", metrics)
+        self.assertIn("plouf_state_active_lanes 2", metrics)
+        self.assertIn("plouf_cache_hits_total 7", metrics)
+        self.assertIn("plouf_cache_cold_misses_total 4", metrics)
+        self.assertIn("plouf_cache_reused_tokens_total 1024", metrics)
         # The token hit rate is one division, and each start's reuse end is
         # counted by its reason.
-        self.assertIn("splash_cache_prompt_tokens_total 4096", metrics)
-        self.assertIn("splash_cache_reused_disk_tokens_total 256", metrics)
-        self.assertIn("splash_cache_token_hit_ratio 0.25", metrics)
-        self.assertIn("# TYPE splash_cache_reuse_ends_total counter", metrics)
-        self.assertIn('splash_cache_reuse_ends_total{reason="prefix_end"} 5', metrics)
+        self.assertIn("plouf_cache_prompt_tokens_total 4096", metrics)
+        self.assertIn("plouf_cache_reused_disk_tokens_total 256", metrics)
+        self.assertIn("plouf_cache_token_hit_ratio 0.25", metrics)
+        self.assertIn("# TYPE plouf_cache_reuse_ends_total counter", metrics)
+        self.assertIn('plouf_cache_reuse_ends_total{reason="prefix_end"} 5', metrics)
         self.assertIn(
-            'splash_cache_reuse_ends_total{reason="disk_read_failed"} 1', metrics
+            'plouf_cache_reuse_ends_total{reason="disk_read_failed"} 1', metrics
         )
-        self.assertIn("splash_cache_lazy_junctions_total 2", metrics)
-        self.assertIn("splash_cache_priority_suspensions_total 3", metrics)
-        self.assertIn("splash_target_prefill_rows_total 10000", metrics)
-        self.assertIn("splash_draft_context_prompt_end_rows_total 2048", metrics)
-        self.assertIn("splash_draft_context_avoided_rows_total 7921", metrics)
-        self.assertIn("splash_draft_state_restore_skipped_total 1", metrics)
-        self.assertIn("splash_constraint_mask_overlap_batches_total 5", metrics)
-        self.assertIn("splash_constraint_mask_overlap_requests_total 8", metrics)
+        self.assertIn("plouf_cache_lazy_junctions_total 2", metrics)
+        self.assertIn("plouf_cache_priority_suspensions_total 3", metrics)
+        self.assertIn("plouf_target_prefill_rows_total 10000", metrics)
+        self.assertIn("plouf_draft_context_prompt_end_rows_total 2048", metrics)
+        self.assertIn("plouf_draft_context_avoided_rows_total 7921", metrics)
+        self.assertIn("plouf_draft_state_restore_skipped_total 1", metrics)
+        self.assertIn("plouf_constraint_mask_overlap_batches_total 5", metrics)
+        self.assertIn("plouf_constraint_mask_overlap_requests_total 8", metrics)
         self.assertIn(
-            "splash_constraint_mask_target_forward_gpu_milliseconds 72.5", metrics
+            "plouf_constraint_mask_target_forward_gpu_milliseconds 72.5", metrics
         )
-        self.assertIn("splash_constraint_mask_residual_wait_milliseconds 1.5", metrics)
-        self.assertIn("splash_prefill_input_tokens_total 2048", metrics)
-        self.assertIn("splash_prefill_tokens_per_second 4096.0", metrics)
-        self.assertIn("splash_decode_output_tokens_total 32", metrics)
-        self.assertIn("splash_decode_wall_milliseconds_total 64.0", metrics)
-        self.assertIn("splash_decode_cycle_milliseconds_total 80.0", metrics)
-        self.assertIn("splash_decode_tokens_per_second 500.0", metrics)
-        self.assertIn("splash_capacity_failures_total 1", metrics)
-        self.assertIn("splash_metal_failures_total 2", metrics)
-        self.assertIn("splash_response_store_entries 0", metrics)
-        self.assertIn("splash_memory_headroom_bytes 200", metrics)
-        self.assertIn("splash_ttft_p95_milliseconds 12.5", metrics)
-        self.assertIn("splash_draft_acceptance_ratio 0.875", metrics)
+        self.assertIn("plouf_constraint_mask_residual_wait_milliseconds 1.5", metrics)
+        self.assertIn("plouf_prefill_input_tokens_total 2048", metrics)
+        self.assertIn("plouf_prefill_tokens_per_second 4096.0", metrics)
+        self.assertIn("plouf_decode_output_tokens_total 32", metrics)
+        self.assertIn("plouf_decode_wall_milliseconds_total 64.0", metrics)
+        self.assertIn("plouf_decode_cycle_milliseconds_total 80.0", metrics)
+        self.assertIn("plouf_decode_tokens_per_second 500.0", metrics)
+        self.assertIn("plouf_capacity_failures_total 1", metrics)
+        self.assertIn("plouf_metal_failures_total 2", metrics)
+        self.assertIn("plouf_response_store_entries 0", metrics)
+        self.assertIn("plouf_memory_headroom_bytes 200", metrics)
+        self.assertIn("plouf_ttft_p95_milliseconds 12.5", metrics)
+        self.assertIn("plouf_draft_acceptance_ratio 0.875", metrics)
 
     def test_health_stays_live_when_native_is_not_ready(self):
         runtime = FakeRuntime()

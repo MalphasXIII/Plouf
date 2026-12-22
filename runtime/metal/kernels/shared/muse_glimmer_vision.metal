@@ -31,7 +31,7 @@ constant ushort kMusePatchValues = 3 * kMuseFrames * kMusePatch * kMusePatch;
 constant ushort kMusePatchDim = 1280;
 // The learned position table's side, which is a window's too.
 constant uint kMuseGridSide = 32;
-constant float kMuseRopeTheta = SPLASH_MUSE_GLIMMER_VISION_ROPE_THETA;
+constant float kMuseRopeTheta = PLOUF_MUSE_GLIMMER_VISION_ROPE_THETA;
 
 // (row, col) of token `token` in window order.
 inline uint2 muse_glimmer_patch_position(uint token, uint grid_height, uint grid_width) {

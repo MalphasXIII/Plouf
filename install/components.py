@@ -20,7 +20,7 @@ def _manifest(snapshot, kind, prefix):
     # Outside snapshots and refs, so neither the engine nor Hub pruning
     # treats our record as a model file or a branch.
     key = hashlib.sha256(f"{kind}/{prefix}".encode()).hexdigest()
-    return snapshot.parent.parent / ".splash-components" / f"{snapshot.name}-{key}"
+    return snapshot.parent.parent / ".plouf-components" / f"{snapshot.name}-{key}"
 
 
 def _read_manifest(manifest):
@@ -79,7 +79,7 @@ def _repair(repo, name):
     with FileLock(lock, mode=0o664):
         # SIGTERM ends the installer without running thread finalizers.
         # Only this digest's lock holder can own one of these staging dirs.
-        prefix = f".splash-repair-{digest}-"
+        prefix = f".plouf-repair-{digest}-"
         for stale in root.glob(prefix + "*"):
             if stale.is_dir() and not stale.is_symlink():
                 with models.freeing():
@@ -204,7 +204,7 @@ def _cached(repo, kind, prefix, record):
         record[filename] = _verified_record(repo.file(filename), old)
     config, weights = _files(repo, kind, prefix)
     for filename in _names(repo, kind, config, weights) - record.keys():
-        # A snapshot from another tool or an older Splash. file_record
+        # A snapshot from another tool or an older Plouf. file_record
         # hashes ordinary files but takes a Hub blob's digest from its name.
         path = repo.file(filename)
         entry = _record(path)

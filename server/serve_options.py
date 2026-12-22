@@ -1,4 +1,4 @@
-"""The options `splash serve` and the server share: each flag's check, help
+"""The options `plouf serve` and the server share: each flag's check, help
 and default, and how the launcher passes a value on to the server.
 
 Standard library only, with the server modules that are too: the launcher
@@ -29,7 +29,7 @@ from .protocol import (
 # (QwenTargetDimensions::maximumContextTokens(), its native window or YaRN's,
 # as the engine's families command reports it; dev/tests/install/
 # test_families.py holds the two equal), at most the runtime's KV ceiling
-# (SPLASH_MAXIMUM_CONTEXT_TOKENS). The engine refuses more than the model's own.
+# (PLOUF_MAXIMUM_CONTEXT_TOKENS). The engine refuses more than the model's own.
 MAX_CONTEXT_TOKENS = 1048576
 # The suffixes of a --max-context: K, 1024 tokens, and M, a million.
 _CONTEXT_UNITS = {"K": 1024, "M": 1000000}
@@ -43,14 +43,14 @@ DEFAULT_MAX_REQUEST_BYTES = 128 * 1024 * 1024
 # requests the engine runs, so that as many wait as run, and at least these.
 DEFAULT_QUEUE_SIZE = 32
 # The requests the engine decodes at once unless --max-concurrent-requests
-# says otherwise (SPLASH_DEFAULT_LANES), and the most it can
-# (SPLASH_MAXIMUM_BATCH_WIDTH; dev/tests/server/test_serve_options.py holds
+# says otherwise (PLOUF_DEFAULT_LANES), and the most it can
+# (PLOUF_MAXIMUM_BATCH_WIDTH; dev/tests/server/test_serve_options.py holds
 # both to the engine's).
 DEFAULT_CONCURRENT_REQUESTS = 4
 MAX_CONCURRENT_REQUESTS = 64
 # The port both commands serve on unless --port names another, or for the
-# launcher SPLASH_PORT does.
-DEFAULT_PORT = 8000
+# launcher PLOUF_PORT does.
+DEFAULT_PORT = 8050
 _SIZE_UNITS = {
     unit + suffix: 1024**power
     for power, unit in enumerate(("K", "M", "G"), 1)
@@ -465,7 +465,7 @@ def parse_host(value):
     of a UNIX socket."""
     if unix_socket.path(value) == "":
         raise argparse.ArgumentTypeError(
-            "unix: needs the socket's path, such as unix:/tmp/splash.sock"
+            "unix: needs the socket's path, such as unix:/tmp/plouf.sock"
         )
     return value
 
@@ -510,7 +510,7 @@ STRICT_THINKING_MODES = ("auto", "on", "off")
 
 def parse_strict_thinking(value):
     """A --strict-thinking mode; 1 and true spell on, 0 and false off, as
-    SPLASH_STRICT_THINKING may."""
+    PLOUF_STRICT_THINKING may."""
     mode = {"1": "on", "true": "on", "0": "off", "false": "off"}.get(
         value.strip().lower(), value.strip().lower()
     )
@@ -523,7 +523,7 @@ def parse_strict_thinking(value):
 
 def parse_sampling_default(value):
     """A --sampling-default NAME=VALUE as (name, number), a number a request
-    may set (request_fields.sampling_refusal): `splash serve` refuses one
+    may set (request_fields.sampling_refusal): `plouf serve` refuses one
     before it downloads anything. The app's sampling fields (Sampling.parse)
     take the same names, forms and ranges."""
     name, separator, number = value.partition("=")
@@ -552,7 +552,7 @@ def parse_thinking_token_budget(value):
     return tokens
 
 
-# The help's option groups, in the order `splash serve --help` lists them:
+# The help's option groups, in the order `plouf serve --help` lists them:
 # each group's key and title. The launcher's own model options and --port
 # join "model" and "network".
 GROUPS = (
@@ -676,9 +676,9 @@ SERVE_OPTIONS = (
             type=parse_api_key,
             metavar="KEY",
             help="require this key as a bearer token or x-api-key on every route "
-            "but the chat page, /health and /ready (default: SPLASH_API_KEY)",
+            "but the chat page, /health and /ready (default: PLOUF_API_KEY)",
         ),
-        environment="SPLASH_API_KEY",
+        environment="PLOUF_API_KEY",
         secret=True,
     ),
     ServeOption(
@@ -815,7 +815,7 @@ SERVE_OPTIONS = (
             "every weight as the model's files store it; auto loads the BF16 "
             "and F16 projections, experts and output head in the form the "
             "engine picks, Q8_0 at about half their memory and of the bytes "
-            "a token reads, as Splash 1.7.3 loaded a checkpoint's; experts "
+            "a token reads; experts "
             "MXFP8 holds exactly load as MXFP8 under either",
         ),
         engine=EngineArgument("--weights"),
@@ -939,7 +939,7 @@ SERVE_OPTIONS = (
             default=None,
             metavar="DIRECTORY",
             help="where --persistent-cache keeps its files; needs "
-            "--persistent-cache (default: ~/Library/Caches/Splash/prefix-cache)",
+            "--persistent-cache (default: ~/Library/Caches/Plouf/prefix-cache)",
         ),
         engine=EngineArgument("--cache-dir"),
     ),
@@ -993,9 +993,9 @@ SERVE_OPTIONS = (
             "the request asks: "
             + ", ".join(REASONING_EFFORTS[:-1])
             + f" or {REASONING_EFFORTS[-1]}; none (or off) turns thinking off "
-            "(default: SPLASH_REASONING_EFFORT, else each request's own)",
+            "(default: PLOUF_REASONING_EFFORT, else each request's own)",
         ),
-        environment="SPLASH_REASONING_EFFORT",
+        environment="PLOUF_REASONING_EFFORT",
         needs="reasoning_switch",
     ),
     ServeOption(
@@ -1007,9 +1007,9 @@ SERVE_OPTIONS = (
             help="effort of Chat and Responses requests that set none: "
             + ", ".join(REASONING_EFFORTS[:-1])
             + f" or {REASONING_EFFORTS[-1]}, off being none (default: "
-            "SPLASH_DEFAULT_REASONING_EFFORT, else the model template's)",
+            "PLOUF_DEFAULT_REASONING_EFFORT, else the model template's)",
         ),
-        environment="SPLASH_DEFAULT_REASONING_EFFORT",
+        environment="PLOUF_DEFAULT_REASONING_EFFORT",
         needs="reasoning_switch",
     ),
     ServeOption(
@@ -1020,9 +1020,9 @@ SERVE_OPTIONS = (
             metavar="N",
             help="thinking tokens of a request that sets no "
             "thinking_token_budget, after which its thinking closes (default: "
-            "SPLASH_THINKING_TOKEN_BUDGET, else no cap)",
+            "PLOUF_THINKING_TOKEN_BUDGET, else no cap)",
         ),
-        environment="SPLASH_THINKING_TOKEN_BUDGET",
+        environment="PLOUF_THINKING_TOKEN_BUDGET",
         needs="thinking_budget",
     ),
     ServeOption(
@@ -1040,9 +1040,9 @@ SERVE_OPTIONS = (
             "only the requests that offer tools, an agent's turns; on every "
             "thinking request; off none. A request generated under a grammar "
             "ends no thinking on a stop token either way; the flag alone is on "
-            "(default: SPLASH_STRICT_THINKING, else off)",
+            "(default: PLOUF_STRICT_THINKING, else off)",
         ),
-        environment="SPLASH_STRICT_THINKING",
+        environment="PLOUF_STRICT_THINKING",
         needs="prompt_switches_reasoning",
     ),
     ServeOption(
@@ -1054,10 +1054,10 @@ SERVE_OPTIONS = (
             "as a sentence that turns to the answer, then </think> as its last "
             "token, which stands for the model's own close of thinking (Inkling "
             f"2's <|end_message|>); at most {MAX_THINKING_END_TOKENS} tokens (default: "
-            "SPLASH_THINKING_END_TEXT, else the close the chat template writes "
+            "PLOUF_THINKING_END_TEXT, else the close the chat template writes "
             "after a reasoning)",
         ),
-        environment="SPLASH_THINKING_END_TEXT",
+        environment="PLOUF_THINKING_END_TEXT",
         needs="thinking_budget",
     ),
     ServeOption(
@@ -1346,9 +1346,9 @@ def check_serve_arguments(parser, args):
         )
     if args.reasoning_effort is not None and args.default_reasoning_effort is not None:
         parser.error(
-            "--default-reasoning-effort (SPLASH_DEFAULT_REASONING_EFFORT) sets "
+            "--default-reasoning-effort (PLOUF_DEFAULT_REASONING_EFFORT) sets "
             "the effort of requests that set none, and --reasoning-effort "
-            "(SPLASH_REASONING_EFFORT) leaves none: it sets every request's"
+            "(PLOUF_REASONING_EFFORT) leaves none: it sets every request's"
         )
 
 

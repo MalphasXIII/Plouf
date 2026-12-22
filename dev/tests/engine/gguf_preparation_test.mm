@@ -53,8 +53,8 @@ using namespace gguf_reference;
 
 namespace {
 
-namespace ops = splash::ops;
-using splash::metal::MetalBackend;
+namespace ops = plouf::ops;
+using plouf::metal::MetalBackend;
 
 // The source row image row n reads: order's grouped value heads read
 // llama.cpp's tiled ones.
@@ -140,7 +140,7 @@ void checkGoldenImages(MetalBackend &backend, const std::filesystem::path &path,
   });
   check(uint64_t(goldens) == loaded.size(), "every golden " + name + " image is prepared");
   images.release();
-  splash::test::restoreWeights(images);
+  plouf::test::restoreWeights(images);
   check(bytesOf(images) == loaded, "restored " + name + " images are the bytes loaded");
 }
 
@@ -1026,14 +1026,14 @@ void checkMuseGlimmerTarget(MetalBackend &backend, const std::filesystem::path &
       std::memcpy(&half, stored.data() + 2 * i, 2);
       values[i] = h2f(half);
     }
-    return read.float32 && read.epsilon == SPLASH_RMS_EPSILON_E5 &&
+    return read.float32 && read.epsilon == PLOUF_RMS_EPSILON_E5 &&
            read.buffer.sizeBytes() >= values.size() * sizeof(float) &&
            !std::memcmp(read.buffer.contents(), values.data(), values.size() * sizeof(float));
   };
   // Whether a segment's planes are the CPU reference's of `rows` in format f.
   const auto planes = [&](const ops::QuantizedSegment &segment, Fmt f, const std::vector<uint8_t> &rows) {
     const Packed expected = repack(f, rows, uint32_t(rows.size() / rowBytes(f, hidden)), hidden, nullptr);
-    const auto holds = [](const splash::metal::MetalBuffer &plane, const std::vector<uint8_t> &bytes) {
+    const auto holds = [](const plouf::metal::MetalBuffer &plane, const std::vector<uint8_t> &bytes) {
       return plane.sizeBytes() >= bytes.size() && !std::memcmp(plane.contents(), bytes.data(), bytes.size());
     };
     return segment.formatId == uint32_t(f) && holds(segment.plane0, expected.w0) &&
@@ -1045,15 +1045,15 @@ void checkMuseGlimmerTarget(MetalBackend &backend, const std::filesystem::path &
     const std::string p = "blk." + std::to_string(index) + ".";
     const std::string at = "Muse Glimmer target layer " + std::to_string(index) + ": ";
     const model::QwenAttentionWeights *attention = &layer.mixer;
-    check(norm(layer.inputNorm, p + "attn_norm.weight", SPLASH_RMS_EPSILON_E5) &&
-              norm(layer.ffnNorm, p + "ffn_norm.weight", SPLASH_RMS_EPSILON_E5) &&
+    check(norm(layer.inputNorm, p + "attn_norm.weight", PLOUF_RMS_EPSILON_E5) &&
+              norm(layer.ffnNorm, p + "ffn_norm.weight", PLOUF_RMS_EPSILON_E5) &&
               ops::normKernel("norm_rms_f32_input", layer.inputNorm, hidden) == "norm_rms_f32_input_e5_f32",
           at + "F32 norms of the target's epsilon, each its tensor's values");
     check(headNorm(attention->queryNorm, p + "attn_q_norm.weight") &&
               headNorm(attention->keyNorm, p + "attn_k_norm.weight"),
           at + "F32 q and k norms of the target's epsilon, each weight beside the half-split row it scales");
-    check(norm(layer.attentionPostNorm, p + "post_attention_norm.weight", SPLASH_RMS_EPSILON_E8) &&
-              norm(layer.ffnPostNorm, p + "post_ffw_norm.weight", SPLASH_RMS_EPSILON_E8) &&
+    check(norm(layer.attentionPostNorm, p + "post_attention_norm.weight", PLOUF_RMS_EPSILON_E8) &&
+              norm(layer.ffnPostNorm, p + "post_ffw_norm.weight", PLOUF_RMS_EPSILON_E8) &&
               ops::normKernel("norm_rms_residual", layer.ffnPostNorm, hidden) == "norm_rms_residual_e8_f32",
           at + "F32 post norms of their own epsilon, each its tensor's values");
     const Tensor &query = tensorNamed(tensors, p + "attn_q.weight");
@@ -1089,8 +1089,8 @@ void checkMuseGlimmerTarget(MetalBackend &backend, const std::filesystem::path &
   const auto headNorms = [&] {
     const auto *scaled = static_cast<const float *>(weights.finalNorm.buffer.contents());
     const auto *token = static_cast<const float *>(weights.tokenNorm.buffer.contents());
-    bool matches = weights.finalNorm.float32 && weights.finalNorm.epsilon == SPLASH_RMS_EPSILON_E5 &&
-                   weights.tokenNorm.float32 && weights.tokenNorm.epsilon == SPLASH_RMS_EPSILON_E5 &&
+    bool matches = weights.finalNorm.float32 && weights.finalNorm.epsilon == PLOUF_RMS_EPSILON_E5 &&
+                   weights.tokenNorm.float32 && weights.tokenNorm.epsilon == PLOUF_RMS_EPSILON_E5 &&
                    weights.finalNorm.buffer.sizeBytes() >= stored.size() &&
                    weights.tokenNorm.buffer.sizeBytes() >= stored.size();
     for (uint32_t i = 0; matches && i < hidden; ++i) {
@@ -1102,7 +1102,7 @@ void checkMuseGlimmerTarget(MetalBackend &backend, const std::filesystem::path &
   };
   check(headNorms(), "Muse Glimmer target: the final norm times the logits' multiplier, the token rows' norm of 1s");
   images.release();
-  splash::test::restoreWeights(images);
+  plouf::test::restoreWeights(images);
   check(headNorms(), "Muse Glimmer target: restored images hold the scaled final norm and the token rows' norm");
 }
 
@@ -1134,7 +1134,7 @@ void checkMuseGlimmerCheckpoints(MetalBackend &backend, const std::filesystem::p
   const auto written = [&](const std::vector<model::gguf::Image> &plans) {
     std::vector<std::string> digests;
     for (const model::gguf::Image &plan : plans) {
-      const auto image = backend.allocateBuffer(plan.bytes, splash::metal::BufferStorage::Shared, "muse-image");
+      const auto image = backend.allocateBuffer(plan.bytes, plouf::metal::BufferStorage::Shared, "muse-image");
       model::writeGgufImage(backend, image, plan);
       digests.push_back(model::weightDigest(model::contentsOf(image)));
     }
@@ -1143,10 +1143,10 @@ void checkMuseGlimmerCheckpoints(MetalBackend &backend, const std::filesystem::p
   for (const MuseGlimmerForm form : kMuseGlimmerForms) {
     const std::string kind = weightsName(form);
     const bool bf16 = form == MuseGlimmerForm::Bf16;
-    std::vector<splash::test::SyntheticTensor> tensors = museGlimmerCheckpoint(g, form);
+    std::vector<plouf::test::SyntheticTensor> tensors = museGlimmerCheckpoint(g, form);
     seedCheckpoint(tensors, 2201 + uint32_t(form));
     const auto root = directory / ("muse-glimmer-" + kind);
-    splash::test::writeSyntheticShard(root / "model.safetensors", tensors);
+    plouf::test::writeSyntheticShard(root / "model.safetensors", tensors);
     const auto path = directory / ("muse-glimmer-" + kind + ".gguf");
     writeMuseGlimmerGguf(path, museGlimmerConverted(g, tensors, form), g);
     {
@@ -1182,7 +1182,7 @@ void checkMuseGlimmerCheckpoints(MetalBackend &backend, const std::filesystem::p
             "Muse's GGUF and INT4 use identical compact metadata");
       const auto before = bytesOf(images);
       images.release();
-      splash::test::restoreWeights(images);
+      plouf::test::restoreWeights(images);
       check(before == bytesOf(images), "restoring the INT4 images repeats the compact layout");
 
       // A subgroup different only in the high half of the last block must
@@ -1220,20 +1220,20 @@ void checkMuseGlimmerCheckpoints(MetalBackend &backend, const std::filesystem::p
     }
     const std::array<uint32_t, 2> captured{1, g.layers - 1};
     bool norms = weights.layers.size() == g.layers && weights.finalNorm.float32 && weights.tokenNorm.float32 &&
-                 weights.finalNorm.epsilon == SPLASH_RMS_EPSILON_E5;
+                 weights.finalNorm.epsilon == PLOUF_RMS_EPSILON_E5;
     for (const model::MuseGlimmerLayerWeights &layer : weights.layers)
       norms = norms && layer.inputNorm.float32 && layer.mixer.queryNorm.float32 && layer.mixer.keyNorm.float32 &&
-              layer.inputNorm.epsilon == SPLASH_RMS_EPSILON_E5 &&
-              layer.mixer.queryNorm.epsilon == SPLASH_RMS_EPSILON_E5 &&
-              layer.attentionPostNorm.epsilon == SPLASH_RMS_EPSILON_E8 && layer.ffnPostNorm.float32;
+              layer.inputNorm.epsilon == PLOUF_RMS_EPSILON_E5 &&
+              layer.mixer.queryNorm.epsilon == PLOUF_RMS_EPSILON_E5 &&
+              layer.attentionPostNorm.epsilon == PLOUF_RMS_EPSILON_E8 && layer.ffnPostNorm.float32;
     check(norms && model::qwenTargetGeometry(weights, captured).valid(),
           "Muse Glimmer's target loads from a " + kind + " checkpoint, its norms F32, of their epsilons");
   }
-  std::vector<splash::test::SyntheticTensor> mlx = museGlimmerCheckpoint(g, MuseGlimmerForm::Mlx);
+  std::vector<plouf::test::SyntheticTensor> mlx = museGlimmerCheckpoint(g, MuseGlimmerForm::Mlx);
   seedCheckpoint(mlx, 2204);
   const auto mlxRoot = directory / "muse-glimmer-MLX";
   const auto prepared = [&](const auto &root, const auto &tensors) {
-    splash::test::writeSyntheticShard(root / "model.safetensors", tensors);
+    plouf::test::writeSyntheticShard(root / "model.safetensors", tensors);
     const model::SafetensorsCheckpoint checkpoint(root);
     return written(model::safetensorsTargetPlan(g).images(checkpoint, {}).images);
   };
@@ -1270,13 +1270,13 @@ void checkMuseGlimmerCheckpoints(MetalBackend &backend, const std::filesystem::p
         "Muse Glimmer's target loads from an MLX conversion, its norms F32");
   // A conversion of 8-bit queries beside a 4-bit gate in layer 1: the loader
   // reads its queries and its gate as two segments of the attention input.
-  std::vector<splash::test::SyntheticTensor> mixed = museGlimmerCheckpoint(g, MuseGlimmerForm::Mlx);
-  for (splash::test::SyntheticTensor &tensor : mixed)
+  std::vector<plouf::test::SyntheticTensor> mixed = museGlimmerCheckpoint(g, MuseGlimmerForm::Mlx);
+  for (plouf::test::SyntheticTensor &tensor : mixed)
     if (tensor.name == "language_model.model.layers.1.self_attn.q_proj.weight")
       tensor.shape = {g.attentionWidth, g.hiddenSize / 4};
   seedCheckpoint(mixed, 2205);
   const auto mixedRoot = directory / "muse-glimmer-MLX-mixed";
-  splash::test::writeSyntheticShard(mixedRoot / "model.safetensors", mixed);
+  plouf::test::writeSyntheticShard(mixedRoot / "model.safetensors", mixed);
   model::WeightImages mixedImages(backend, "fixture");
   model::SafetensorsTargetLoader mixedFiles(backend, mixedImages, mixedRoot, model::safetensorsTargetPlan(g));
   const model::MuseGlimmerWeights mixedWeights = model::loadMuseGlimmerWeights(backend, g, mixedFiles);
@@ -1340,7 +1340,7 @@ void checkRepack(MetalBackend &backend, const std::filesystem::path &directory, 
     std::vector<uint8_t> input(kSourceOffset, 0);
     const std::vector<uint8_t> stored = blockNvfp4 ? blockNvfp4Rows(native, f) : native;
     input.insert(input.end(), stored.begin(), stored.end());
-    splash::test::writeFile(inputPath, input);
+    plouf::test::writeFile(inputPath, input);
     model::WeightSource source(inputPath);
     source.setDataOffset(kSourceOffset);
     model::gguf::Repack step;
@@ -1360,7 +1360,7 @@ void checkRepack(MetalBackend &backend, const std::filesystem::path &directory, 
     model::gguf::Image plan;
     plan.bytes = bytes;
     plan.repacks.push_back(step);
-    const auto image = backend.allocateBuffer(bytes, splash::metal::BufferStorage::Shared, "repack-output");
+    const auto image = backend.allocateBuffer(bytes, plouf::metal::BufferStorage::Shared, "repack-output");
     // The writer writes every byte: none of these is left.
     std::memset(image.contents(), 0xFF, bytes);
     const auto before = backend.memoryStats();
@@ -1390,7 +1390,7 @@ void checkPairedHeadReads(const std::filesystem::path &directory) {
     std::vector<uint8_t> input(offset + (first + rows) * rowBytes);
     for (size_t i = 0; i < input.size(); ++i) input[i] = uint8_t(i * 29 + i / rowBytes);
     const auto path = directory / "paired-heads";
-    splash::test::writeFile(path, input);
+    plouf::test::writeFile(path, input);
     model::WeightSource source(path);
     model::gguf::Repack step;
     step.format = GGUF_FMT_Q4K;
@@ -1410,7 +1410,7 @@ void checkPairedHeadReads(const std::filesystem::path &directory) {
     check(std::equal(actual.begin(), actual.begin() + (head + 2) * rowBytes,
                      expected.begin() + (head - 1) * rowBytes), "read across partial paired heads");
     ++step.sources.front().first;
-    splash::test::rejects([&] { model::readRepackRows(step, 0, rows, actual.data()); },
+    plouf::test::rejects([&] { model::readRepackRows(step, 0, rows, actual.data()); },
                           "truncated", "a truncated paired head was accepted");
   }
 }
@@ -1518,7 +1518,7 @@ void checkFailedLoad(MetalBackend &backend, const std::filesystem::path &directo
   const auto path = directory / "truncated-source";
   std::vector<uint8_t> input(kSourceOffset, 0);
   input.insert(input.end(), native.begin(), native.begin() + native.size() / 2);
-  splash::test::writeFile(path, input);
+  plouf::test::writeFile(path, input);
   model::WeightSource source(path);
   source.setDataOffset(kSourceOffset);
   const auto planes = model::ggufPlaneBytes(layout, rows, K);
@@ -1553,7 +1553,7 @@ void checkFailedLoad(MetalBackend &backend, const std::filesystem::path &directo
 void checkOqhStreaming(MetalBackend &backend, ops::MoeShape shape, ops::BlockMoeWeights a,
                        const model::gguf::StreamedExperts &source, ops::BlockMoeWeights b,
                        const model::gguf::StreamedExperts &secondSource) {
-  using splash::test::require;
+  using plouf::test::require;
   const uint32_t h = shape.hiddenSize, count = shape.experts;
   // Each row selects its own expert and its neighbor, visiting every slot.
   std::vector<float> router(count * h);
@@ -1579,12 +1579,12 @@ void checkOqhStreaming(MetalBackend &backend, ops::MoeShape shape, ops::BlockMoe
     m.output = moe_fixture::zeros(backend, rows * h * 2, "output");
     if (decode) {
       const uint32_t first = partial ? 2 : rows / 2;
-      const SplashLaneRows lanes[]{{0, first}, {first, partial ? 1u : rows / 2}};
+      const PloufLaneRows lanes[]{{0, first}, {first, partial ? 1u : rows / 2}};
       m.lanes = 2;
       m.laneRows = moe_fixture::upload(backend, lanes, sizeof(lanes), "lanes");
     }
-    splash::metal::CommandGraph graph;
-    splash::test::addMoeStep(graph, m, w, plan);
+    plouf::metal::CommandGraph graph;
+    plouf::test::addMoeStep(graph, m, w, plan);
     static_cast<void>(backend.submitCommandAsync(graph.command()).wait());
     const auto *bits = static_cast<const uint16_t *>(m.output.contents());
     for (uint32_t i = 0; i < rows * h; ++i) require((bits[i] & 0x7f80) != 0x7f80, "nonfinite oQh expert");
@@ -1645,14 +1645,14 @@ void checkOqhStreaming(MetalBackend &backend, ops::MoeShape shape, ops::BlockMoe
   step(true, true, false);
   step(false, false, true);
   store.release();
-  splash::test::restoreWeights(store);
+  plouf::test::restoreWeights(store);
   step(false, true, true);
 }
 
 // Split a fused projection for every expert and a QSA projection for the
 // float path. Ordinal source words distinguish stripes, matrices and slices.
 void checkOqhImage(MetalBackend &backend, const std::filesystem::path &directory) {
-  auto [g, root, manifest] = splash::test::oqhTarget(directory, 8);
+  auto [g, root, manifest] = plouf::test::oqhTarget(directory, 8);
   const auto planner = model::safetensorsTargetPlan(g);
   model::WeightImages images(backend, "fixture");
   model::SafetensorsTargetLoader loader(backend, images, root, planner, {}, {},
@@ -1716,10 +1716,10 @@ void checkOqhImage(MetalBackend &backend, const std::filesystem::path &directory
   verify(ffn.up.shared, 1, 256, 256, 512, 512, TrellisT6, 20, true);
   const auto loaded = bytesOf(images);
   images.release();
-  splash::test::restoreWeights(images);
+  plouf::test::restoreWeights(images);
   check(loaded == bytesOf(images), "oQh image restore reproduces compact bytes");
   const auto streamed = planner.images(loader.checkpoint(), {.streamExperts = true});
-  auto [other, secondRoot, codes] = splash::test::oqhTarget(directory / "second", g.experts, 17);
+  auto [other, secondRoot, codes] = plouf::test::oqhTarget(directory / "second", g.experts, 17);
   model::WeightImages secondImages(backend, "second");
   model::SafetensorsTargetLoader second(backend, secondImages, secondRoot, planner, {}, {},
                                        model::gguf::Float16Weights::Published, codes);
@@ -1727,7 +1727,7 @@ void checkOqhImage(MetalBackend &backend, const std::filesystem::path &directory
   checkOqhStreaming(backend, g.moeBlockShape(), ffn, streamed.images.at(1).experts.value(),
                     std::get<2>(readLayer(second)), next.images.at(1).experts.value());
   g.indexerHeads = 3;
-  splash::test::rejects([&] { model::safetensorsTargetPlan(g).images(loader.checkpoint(), {}); },
+  plouf::test::rejects([&] { model::safetensorsTargetPlan(g).images(loader.checkpoint(), {}); },
                         "model geometry", "oQh indexer with a different number of heads");
 }
 
@@ -1744,11 +1744,11 @@ void checkMlxSources(MetalBackend &backend, const std::filesystem::path &directo
     const QuantFormat &layout = kQuantFormats[f];
     const uint32_t rows = tensor.rows, K = tensor.columns, groups = K / tensor.group;
     const auto root = directory / (std::string("mlx-") + fmtName(f));
-    std::vector<splash::test::SyntheticTensor> shard{
+    std::vector<plouf::test::SyntheticTensor> shard{
         {"m.weight", "U32", {rows, K * tensor.bits / 32}, tensor.weight},
         {"m.scales", tensor.affine() ? "BF16" : "U8", {rows, groups}, tensor.scales}};
     if (tensor.affine()) shard.push_back({"m.biases", "BF16", {rows, groups}, tensor.biases});
-    splash::test::writeSyntheticShard(root / "model.safetensors", shard);
+    plouf::test::writeSyntheticShard(root / "model.safetensors", shard);
     const model::SafetensorsCheckpoint checkpoint(root);
     const model::SourceTensor &codes = checkpoint.require("m.weight");
     const model::gguf::TensorRows source{
@@ -1769,7 +1769,7 @@ void checkMlxSources(MetalBackend &backend, const std::filesystem::path &directo
     const uint64_t valuesAt = builder.section(tensor.values.size());
     builder.copyAt(valuesAt, source, model::gguf::Conversion::DequantizeToFloat32);
     const model::gguf::Image plan = builder.finish();
-    const auto image = backend.allocateBuffer(plan.bytes, splash::metal::BufferStorage::Shared, "mlx-image");
+    const auto image = backend.allocateBuffer(plan.bytes, plouf::metal::BufferStorage::Shared, "mlx-image");
     model::writeGgufImage(backend, image, plan);
     const auto actual = model::contentsOf(image);
     const auto holds = [&](uint64_t at, const std::vector<uint8_t> &bytes) {
@@ -1803,7 +1803,7 @@ void checkMlxSources(MetalBackend &backend, const std::filesystem::path &directo
       const model::gguf::Repack windowStep = windowPlanes;
       windowBuilder.repack(std::move(windowPlanes));
       const model::gguf::Image windowPlan = windowBuilder.finish();
-      const auto windowImage = backend.allocateBuffer(windowPlan.bytes, splash::metal::BufferStorage::Shared,
+      const auto windowImage = backend.allocateBuffer(windowPlan.bytes, plouf::metal::BufferStorage::Shared,
                                                       "mlx-windows-image");
       model::writeGgufImage(backend, windowImage, windowPlan);
       const auto written = model::contentsOf(windowImage);
@@ -1887,7 +1887,7 @@ void checkBlockFp8Sources(MetalBackend &backend, const std::filesystem::path &di
       }
     const std::string name = std::string(bfloat16 ? "BF16" : "F32") + " block-scaled FP8";
     const auto root = directory / ("fine-grained-fp8-" + std::string(bfloat16 ? "bf16" : "f32"));
-    splash::test::writeSyntheticShard(root / "model.safetensors",
+    plouf::test::writeSyntheticShard(root / "model.safetensors",
                                       {{"m.weight", "F8_E4M3", {rows, K}, values},
                                        {"m.weight_scale_inv", bfloat16 ? "BF16" : "F32", {blockRows, blocks}, grid}});
     const model::SafetensorsCheckpoint checkpoint(root);
@@ -1935,7 +1935,7 @@ void checkBlockFp8Sources(MetalBackend &backend, const std::filesystem::path &di
     const uint64_t valuesAt = builder.section(reference.size() * 4);
     builder.copyAt(valuesAt, source, model::gguf::Conversion::DequantizeToFloat32);
     const model::gguf::Image plan = builder.finish();
-    const auto image = backend.allocateBuffer(plan.bytes, splash::metal::BufferStorage::Shared, "fp8128-image");
+    const auto image = backend.allocateBuffer(plan.bytes, plouf::metal::BufferStorage::Shared, "fp8128-image");
     model::writeGgufImage(backend, image, plan);
     const auto actual = model::contentsOf(image);
     const auto holds = [&](uint64_t at, const std::vector<uint8_t> &bytes) {
@@ -1970,12 +1970,12 @@ void checkFloat8Table(MetalBackend &backend, const std::filesystem::path &direct
       while ((code & 0x7F) == 0x7F);
     std::memcpy(scale.data(), &kScale, 4);
     for (size_t i = 0; i < codes.size(); ++i) {
-      const uint16_t bits = splash::test::floatToBf16(e4m3(codes[i]) * kScale);
+      const uint16_t bits = plouf::test::floatToBf16(e4m3(codes[i]) * kScale);
       std::memcpy(expected.data() + 2 * i, &bits, 2);
     }
     const std::string name = "an FP8 table of " + std::to_string(width) + " values a row";
     const auto root = directory / ("fp8-table-" + std::to_string(width));
-    splash::test::writeSyntheticShard(root / "model.safetensors", {{"t.weight", "F8_E4M3", {kRows, width}, codes},
+    plouf::test::writeSyntheticShard(root / "model.safetensors", {{"t.weight", "F8_E4M3", {kRows, width}, codes},
                                                                    {"t.weight_scale", "F32", {1}, scale}});
     const model::SafetensorsCheckpoint checkpoint(root);
     const model::SourceTensor &values = checkpoint.require("t.weight"), &g = checkpoint.require("t.weight_scale");
@@ -1987,7 +1987,7 @@ void checkFloat8Table(MetalBackend &backend, const std::filesystem::path &direct
     const uint64_t at = builder.section(expected.size());
     builder.copyAt(at, source, model::gguf::Conversion::None);
     const model::gguf::Image plan = builder.finish();
-    const auto image = backend.allocateBuffer(plan.bytes, splash::metal::BufferStorage::Shared, "fp8-table");
+    const auto image = backend.allocateBuffer(plan.bytes, plouf::metal::BufferStorage::Shared, "fp8-table");
     model::writeGgufImage(backend, image, plan);
     const auto actual = model::contentsOf(image);
     check(at + expected.size() <= actual.size() && std::equal(expected.begin(), expected.end(), actual.begin() + at),
@@ -2051,7 +2051,7 @@ void checkFloatSources(MetalBackend &backend, const std::filesystem::path &direc
       std::memcpy(scale.data(), native.data() + (f == NVFP4 ? kNvfp4Scale : 0), 4);
       const std::string convention = compressed ? "compressed-tensors" : "Model Optimizer";
       const auto root = directory / ((compressed ? "compressed-tensors-" : "modelopt-") + std::string(fmtName(f)));
-      using splash::test::SyntheticTensor;
+      using plouf::test::SyntheticTensor;
       const std::vector<SyntheticTensor> shard =
           f == NVFP4 && compressed ? std::vector<SyntheticTensor>{{"m.weight_packed", "U8", {rows, K / 2}, codes},
                                                                   {"m.weight_scale", "F8_E4M3", {rows, K / 16}, scales},
@@ -2063,7 +2063,7 @@ void checkFloatSources(MetalBackend &backend, const std::filesystem::path &direc
                                                       {"m.weight_scale", "BF16", {rows, 1}, rowScales}}
                        : std::vector<SyntheticTensor>{{"m.weight", "F8_E4M3", {rows, K}, codes},
                                                       {"m.weight_scale", "F32", {}, scale}};
-      splash::test::writeSyntheticShard(root / "model.safetensors", shard);
+      plouf::test::writeSyntheticShard(root / "model.safetensors", shard);
       const model::SafetensorsCheckpoint checkpoint(root);
       const model::SourceTensor &weight = checkpoint.require(f == NVFP4 && compressed ? "m.weight_packed" : "m.weight");
       const model::SourceTensor &g = checkpoint.require(fp8(f)      ? "m.weight_scale"
@@ -2090,7 +2090,7 @@ void checkFloatSources(MetalBackend &backend, const std::filesystem::path &direc
       const uint64_t valuesAt = builder.section(reference.size() * 4);
       builder.copyAt(valuesAt, source, model::gguf::Conversion::DequantizeToFloat32);
       const model::gguf::Image plan = builder.finish();
-      const auto image = backend.allocateBuffer(plan.bytes, splash::metal::BufferStorage::Shared, "float-image");
+      const auto image = backend.allocateBuffer(plan.bytes, plouf::metal::BufferStorage::Shared, "float-image");
       model::writeGgufImage(backend, image, plan);
       const auto actual = model::contentsOf(image);
       const auto holds = [&](uint64_t at, const std::vector<uint8_t> &bytes) {
@@ -2111,14 +2111,14 @@ void checkFloatSources(MetalBackend &backend, const std::filesystem::path &direc
     std::memcpy(weights.data() + i, &bits, 2);
   }
   const auto root = directory / "centered-norm";
-  splash::test::writeSyntheticShard(root / "model.safetensors", {{"n.weight", "BF16", {512}, weights}});
+  plouf::test::writeSyntheticShard(root / "model.safetensors", {{"n.weight", "BF16", {512}, weights}});
   const model::SafetensorsCheckpoint checkpoint(root);
   const model::SourceTensor &norm = checkpoint.require("n.weight");
   model::gguf::ImageBuilder builder("norm.bin", 0, 0);
   builder.copy({"n.weight", model::ggml::kBF16, norm.offset, 1, norm.bytes, {}, norm.file},
                model::gguf::Conversion::CenteredNorm);
   const model::gguf::Image plan = builder.finish();
-  const auto image = backend.allocateBuffer(plan.bytes, splash::metal::BufferStorage::Shared, "norm-image");
+  const auto image = backend.allocateBuffer(plan.bytes, plouf::metal::BufferStorage::Shared, "norm-image");
   model::writeGgufImage(backend, image, plan);
   const auto actual = model::contentsOf(image);
   std::vector<float> expected(512), got(512);
@@ -2138,14 +2138,14 @@ void checkFloatSources(MetalBackend &backend, const std::filesystem::path &direc
   }
   std::memcpy(floats.data(), wide.data(), floats.size());
   const auto wideRoot = directory / "centered-norm-f32";
-  splash::test::writeSyntheticShard(wideRoot / "model.safetensors", {{"n.weight", "F32", {512}, floats}});
+  plouf::test::writeSyntheticShard(wideRoot / "model.safetensors", {{"n.weight", "F32", {512}, floats}});
   const model::SafetensorsCheckpoint wideCheckpoint(wideRoot);
   const model::SourceTensor &wideNorm = wideCheckpoint.require("n.weight");
   model::gguf::ImageBuilder wideBuilder("norm.bin", 0, 0);
   wideBuilder.copy({"n.weight", model::ggml::kF32, wideNorm.offset, 1, wideNorm.bytes, {}, wideNorm.file},
                    model::gguf::Conversion::CenteredNorm);
   const model::gguf::Image widePlan = wideBuilder.finish();
-  const auto wideImage = backend.allocateBuffer(widePlan.bytes, splash::metal::BufferStorage::Shared, "norm-image");
+  const auto wideImage = backend.allocateBuffer(widePlan.bytes, plouf::metal::BufferStorage::Shared, "norm-image");
   model::writeGgufImage(backend, wideImage, widePlan);
   std::memcpy(got.data(), model::contentsOf(wideImage).data() + widePlan.copies.front().destination, got.size() * 4);
   check(got == expected, "an F32 RMSNorm weight read as the F32 1 + w");
@@ -2189,7 +2189,7 @@ void checkIntegerSources(MetalBackend &backend, const std::filesystem::path &dir
       const std::vector<uint64_t> zeroShape = byRows ? std::vector<uint64_t>{rows / perWord, groups}
                                                      : std::vector<uint64_t>{groups, rows / perWord};
       const auto root = directory / (std::string("integer-") + names[int(layout)] + "-" + fmtName(f));
-      splash::test::writeSyntheticShard(root / "model.safetensors", {{"m.codes", "I32", codeShape, random(codeShape)},
+      plouf::test::writeSyntheticShard(root / "model.safetensors", {{"m.codes", "I32", codeShape, random(codeShape)},
                                                                      {"m.scales", "F16", scaleShape, scales},
                                                                      {"m.zeros", "I32", zeroShape, random(zeroShape)}});
       const model::SafetensorsCheckpoint checkpoint(root);
@@ -2222,7 +2222,7 @@ void checkIntegerSources(MetalBackend &backend, const std::filesystem::path &dir
       const uint64_t valuesAt = builder.section(uint64_t(rows) * K * 4);
       builder.copyAt(valuesAt, source, model::gguf::Conversion::DequantizeToFloat32);
       const model::gguf::Image plan = builder.finish();
-      const auto image = backend.allocateBuffer(plan.bytes, splash::metal::BufferStorage::Shared, "integer-image");
+      const auto image = backend.allocateBuffer(plan.bytes, plouf::metal::BufferStorage::Shared, "integer-image");
       model::writeGgufImage(backend, image, plan);
       const auto actual = model::contentsOf(image);
       const auto holds = [&](uint64_t at, const void *bytes, uint64_t size) {
@@ -2389,7 +2389,7 @@ void checkInkling2Checkpoints(MetalBackend &backend, const std::filesystem::path
   enum Naming { Release, OMlx, MlxVlm, MlxLm, kNamings };
   using Names = std::array<std::string, kNamings>;
   const Names models{"model.llm.", "model.", "model.language_model.", "language_model.model."};
-  std::array<std::vector<splash::test::SyntheticTensor>, kNamings> shards;
+  std::array<std::vector<plouf::test::SyntheticTensor>, kNamings> shards;
   std::vector<Tensor> gguf;
   std::mt19937 rng(1500);
   const auto draw = [&](uint64_t count, float deviation) {
@@ -2783,7 +2783,7 @@ void checkInkling2Checkpoints(MetalBackend &backend, const std::filesystem::path
   const auto written = [&](const std::vector<model::gguf::Image> &plans) {
     std::vector<std::string> digests;
     for (const model::gguf::Image &plan : plans) {
-      const auto image = backend.allocateBuffer(plan.bytes, splash::metal::BufferStorage::Shared, "inkling2-image");
+      const auto image = backend.allocateBuffer(plan.bytes, plouf::metal::BufferStorage::Shared, "inkling2-image");
       model::writeGgufImage(backend, image, plan);
       digests.push_back(model::weightDigest(model::contentsOf(image)));
     }
@@ -2794,14 +2794,14 @@ void checkInkling2Checkpoints(MetalBackend &backend, const std::filesystem::path
   std::vector<std::string> publishedRelease, publishedGguf;
   const std::array<const char *, kNamings> namings{"its release's", "oMLX's", "mlx-vlm's", "mlx-lm's"};
   const auto path = directory / "inkling2.gguf";
-  splash::test::writeFile(path, test_gguf::file(inkling2Metadata(g), gguf));
+  plouf::test::writeFile(path, test_gguf::file(inkling2Metadata(g), gguf));
   using model::gguf::Float16Weights;
   for (const Float16Weights weights : {Float16Weights::Published, Float16Weights::Q8_0}) {
     const std::string mode = weights == Float16Weights::Q8_0 ? " under q8" : " as published";
     std::vector<std::string> release;
     for (int naming = 0; naming < kNamings; ++naming) {
       const auto root = directory / ("inkling2-" + std::to_string(naming));
-      splash::test::writeSyntheticShard(root / "target" / "model.safetensors", shards[naming]);
+      plouf::test::writeSyntheticShard(root / "target" / "model.safetensors", shards[naming]);
       const model::SafetensorsCheckpoint checkpoint(root / "target");
       const std::vector<model::gguf::Image> plans =
           model::safetensorsTargetPlan(g).images(checkpoint, {.weights = weights}).images;
@@ -2823,7 +2823,7 @@ void checkInkling2Checkpoints(MetalBackend &backend, const std::filesystem::path
       draft.kvHeads = 2;
       draft.targetLayers = {1, 3};
       draft.targetLayerCount = 2;
-      splash::test::writeSyntheticShard(root / "draft" / "model.safetensors", splash::test::draftTensors(draft));
+      plouf::test::writeSyntheticShard(root / "draft" / "model.safetensors", plouf::test::draftTensors(draft));
       const model::ModelDescriptor descriptor =
           model::makeModelDescriptor("Inkling-2-Mini", g, draft, ops::visionLayout(g.visionTower, g.hiddenSize),
                                      model::TargetSource::Safetensors,
@@ -2857,9 +2857,9 @@ void checkInkling2Checkpoints(MetalBackend &backend, const std::filesystem::path
 
   // The release's own format, BF16 gates in every call: kept as stored, so
   // its images are not the F32 release's but those of its GGUF of BF16 gates.
-  std::vector<splash::test::SyntheticTensor> bfloatShard = shards[Release];
+  std::vector<plouf::test::SyntheticTensor> bfloatShard = shards[Release];
   std::vector<Tensor> bfloatGguf = gguf;
-  for (splash::test::SyntheticTensor &tensor : bfloatShard)
+  for (plouf::test::SyntheticTensor &tensor : bfloatShard)
     if (const auto found = bfloatGates.find(tensor.name); found != bfloatGates.end()) {
       tensor.dtype = "BF16";
       tensor.data = found->second;
@@ -2869,11 +2869,11 @@ void checkInkling2Checkpoints(MetalBackend &backend, const std::filesystem::path
       tensor.type = model::ggml::kBF16;
       tensor.data = found->second;
     }
-  splash::test::writeSyntheticShard(directory / "inkling2-bf16-gates" / "target" / "model.safetensors", bfloatShard);
+  plouf::test::writeSyntheticShard(directory / "inkling2-bf16-gates" / "target" / "model.safetensors", bfloatShard);
   const model::SafetensorsCheckpoint bfloatCheckpoint(directory / "inkling2-bf16-gates" / "target");
   const std::vector<std::string> kept = written(model::safetensorsTargetPlan(g).images(bfloatCheckpoint, {}).images);
   const auto bfloatPath = directory / "inkling2-bf16-gates.gguf";
-  splash::test::writeFile(bfloatPath, test_gguf::file(inkling2Metadata(g), bfloatGguf));
+  plouf::test::writeFile(bfloatPath, test_gguf::file(inkling2Metadata(g), bfloatGguf));
   model::WeightSource bfloatSource(bfloatPath);
   const std::vector<std::string> keptConverted =
       written(model::ggufTargetPlan(g).images(model::GgufFile(bfloatSource), {}));
@@ -2893,7 +2893,7 @@ void checkInkling2Checkpoints(MetalBackend &backend, const std::filesystem::path
       tensor.data = found->second;
     }
   const auto mixedPath = directory / "inkling2-mixed-gates.gguf";
-  splash::test::writeFile(mixedPath, test_gguf::file(inkling2Metadata(g), mixedGguf));
+  plouf::test::writeFile(mixedPath, test_gguf::file(inkling2Metadata(g), mixedGguf));
   model::WeightSource mixedSource(mixedPath);
   check(written(model::ggufTargetPlan(g).images(model::GgufFile(mixedSource), {})) == publishedGguf,
         "an Inkling-2-Mini GGUF whose gates mix BF16 and F32 widens them to its F32 GGUF's images");
@@ -2933,7 +2933,7 @@ void checkInkling2Checkpoints(MetalBackend &backend, const std::filesystem::path
     std::memcpy(gate.data.data(), &other, 4);
   }
   const auto otherPath = directory / "inkling2-one-other-gate.gguf";
-  splash::test::writeFile(otherPath, test_gguf::file(inkling2Metadata(g), oneOther));
+  plouf::test::writeFile(otherPath, test_gguf::file(inkling2Metadata(g), oneOther));
   model::WeightSource otherSource(otherPath);
   const std::vector<model::gguf::Image> otherPlans =
       model::ggufTargetPlan(g).images(model::GgufFile(otherSource), reading);
@@ -2952,7 +2952,7 @@ int main(int argc, char **argv) {
       std::fprintf(stderr, "usage: gguf-preparation METALLIB GOLDENS MLX_FIXTURE\n");
       return 2;
     }
-    const splash::test::TemporaryDirectory directory("splash-gguf-preparation");
+    const plouf::test::TemporaryDirectory directory("plouf-gguf-preparation");
     const Goldens hashes = goldens(argv[2], @"gguf_images");
     MetalBackend backend(argv[1]);
     checkPairedHeadReads(directory.path());
@@ -2975,7 +2975,7 @@ int main(int argc, char **argv) {
     guarded("preparation of quantized alpha/beta", [&] { checkQuantizedAlphaBeta(backend, directory.path()); });
     guarded("llama.cpp NVFP4", [&] { checkGgufNvfp4(backend, directory.path()); });
     guarded("the target loader", [&] {
-      for (const double epsilon : {SPLASH_RMS_EPSILON, SPLASH_RMS_EPSILON_E5})
+      for (const double epsilon : {PLOUF_RMS_EPSILON, PLOUF_RMS_EPSILON_E5})
         checkDenseTarget(backend, directory.path(), epsilon);
     });
     guarded("the target loader on Muse Glimmer", [&] { checkMuseGlimmerTarget(backend, directory.path()); });

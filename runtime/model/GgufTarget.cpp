@@ -6,7 +6,7 @@
 #include <set>
 #include <string>
 
-namespace splash::model {
+namespace plouf::model {
 std::vector<std::filesystem::path> findTargetGgufs(const std::filesystem::path &directory) {
   std::vector<std::filesystem::path> found;
   std::error_code error;
@@ -79,4 +79,4 @@ std::optional<TargetImages::StreamedTable> GgufTargetLoader::streamTable() const
       rows.format, tableRecord(*plan)};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

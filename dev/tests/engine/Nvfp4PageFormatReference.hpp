@@ -19,7 +19,7 @@
 // distances; its sign bit set for a negative value whose code is not zero. A
 // block holding a NaN or an infinity has the scale byte 0x7F, its codes
 // unspecified.
-namespace splash::test::nvfp4 {
+namespace plouf::test::nvfp4 {
 
 inline constexpr uint32_t kBlock = 16;
 inline constexpr uint8_t kNanScale = 0x7F;
@@ -108,4 +108,4 @@ inline void storeRow(std::span<const float> values, uint8_t *codes, uint8_t *sca
   return valueOf(uint8_t(codes[dimension / 2] >> (dimension % 2 * 4) & 0xF), scales[dimension / kBlock]);
 }
 
-} // namespace splash::test::nvfp4
+} // namespace plouf::test::nvfp4

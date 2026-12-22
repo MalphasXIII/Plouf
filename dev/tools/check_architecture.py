@@ -137,7 +137,7 @@ CONCRETE_MODEL_HEADERS = (
 # exposes no model internals; ANE programs run on Metal's buffers; kernels
 # are the shaders and their ABI headers.
 LAYERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
-    ("frontend", ("server/", "splash", "install/", "app/"), ()),
+    ("frontend", ("server/", "plouf", "install/", "app/"), ()),
     ("startup", ("runtime/main.mm",), ("engine assembly", "engine", "shared")),
     (
         "engine assembly",
@@ -787,7 +787,7 @@ def check() -> list[str]:
             errors.extend(check_model_names(name, text, role, mechanisms=False))
             errors.extend(check_concrete_types(name, text, role))
         if name.startswith("runtime/engine/") and re.search(
-            r"^namespace splash\s*\{", text, re.MULTILINE
+            r"^namespace plouf\s*\{", text, re.MULTILINE
         ):
             errors.append(f"{name}: engine declarations leak into root namespace")
         if client_names.search(text):

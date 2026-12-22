@@ -8,7 +8,7 @@
 #include <cstring>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 inline uint16_t codecBf16(float value) {
   uint32_t bits = 0;
@@ -32,7 +32,7 @@ inline float codecWiden(uint16_t value) {
 // in a block of zeros. A block that holds NaN or an infinity has a NaN scale
 // (common/state_codec.h) and, here, zero codes.
 inline std::vector<uint8_t> stateCodesReference(const float *values, uint32_t rows, uint32_t columns) {
-  constexpr uint32_t block = SPLASH_STATE_CODEC_BLOCK;
+  constexpr uint32_t block = PLOUF_STATE_CODEC_BLOCK;
   std::vector<uint8_t> image(state_codec_layer_bytes(rows, columns));
   const uint64_t blocks = uint64_t{rows} * columns / block;
   for (uint64_t b = 0; b < blocks; ++b) {
@@ -53,4 +53,4 @@ inline std::vector<uint8_t> stateCodesReference(const float *values, uint32_t ro
   return image;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

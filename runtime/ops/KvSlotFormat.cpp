@@ -3,7 +3,7 @@
 #include <cstring>
 #include <utility>
 
-namespace splash::kv {
+namespace plouf::kv {
 
 namespace {
 
@@ -33,7 +33,7 @@ uint64_t pitchFor(uint64_t base, uint64_t record, uint32_t records) noexcept {
 
 // Whether `layer` holds the layout's tensors of one page.
 bool holdsLayer(const Layout &layout, const SlotFormat::LayerSpans &layer) noexcept {
-  for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor)
+  for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor)
     if (layer[tensor].size() != (tensor % 2 ? layout.scaleBytesPerLayerPage() : layout.dataBytesPerLayerPage()))
       return false;
   return true;
@@ -169,4 +169,4 @@ void SlotFormat::scatterLayer(std::span<const std::byte> records, const LayerSpa
     scatterRecord(records.subspan(place * recordPitch_, recordBytes_), layer, place);
 }
 
-} // namespace splash::kv
+} // namespace plouf::kv

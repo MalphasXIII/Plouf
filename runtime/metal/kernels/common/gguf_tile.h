@@ -13,8 +13,8 @@ enum GgufEpilogue : ushort { EpNone, EpResidual, EpUpWithGate, EpHyperLow };
 // epilogue's logits).
 template <GgufEpilogue Ep, class Out = bfloat> inline Out gguf_epilogue(float v, device const bfloat *aux, ulong at) {
   if constexpr (Ep == EpResidual) v += float(aux[at]);
-  if constexpr (Ep == EpUpWithGate) v = float(bfloat(v)) * splash_silu(float(aux[at]));
-  if constexpr (Ep == EpHyperLow) v = splash_silu(float(bfloat(v)) / float(HYPER_CONNECTION_MAXIMUM_STREAMS));
+  if constexpr (Ep == EpUpWithGate) v = float(bfloat(v)) * plouf_silu(float(aux[at]));
+  if constexpr (Ep == EpHyperLow) v = plouf_silu(float(bfloat(v)) / float(HYPER_CONNECTION_MAXIMUM_STREAMS));
   return Out(v);
 }
 // Stores sum v at element `at` of a decode dispatch's destination with the epilogue its pipeline's constant names
@@ -32,7 +32,7 @@ inline void gguf_decode_store(device bfloat *output, float v, device const bfloa
 // default fast math, which the GGUF tiles otherwise turn off (reassociate(off)).
 inline float hyper_mix_accum(float sum, float normalized_value, float gate) {
 #pragma clang fp reassociate(on)
-  return sum + normalized_value * splash_sigmoid(gate);
+  return sum + normalized_value * plouf_sigmoid(gate);
 }
 inline bfloat hyper_mix_finish(float sum) {
 #pragma clang fp reassociate(on)

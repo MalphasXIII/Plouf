@@ -12,7 +12,7 @@
 #include <map>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 uint64_t number(id value) {
@@ -266,4 +266,4 @@ std::vector<std::string> SafetensorsCheckpoint::names(std::string_view prefix) c
 }
 void SafetensorsCheckpoint::checkUnchanged() const { for (const auto &source : impl_->files) source->checkUnchanged(); }
 
-} // namespace splash::model
+} // namespace plouf::model

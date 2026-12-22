@@ -54,7 +54,7 @@
 // target's cycles plan a draft's block a lane at their floor
 // (RuntimeInstrumentation::planBlocks), for what the larger class's kernels
 // cost a cycle. --expert-memory and --ple-memory hold a MoE target's routed
-// experts and a PLE table as splash serve's do (tools/LoadOptions.hpp):
+// experts and a PLE table as plouf serve's do (tools/LoadOptions.hpp):
 // auto, the default, as serve's memory plan holds them on this Mac
 // (tools::planStreamedParts), off whole, a SIZE through a store of SIZE.
 // Its chat and counting requests are built in in the Qwen families' tokens and Flint's; --chat-tokens FILE gives
@@ -105,8 +105,8 @@
 #include <variant>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 using benchmark::Routing;
 using benchmark::routingOf;
 using metal::BackendInstrumentation;
@@ -866,7 +866,7 @@ int main(int argc, char **argv) {
       // The lanes a start runs that profiles its widths: the default's, or
       // more as --max-concurrent-requests asks.
       const uint32_t runtimeLanes = std::max(widths, model::ExecutionLimits::defaultLanes);
-      // The routed experts and the PLE table as splash serve's plan holds
+      // The routed experts and the PLE table as plouf serve's plan holds
       // them, unless --expert-memory or --ple-memory says otherwise.
       tools::planStreamedParts(backend, root, descriptor, operators, format, stateFormat, runtimeLanes, 0, streamed,
                                loadOptions);

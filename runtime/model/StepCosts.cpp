@@ -13,7 +13,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // A step of each rows T over `chances.size()` lanes of up to `cap` rows a
@@ -153,7 +153,7 @@ std::vector<ops::StepRows> StepCosts::levelSteps(uint32_t lanes) const {
 uint32_t StepCosts::laneBlocks(std::span<const ops::StepRows> steps) {
   uint32_t rows = 1 + kWideCap;
   for (const ops::StepRows &step : steps) rows += step.laneCap;
-  return (rows + SPLASH_TARGET_KV_BLOCK_TOKENS - 1) / SPLASH_TARGET_KV_BLOCK_TOKENS;
+  return (rows + PLOUF_TARGET_KV_BLOCK_TOKENS - 1) / PLOUF_TARGET_KV_BLOCK_TOKENS;
 }
 
 void StepCosts::requireRunway(uint32_t firstBlock, uint32_t runwayBlocks) const {
@@ -597,4 +597,4 @@ void CostLine::observe(uint32_t lanes, bool constrained, uint32_t rows, uint32_t
   cost.add({1.0, r, r * r, counted, r * counted, double(tokens)});
 }
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -12,7 +12,7 @@
 #include <string>
 #include <tuple>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 using metal::CommandGraph;
@@ -130,7 +130,7 @@ void InklingVision::encode(CommandGraph &graph, ImageGrid grid, const MetalBuffe
   const uint32_t padded = DenseAttention::paddedKeys(tokens);
   const uint32_t merged = grid.mergedTokens();
   const uint32_t hiddenSize = layout.hiddenSize;
-  const float epsilon = static_cast<float>(SPLASH_INKLING_VISION_NORM_EPSILON);
+  const float epsilon = static_cast<float>(PLOUF_INKLING_VISION_NORM_EPSILON);
   const VisionGridParams gridParams{grid.height, grid.width};
   const VisionQkvParams qkvParams{tokens, padded};
   // inkling_vision_qkv_prepare's per-head planes of every padded token, of
@@ -193,4 +193,4 @@ void InklingVision::encode(CommandGraph &graph, ImageGrid grid, const MetalBuffe
              merged);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

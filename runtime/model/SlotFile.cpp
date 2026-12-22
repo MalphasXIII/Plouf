@@ -25,7 +25,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct SlotFile::Backing {
   int descriptor = -1;
@@ -351,7 +351,7 @@ bool readAll(int descriptor, std::span<std::byte> bytes, off_t offset) {
 // all of that; an all-zero record is a free slot. With one segment that is
 // version 1; with several, version 2, whose header also names them after the
 // tag, run by run: a length and how many segments in a row have it. Fields
-// are stored as this host lays them out: Splash runs on little-endian arm64
+// are stored as this host lays them out: Plouf runs on little-endian arm64
 // only.
 constexpr char kRecordsMagic[8] = {'S', 'P', 'L', 'A', 'S', 'H', 'S', 'F'};
 constexpr uint32_t kRecordsVersion = 1;
@@ -550,7 +550,7 @@ bool SlotFile::Backing::returnBlocks(uint64_t offset, uint64_t bytes) noexcept {
 SlotFile::SlotFile(uint64_t slotBytes, std::shared_ptr<DiskBudget> budget, const Options &options)
     : backing_(std::make_shared<Backing>()) {
   prepare(slotBytes, std::move(budget), options);
-  std::string name = (std::filesystem::temp_directory_path() / "splash-cache-XXXXXX").string();
+  std::string name = (std::filesystem::temp_directory_path() / "plouf-cache-XXXXXX").string();
   backing_->descriptor = ::mkstemp(name.data());
   if (backing_->descriptor < 0)
     throw std::system_error(errno, std::generic_category(), "create slot file");
@@ -1169,4 +1169,4 @@ std::optional<std::span<const std::byte>> SlotFile::readAt(const Slot &slot, uin
   return buffer.subspan(offset - from, bytes);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

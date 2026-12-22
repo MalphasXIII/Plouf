@@ -8,7 +8,7 @@
 
 #include <optional>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A claim of `spec` in the governor's ledger, open while this lives, and its
 // scope (MemoryGovernor::Scope): what is allocated through the governor
@@ -48,4 +48,4 @@ private:
   return std::optional<ClaimScope>(std::in_place, *governor, engine::ClaimClass::Floor);
 }
 
-} // namespace splash::test
+} // namespace plouf::test

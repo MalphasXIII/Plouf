@@ -37,7 +37,7 @@
 
 namespace {
 
-using namespace splash;
+using namespace plouf;
 using test::bf16ToFloat;
 using test::floatToBf16;
 using test::rejects;
@@ -141,7 +141,7 @@ struct Errors final {
 
 // An epsilon as a kernel's name spells it.
 std::string epsilonName(double epsilon) {
-  return epsilon == SPLASH_RMS_EPSILON ? "1e-6" : epsilon == SPLASH_RMS_EPSILON_E5 ? "1e-5" : "1e-8";
+  return epsilon == PLOUF_RMS_EPSILON ? "1e-6" : epsilon == PLOUF_RMS_EPSILON_E5 ? "1e-5" : "1e-8";
 }
 
 std::string describe(uint32_t width, uint32_t rows, const ops::NormWeights &norm, double magnitude) {
@@ -155,10 +155,10 @@ std::string describe(uint32_t width, uint32_t rows, const ops::NormWeights &norm
 // a table the one that writes it, each named for its epsilon and its weights'
 // type.
 std::string kernelOf(uint32_t width, uint32_t rows, const ops::NormWeights &norm, bool table, bool floatInput) {
-  const bool staged = !table && !floatInput && norm.epsilon == SPLASH_RMS_EPSILON && rows <= SPLASH_STAGED_NORM_ROWS &&
-                      width <= SPLASH_STAGED_NORM_WIDTH;
+  const bool staged = !table && !floatInput && norm.epsilon == PLOUF_RMS_EPSILON && rows <= PLOUF_STAGED_NORM_ROWS &&
+                      width <= PLOUF_STAGED_NORM_WIDTH;
   return std::string(table ? "norm_rms_table16_decode" : staged ? "norm_rms_staged" : "norm_rms") +
-         (floatInput ? "_f32_input" : "") + (norm.epsilon == SPLASH_RMS_EPSILON ? "" : "_e5") +
+         (floatInput ? "_f32_input" : "") + (norm.epsilon == PLOUF_RMS_EPSILON ? "" : "_e5") +
          (norm.float32 ? "_f32" : "");
 }
 
@@ -171,7 +171,7 @@ Errors checkNorm(metal::MetalBackend &backend, uint32_t width, uint32_t rows, bo
   Errors all;
   for (size_t kind = 0; kind < kMagnitudes.size(); ++kind) {
     const uint64_t seed = (uint64_t{width} * 1024 + rows) * 64 + kind * 8 + (float32 ? 4 : 0) + (table ? 2 : 0) +
-                          (epsilon == SPLASH_RMS_EPSILON ? 0 : 1) + (floatInput ? uint64_t{1} << 31 : 0);
+                          (epsilon == PLOUF_RMS_EPSILON ? 0 : 1) + (floatInput ? uint64_t{1} << 31 : 0);
     const ops::NormWeights norm = makeWeights(backend, width, float32, epsilon, seed * 2 + 1);
     const std::string what = describe(width, rows, norm, kMagnitudes[kind]) + (table ? ", with its table" : "") +
                              (floatInput ? ", of fp32 rows" : "");
@@ -234,7 +234,7 @@ FloatErrors checkResidual(metal::MetalBackend &backend, uint32_t width, uint32_t
   for (size_t kind = 0; kind < kMagnitudes.size(); ++kind)
     for (size_t against = 0; against < kResiduals.size(); ++against) {
       const uint64_t seed = ((uint64_t{width} * 1024 + rows) * 64 + kind * 8 + against) * 2 + (uint64_t{1} << 30);
-      const ops::NormWeights norm = makeWeights(backend, width, true, SPLASH_RMS_EPSILON_E8, seed * 2 + 1);
+      const ops::NormWeights norm = makeWeights(backend, width, true, PLOUF_RMS_EPSILON_E8, seed * 2 + 1);
       const std::string what = describe(width, rows, norm, kMagnitudes[kind]) + ", on a stream of " +
                                std::to_string(kResiduals[against]);
       const metal::MetalBuffer values = makeRows(backend, width, rows, kMagnitudes[kind], seed * 2);
@@ -279,8 +279,8 @@ std::pair<FloatErrors, Errors> checkResidualRms(metal::MetalBackend &backend, ui
     for (size_t against = 0; against < kResiduals.size(); ++against) {
       const uint64_t seed =
           ((uint64_t{width} * 1024 + rows) * 64 + kind * 8 + against) * 2 + (uint64_t{5} << 30) + (table ? 1 : 0);
-      const ops::NormWeights post = makeWeights(backend, width, true, SPLASH_RMS_EPSILON_E8, seed * 4 + 1);
-      const ops::NormWeights next = makeWeights(backend, width, true, SPLASH_RMS_EPSILON_E5, seed * 4 + 3);
+      const ops::NormWeights post = makeWeights(backend, width, true, PLOUF_RMS_EPSILON_E8, seed * 4 + 1);
+      const ops::NormWeights next = makeWeights(backend, width, true, PLOUF_RMS_EPSILON_E5, seed * 4 + 3);
       const std::string what = describe(width, rows, post, kMagnitudes[kind]) + ", on a stream of " +
                                std::to_string(kResiduals[against]) + ", then its norm" +
                                (table ? " with its table" : "");
@@ -365,7 +365,7 @@ FloatErrors checkFloatRows(metal::MetalBackend &backend, uint32_t width, uint32_
   FloatErrors all;
   for (size_t kind = 0; kind < kMagnitudes.size(); ++kind) {
     const uint64_t seed = ((uint64_t{width} * 1024 + rows) * 64 + kind) * 2 + (uint64_t{3} << 30);
-    const ops::NormWeights norm = makeWeights(backend, width, true, SPLASH_RMS_EPSILON_E5, seed * 2 + 1);
+    const ops::NormWeights norm = makeWeights(backend, width, true, PLOUF_RMS_EPSILON_E5, seed * 2 + 1);
     const std::string what = describe(width, rows, norm, kMagnitudes[kind]) + ", fp32 rows in place";
     const metal::MetalBuffer stream = makeFloatRows(backend, width, rows, kMagnitudes[kind], seed * 2);
     std::vector<std::vector<double>> exact;
@@ -397,26 +397,26 @@ void checkEpsilons(metal::MetalBackend &backend) {
   const metal::MetalBuffer buffer = zeroed(backend, uint64_t{kWidth} * 8);
   require(ops::normKernel("norm_rms", {buffer, false}, kWidth) == "norm_rms" &&
               ops::normKernel("norm_rms", {buffer, true}, kWidth) == "norm_rms_f32" &&
-              ops::normKernel("norm_rms", {buffer, false, SPLASH_RMS_EPSILON_E5}, kWidth) == "norm_rms_e5" &&
-              ops::normKernel("norm_rms_f32_input", {buffer, true, SPLASH_RMS_EPSILON_E5}, kWidth) ==
+              ops::normKernel("norm_rms", {buffer, false, PLOUF_RMS_EPSILON_E5}, kWidth) == "norm_rms_e5" &&
+              ops::normKernel("norm_rms_f32_input", {buffer, true, PLOUF_RMS_EPSILON_E5}, kWidth) ==
                   "norm_rms_f32_input_e5_f32" &&
-              ops::normKernel("norm_rms_residual", {buffer, true, SPLASH_RMS_EPSILON_E8}, kWidth) ==
+              ops::normKernel("norm_rms_residual", {buffer, true, PLOUF_RMS_EPSILON_E8}, kWidth) ==
                   "norm_rms_residual_e8_f32",
           "a norm's kernel is not named for its epsilon and then its weights' type");
   rejects([&] { (void)ops::normKernel("norm_rms", {buffer, true, 1e-7}, kWidth); },
           "no RMS norm kernel is compiled for epsilon 1e-07", "a norm of an epsilon no kernel computes was named one");
-  const ops::RmsNormEpilogue epilogue{{buffer, true, SPLASH_RMS_EPSILON_E5}, buffer, buffer, buffer};
+  const ops::RmsNormEpilogue epilogue{{buffer, true, PLOUF_RMS_EPSILON_E5}, buffer, buffer, buffer};
   rejects([&] { (void)epilogue.params(1, kWidth, 1); },
           "the RMS norm epilogue's norm is of another epsilon than its kernels compute",
           "the epilogue took a norm of an epsilon it does not compute");
   ops::requireDefaultEpsilon({buffer, true}, "norm");
-  for (const double epsilon : {SPLASH_RMS_EPSILON_E5, SPLASH_RMS_EPSILON_E8, 1e-7})
+  for (const double epsilon : {PLOUF_RMS_EPSILON_E5, PLOUF_RMS_EPSILON_E8, 1e-7})
     rejects([&] { ops::requireDefaultEpsilon({buffer, false, epsilon}, "gate's norm"); },
             "the gate's norm is of another epsilon than its kernels compute",
             "a norm of another epsilon passed the check of kernels that compute one");
   // The norm on a residual rewrites the fp32 stream in place: the bf16 rows
   // it normalizes hold none of its bytes, and each buffer holds its rows.
-  const ops::NormWeights last{buffer, true, SPLASH_RMS_EPSILON_E8};
+  const ops::NormWeights last{buffer, true, PLOUF_RMS_EPSILON_E8};
   constexpr uint64_t kRow = uint64_t{kWidth} * 2, kStreamRow = uint64_t{kWidth} * 4;
   const metal::MetalBuffer rows = zeroed(backend, 2 * kStreamRow);
   metal::CommandGraph graph;
@@ -448,12 +448,12 @@ void checkEpsilons(metal::MetalBackend &backend) {
           "norm stream buffer holds", "a norm on a residual took a stream its buffer does not hold");
   // The fused post norm and norm take whole spans, weights of one type, and
   // a stream, rows and output apart.
-  const ops::NormWeights next{buffer, true, SPLASH_RMS_EPSILON_E5};
+  const ops::NormWeights next{buffer, true, PLOUF_RMS_EPSILON_E5};
   const metal::MetalBuffer output = zeroed(backend, 2 * kRow);
   rejects([&] { (void)ops::Normalization::addRmsResidualRms(graph, four, last, from(2 * kRow), next, output, 2000, 2); },
           "a fused post norm takes whole 64-column spans", "a fused post norm took a row of a part of a span");
   rejects([&] {
-    (void)ops::Normalization::addRmsResidualRms(graph, four, last, from(2 * kRow), {buffer, false, SPLASH_RMS_EPSILON_E5},
+    (void)ops::Normalization::addRmsResidualRms(graph, four, last, from(2 * kRow), {buffer, false, PLOUF_RMS_EPSILON_E5},
                                                 output, kWidth, 2);
   },
           "and its norms' weights of one type", "a fused post norm took weights of two types");
@@ -488,7 +488,7 @@ int main(int argc, char **argv) {
     // weights' type, and 1e-5 of bf16 weights (Muse Glimmer's draft's). Its
     // target's norms of 1e-5, F32 weights, read fp32 rows (below).
     constexpr std::array<std::pair<double, bool>, 3> kNorms{
-        {{SPLASH_RMS_EPSILON, false}, {SPLASH_RMS_EPSILON, true}, {SPLASH_RMS_EPSILON_E5, false}}};
+        {{PLOUF_RMS_EPSILON, false}, {PLOUF_RMS_EPSILON, true}, {PLOUF_RMS_EPSILON_E5, false}}};
     for (const auto &[epsilon, float32] : kNorms)
       for (const bool table : {false, true}) {
         Errors all;
@@ -504,7 +504,7 @@ int main(int argc, char **argv) {
     for (const bool table : {false, true}) {
       Errors all;
       for (const auto &[width, rows] : kShapes)
-        all.add(checkNorm(backend, width, rows, true, SPLASH_RMS_EPSILON_E5, table, true));
+        all.add(checkNorm(backend, width, rows, true, PLOUF_RMS_EPSILON_E5, table, true));
       std::cout << "RMS norm of fp32 rows" << (table ? " with Table16" : "")
                 << ": epsilon 1e-5 F32 weights, rows of 2048, 6656 and 10240 at root mean squares 0 to 3000: worst"
                 << " error " << all.worst << " bf16 steps, RMS " << all.rms() << " PASS\n";

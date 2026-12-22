@@ -48,7 +48,7 @@ class ServerMainTests(unittest.TestCase):
         runtime.capabilities = engine_ready(262144)
         runtime.gpu_share = None
         backend = mock.Mock()
-        server = mock.Mock(server_port=8000)
+        server = mock.Mock(server_port=8050)
         tokenizer = object()
         handlers = {}
         order = []
@@ -114,7 +114,7 @@ class ServerMainTests(unittest.TestCase):
         runtime.kill.assert_not_called()
         closing[signal.SIGINT](signal.SIGINT, None)
         runtime.kill.assert_called_once_with()
-        command = ["splash", "serve-native", "model", "auto", "auto"]
+        command = ["plouf", "serve-native", "model", "auto", "auto"]
         runtime_type.assert_called_once_with(
             command, relaunch_command=mock.ANY, pending_limit=args.queue_size
         )
@@ -158,7 +158,7 @@ class ServerMainTests(unittest.TestCase):
                 runtime = mock.Mock()
                 runtime.capabilities = engine_ready(262144)
                 backend = mock.Mock()
-                server = mock.Mock(server_port=8000)
+                server = mock.Mock(server_port=8050)
                 handlers = {}
                 serving = []
                 drained = threading.Event()
@@ -258,7 +258,7 @@ class ServerMainTests(unittest.TestCase):
                     mock.patch.object(
                         api,
                         "FrontendServer",
-                        return_value=mock.Mock(server_port=8000),
+                        return_value=mock.Mock(server_port=8050),
                     ),
                     mock.patch.object(api.signal, "signal"),
                     mock.patch.object(api, "print_status") as status,
@@ -278,7 +278,7 @@ class ServerMainTests(unittest.TestCase):
                     mock.call(
                         "Ready · test-model · context 128K"
                         + ("" if vision else " · text only")
-                        + " · http://127.0.0.1:8000"
+                        + " · http://127.0.0.1:8050"
                     ),
                     status.call_args_list,
                 )
@@ -309,7 +309,7 @@ class ServerMainTests(unittest.TestCase):
             mock.patch.object(
                 api,
                 "FrontendServer",
-                return_value=server or mock.Mock(server_port=8000),
+                return_value=server or mock.Mock(server_port=8050),
             ),
             mock.patch.object(api.signal, "signal"),
             mock.patch.object(api.os, "getpid", return_value=4242),
@@ -352,7 +352,7 @@ class ServerMainTests(unittest.TestCase):
                 context = "1,010,000" if window == 1010000 else "256K"
                 status.assert_any_call(
                     f"Ready · test-model · context {context} · text only"
-                    " · http://127.0.0.1:8000"
+                    " · http://127.0.0.1:8050"
                 )
 
     def test_main_checks_the_tokenizer_against_the_engines_ready(self):
@@ -500,7 +500,7 @@ class ServerMainTests(unittest.TestCase):
                 self.assertEqual(list(record.parent.iterdir()), [record])
 
     def test_the_engines_refusals_before_it_plans_reach_the_serve_record(self):
-        """The engine (build/splash, which make test-python builds) refuses a
+        """The engine (build/plouf, which make test-python builds) refuses a
         MAX_CONTEXT past the model's, a root without the model's directories,
         a model it cannot serve and a loop adapter over a target other than
         Qwen4's before it plans a start: the serve record keeps each refusal's
@@ -544,7 +544,7 @@ class ServerMainTests(unittest.TestCase):
                     model_root=str(root),
                     max_context=max_context,
                     loop_adapter=loop_adapter,
-                    binary=str(api.ROOT / "build/splash"),
+                    binary=str(api.ROOT / "build/plouf"),
                     serve_record=record,
                 )
                 stderr = directory / f"{root.name}.stderr"
@@ -732,7 +732,7 @@ class ServerMainTests(unittest.TestCase):
         runtime.wait_ready = mock.Mock(
             side_effect=[True, api.engine_runtime.EngineStartFailed(refused)]
         )
-        server = mock.Mock(server_port=8000)
+        server = mock.Mock(server_port=8050)
 
         def serve():
             runtime.ready = False
@@ -805,7 +805,7 @@ class ServerMainTests(unittest.TestCase):
             )
 
         runtime.wait_ready = wait_ready
-        server = mock.Mock(server_port=8000)
+        server = mock.Mock(server_port=8050)
         server.serve_forever.side_effect = lambda: serve(fail)
         return (
             mock.patch.object(
@@ -1012,7 +1012,7 @@ class ServerMainTests(unittest.TestCase):
             with self.subTest(local=local, key=key):
                 status, _, _ = self.main_started(
                     main_args(host="0.0.0.0", api_key=key),
-                    mock.Mock(server_port=8000, local_only=local),
+                    mock.Mock(server_port=8050, local_only=local),
                 )
                 warning = mock.call(
                     "Warning · --host 0.0.0.0 without --api-key lets any device "
@@ -1196,7 +1196,7 @@ class ServerMainTests(unittest.TestCase):
         self.assertEqual(stderr.getvalue().count(f"Error · {message}"), 1)
 
     def test_main_rejects_port_conflict_before_loading_or_starting_native(self):
-        args = main_args(port=8000)
+        args = main_args(port=8050)
         server = mock.Mock()
         server.server_bind.side_effect = OSError(48, "Address already in use")
         with (
@@ -1265,7 +1265,7 @@ class ServerMainTests(unittest.TestCase):
             mock.patch.object(api, "ConstraintFactory"),
             mock.patch.object(api, "Frontend") as frontend,
             mock.patch.object(
-                api, "FrontendServer", return_value=mock.Mock(server_port=8000)
+                api, "FrontendServer", return_value=mock.Mock(server_port=8050)
             ),
             mock.patch.object(api.signal, "signal"),
             mock.patch.object(api, "print_status"),
@@ -1296,10 +1296,10 @@ class ServerMainTests(unittest.TestCase):
         (models / ".resolved/file").touch()
         (models / "owner").mkdir()
         (models / "owner/model").symlink_to(models / ".resolved/collected")
-        gone = "names no model Splash prepared: prepare the model again"
+        gone = "names no model Plouf prepared: prepare the model again"
         for directory, refusal in (
-            # A directory Splash did not prepare.
-            (root, "is not a model directory Splash prepared"),
+            # A directory Plouf did not prepare.
+            (root, "is not a model directory Plouf prepared"),
             # One a later preparation collected, and a selection link to it.
             (models / ".resolved/collected", gone),
             (models / "owner/model", gone),
@@ -1395,7 +1395,7 @@ class CustomTemplateStartupTests(unittest.TestCase):
             mock.patch.object(api, "ConstraintFactory"),
             mock.patch.object(api, "Frontend"),
             mock.patch.object(
-                api, "FrontendServer", return_value=mock.Mock(server_port=8000)
+                api, "FrontendServer", return_value=mock.Mock(server_port=8050)
             ),
             mock.patch.object(api.signal, "signal"),
             mock.patch.object(api, "print_status") as status,

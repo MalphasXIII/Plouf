@@ -1,4 +1,4 @@
-"""The model families Splash serves, the DFlash2 draft released for each and
+"""The model families Plouf serves, the DFlash2 draft released for each and
 the chat format the server reads and writes each one's output in.
 
 A target's family is the one the engine finds its configuration to describe,
@@ -6,7 +6,7 @@ by the rules it holds every start to (upstream.check_model), never its
 repository's name.
 
 Run as a script, it reports what each family makes of the options of
-`splash serve`, which the desktop app reads as it launches to offer only the
+`plouf serve`, which the desktop app reads as it launches to offer only the
 models of these families, each only the options it can use (option_report):
 
     python install/families.py
@@ -66,7 +66,7 @@ MUSE_GLIMMER_SAMPLING = SamplingDefaults(temperature=1.0, top_p=0.95, top_k=64)
 class TokenizerRelease:
     """A release whose transformers tokenizer, whole in its tokenizer-compat/,
     serves the checkpoints made of it that keep only its tiktoken tokenizer
-    (tiktoken.model and its remote code, which Splash does not run): one
+    (tiktoken.model and its remote code, which Plouf does not run): one
     whose tiktoken tokenizer files are the release's, byte for byte
     (upstream.borrowed_tokenizer)."""
 
@@ -252,7 +252,7 @@ LAUNCHER_NEEDS = {"--language-only": "vision"}
 
 
 def option_report(engine_facts):
-    """What each family, by name, makes of the options of `splash serve`,
+    """What each family, by name, makes of the options of `plouf serve`,
     from its facts: engine_facts, each family's facts of its layout by name,
     as the engine's families command gives them, and its own vision tower
     and what a request's effort does to its reasoning (whether it reaches

@@ -54,12 +54,12 @@
 #include <string>
 #include <vector>
 
-using namespace splash;
-using namespace splash::ops;
+using namespace plouf;
+using namespace plouf::ops;
 using namespace gguf_reference;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
 
 namespace {
 
@@ -273,7 +273,7 @@ int main(int argc, char **argv) {
         (prefill && (prefillRows.empty() ||
                      std::any_of(prefillRows.begin(), prefillRows.end(), [](uint32_t r) { return r <= 32; }))) ||
         std::any_of(rowCounts.begin(), rowCounts.end(), [&](uint32_t r) {
-          return !r || r > (epilogue == LinearEpilogue::GateUp ? kMaximumDecodeTileRows : SPLASH_MAXIMUM_STEP_ROWS);
+          return !r || r > (epilogue == LinearEpilogue::GateUp ? kMaximumDecodeTileRows : PLOUF_MAXIMUM_STEP_ROWS);
         })) {
       std::cerr << "one format per width, at most three, fused projections take no epilogue; prefill takes chunks "
                    "of more than 32 rows, rows= steps of 1 to 512, a gate/up pair of 64, mix and low rows= alone\n";
@@ -522,7 +522,7 @@ int main(int argc, char **argv) {
       const ProjectionShape shape = ring.front().shape();
       const LinearScratch scratch{
           zeros(size.input), zeros(size.sums), zeros(size.partials), zeros(size.counters),
-          rotated ? zeros(prefill ? linear.scratchSize(shape, SPLASH_PREFILL_TOKEN_BUDGET).rotated
+          rotated ? zeros(prefill ? linear.scratchSize(shape, PLOUF_PREFILL_TOKEN_BUDGET).rotated
                                   : decodeLinear.scratchSize(shape, *std::ranges::max_element(rowCounts)).rotated)
                   : MetalBuffer{}};
       // The register tile's table, prepared by its widest plan, whose plans of fewer rows read its leading tiles.

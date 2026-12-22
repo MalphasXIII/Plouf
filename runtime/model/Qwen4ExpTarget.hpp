@@ -15,7 +15,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct Qwen4ExpWeights;
 struct Qwen4ExpLayerWeights;
@@ -156,4 +156,4 @@ private:
   Qwen4Steps steps_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

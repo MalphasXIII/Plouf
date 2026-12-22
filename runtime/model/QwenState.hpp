@@ -17,7 +17,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct GdnParityBuffers final {
   metal::MetalBuffer stateBase;
@@ -518,4 +518,4 @@ private:
   std::shared_ptr<QwenGdnCell> emptyCell_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

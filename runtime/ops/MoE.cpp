@@ -16,7 +16,7 @@
 #include <tuple>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 using Layout = QuantizedSegment::Layout;
@@ -135,11 +135,11 @@ const CompiledMoeRouting &compiledRouting(MoeShape shape) {
 }
 
 // A routing kernel's instance for the shape's router width (past
-// SPLASH_MOE_EXPERT_SLOTS experts, the softmax routing's wide one) and its
+// PLOUF_MOE_EXPERT_SLOTS experts, the softmax routing's wide one) and its
 // compiled routing's `suffix`.
 std::string routingKernel(std::string name, MoeShape shape, std::string_view CompiledMoeRouting::*suffix) {
-  static_assert(SPLASH_MOE_WIDE_EXPERT_SLOTS == 512, "the wide routing kernels are the _e512 instances");
-  if (shape.routerWidth() == SPLASH_MOE_WIDE_EXPERT_SLOTS) name += "_e512";
+  static_assert(PLOUF_MOE_WIDE_EXPERT_SLOTS == 512, "the wide routing kernels are the _e512 instances");
+  if (shape.routerWidth() == PLOUF_MOE_WIDE_EXPERT_SLOTS) name += "_e512";
   name += compiledRouting(shape).*suffix;
   return name;
 }
@@ -486,10 +486,10 @@ void MoE::addRouting(metal::CommandGraph &graph, const MoeBuffers &buffers, cons
   // A decode step's lanes' rows, which the selector writes on the device.
   const MoeGroupParams group = groupParams(plan, weights, buffers);
   const uint32_t lanes = group.lanes;
-  if (lanes > SPLASH_MAXIMUM_BATCH_WIDTH) throw std::invalid_argument("a MoE step has more lanes than a batch");
+  if (lanes > PLOUF_MAXIMUM_BATCH_WIDTH) throw std::invalid_argument("a MoE step has more lanes than a batch");
   if (lastOnly && (lanes || shape.sharedSlices != 1 || weights.stream))
     throw std::invalid_argument("last-row routing takes a resident prefill with one shared slice");
-  if (lanes) requireBytes(buffers.laneRows, uint64_t{lanes} * sizeof(SplashLaneRows), "MoE lane rows");
+  if (lanes) requireBytes(buffers.laneRows, uint64_t{lanes} * sizeof(PloufLaneRows), "MoE lane rows");
   MoE::addRoutes(graph, buffers.input, weights.router, weights.sharedScalarGate, weights.selectionBias,
                  scratch.groupedInput, scratch.selectedExperts, scratch.routingWeights, rows, shape,
                  plan.configuration().router);
@@ -731,9 +731,9 @@ ExpertChunks residentExpertChunks(const BlockMoeWeights &weights) {
 }
 
 MoePlan MoE::plan(MoeShape shape, uint32_t rows, MoeConfig config) {
-  if (!rows || rows > SPLASH_PREFILL_TOKEN_BUDGET)
+  if (!rows || rows > PLOUF_PREFILL_TOKEN_BUDGET)
     throw std::invalid_argument("invalid MoE rows");
   return MoePlan(shape, rows, config);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

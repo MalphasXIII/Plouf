@@ -35,8 +35,8 @@ constant constexpr uint kDimension = BLOCK_INDEXER_DIMENSION;
 constant constexpr uint kHeads = BLOCK_INDEXER_HEADS;
 constant constexpr uint kBlock = BLOCK_INDEXER_BLOCK;
 constant constexpr uint kPending = BLOCK_INDEXER_PENDING;
-constant constexpr uint kPairs = SPLASH_TARGET_ROPE_PAIRS; // rotated pairs (i, i + kPairs)
-constant constexpr uint kPageTokens = SPLASH_TARGET_KV_BLOCK_TOKENS;
+constant constexpr uint kPairs = PLOUF_TARGET_ROPE_PAIRS; // rotated pairs (i, i + kPairs)
+constant constexpr uint kPageTokens = PLOUF_TARGET_KV_BLOCK_TOKENS;
 constant constexpr uint kPageBlocks = kPageTokens / kBlock;
 
 // Lane `lane` of a dispatch of `lanes`, none past a batch.
@@ -47,16 +47,16 @@ inline bool indexer_lane(uint lane, uint lanes) {
 // Lane `lane`'s pending keys of a layer, `offset` bytes into its state, its
 // buffer of set `set` of the dispatch's lane table of `sets` sets.
 inline device bfloat *indexer_pending(constant ulong *lanes, uint lane, uint sets, uint set, uint offset) {
-  return reinterpret_cast<device bfloat *>(splash_lane_buffer<uchar>(lanes, lane, sets, set) + offset);
+  return reinterpret_cast<device bfloat *>(plouf_lane_buffer<uchar>(lanes, lane, sets, set) + offset);
 }
 
 // The pooled key of block `block` of a lane's index, its index table's entry
 // of the block's page, for the layer whose index is `offset` bytes into each
 // entry's plane.
-inline device bfloat *indexer_block_key(device const SplashKvPage *index_table, uint offset, uint block) {
-  const SplashKvPage entry = index_table[block / kPageBlocks];
-  const uint index = splash_kv_page_index(entry);
-  return reinterpret_cast<device bfloat *>(splash_kv_extent(entry, index) + offset) +
+inline device bfloat *indexer_block_key(device const PloufKvPage *index_table, uint offset, uint block) {
+  const PloufKvPage entry = index_table[block / kPageBlocks];
+  const uint index = plouf_kv_page_index(entry);
+  return reinterpret_cast<device bfloat *>(plouf_kv_extent(entry, index) + offset) +
          (ulong(index) * kPageBlocks + block % kPageBlocks) * kDimension;
 }
 
@@ -93,12 +93,12 @@ inline void indexer_rotate_store(float value, threadgroup float *rotated, Table 
 // command's, writes nothing.
 inline void indexer_project_row(device const float *query, device const float *key, device const float *query_norm,
                                 device const float *rope_cos, device const float *rope_sin, device bfloat *queries,
-                                device bfloat *keys, device const SplashLaneRows *layout, uint sequences,
+                                device bfloat *keys, device const PloufLaneRows *layout, uint sequences,
                                 uint command_rows, uint3 group, threadgroup float *scratch,
                                 threadgroup float *rotated, uint tid, uint lane, uint sg) {
   const uint head = group.y;
   if (!indexer_lane(group.z, sequences)) return;
-  const SplashLaneRows rows = layout[group.z];
+  const PloufLaneRows rows = layout[group.z];
   if (group.x >= rows.rows || ulong(rows.first) + rows.rows > command_rows) return;
   const ulong row = ulong(rows.first) + group.x;
   if (head == kHeads) {
@@ -118,7 +118,7 @@ kernel void block_indexer_project(device const float *query [[buffer(0)]],
                                   device const float *rope_sin [[buffer(4)]],
                                   device bfloat *queries [[buffer(5)]],
                                   device bfloat *keys [[buffer(6)]],
-                                  device const SplashLaneRows *layout [[buffer(7)]],
+                                  device const PloufLaneRows *layout [[buffer(7)]],
                                   constant BlockIndexerProjectParams &p [[buffer(8)]],
                                   uint3 group [[threadgroup_position_in_grid]],
                                   uint tid [[thread_index_in_threadgroup]],
@@ -135,12 +135,12 @@ kernel void block_indexer_project(device const float *query [[buffer(0)]],
 // fp32.
 kernel void block_indexer_project_keys(device const float *key [[buffer(0)]],
                                        device bfloat *keys [[buffer(1)]],
-                                       device const SplashLaneRows *layout [[buffer(2)]],
+                                       device const PloufLaneRows *layout [[buffer(2)]],
                                        constant BlockIndexerProjectParams &p [[buffer(3)]],
                                        uint2 group [[threadgroup_position_in_grid]],
                                        uint tid [[thread_index_in_threadgroup]]) {
   if (!indexer_lane(group.y, p.sequences)) return;
-  const SplashLaneRows rows = layout[group.y];
+  const PloufLaneRows rows = layout[group.y];
   if (group.x >= rows.rows || ulong(rows.first) + rows.rows > p.rows) return;
   const ulong row = ulong(rows.first) + group.x;
   keys[row * kDimension + tid] = bfloat(key[row * kDimension + tid]);
@@ -177,7 +177,7 @@ kernel void block_indexer_pool(device const BlockIndexerBlock *blocks [[buffer(0
                                device const bfloat *pending [[buffer(2)]],
                                device const float *key_norm [[buffer(3)]],
                                device const float *inverse_frequencies [[buffer(4)]],
-                               device const SplashKvPage *index_table [[buffer(5)]],
+                               device const PloufKvPage *index_table [[buffer(5)]],
                                constant BlockIndexerSequenceParams &p [[buffer(6)]],
                                uint index [[threadgroup_position_in_grid]],
                                uint tid [[thread_index_in_threadgroup]],
@@ -212,14 +212,14 @@ kernel void block_indexer_pool(device const BlockIndexerBlock *blocks [[buffer(0
 // p.pending_offset bytes in.
 template <typename Key>
 inline void indexer_pool_tree_row(device const BlockIndexerBlock *blocks, device const Key *keys,
-                                  device const SplashTreeRow *tree, device const SplashLaneRows *lane_rows,
+                                  device const PloufTreeRow *tree, device const PloufLaneRows *lane_rows,
                                   constant ulong *lanes, device const float *key_norm,
                                   device const float *inverse_frequencies, device bfloat *block_keys,
                                   constant BlockIndexerTreeParams &p, uint row, uint batch, threadgroup float *scratch,
                                   threadgroup float *rotated, threadgroup float *cosine, threadgroup float *sine,
                                   uint tid, uint lane, uint sg) {
   if (!indexer_lane(batch, p.lanes)) return;
-  const SplashLaneRows rows = lane_rows[batch];
+  const PloufLaneRows rows = lane_rows[batch];
   if (row >= rows.rows) return;
   const uint anchor = p.first_position[batch], last = anchor + tree[rows.first + row].depth;
   const uint index = last / kBlock - anchor / kBlock;
@@ -245,8 +245,8 @@ inline void indexer_pool_tree_row(device const BlockIndexerBlock *blocks, device
 
 kernel void block_indexer_pool_tree(device const BlockIndexerBlock *blocks [[buffer(0)]],
                                     device const bfloat *keys [[buffer(1)]],
-                                    device const SplashTreeRow *tree [[buffer(2)]],
-                                    device const SplashLaneRows *lane_rows [[buffer(3)]],
+                                    device const PloufTreeRow *tree [[buffer(2)]],
+                                    device const PloufLaneRows *lane_rows [[buffer(3)]],
                                     device const float *key_norm [[buffer(4)]],
                                     device const float *inverse_frequencies [[buffer(5)]],
                                     device bfloat *block_keys [[buffer(6)]],
@@ -276,9 +276,9 @@ kernel void block_indexer_project_pool_tree(device const float *query [[buffer(0
                                             device const float *rope_sin [[buffer(4)]],
                                             device bfloat *queries [[buffer(5)]],
                                             device bfloat *keys [[buffer(6)]],
-                                            device const SplashLaneRows *lane_rows [[buffer(7)]],
+                                            device const PloufLaneRows *lane_rows [[buffer(7)]],
                                             device const BlockIndexerBlock *blocks [[buffer(8)]],
-                                            device const SplashTreeRow *tree [[buffer(9)]],
+                                            device const PloufTreeRow *tree [[buffer(9)]],
                                             device const float *key_norm [[buffer(10)]],
                                             device const float *inverse_frequencies [[buffer(11)]],
                                             device bfloat *block_keys [[buffer(12)]],
@@ -349,7 +349,7 @@ kernel void block_indexer_pending(device const bfloat *keys [[buffer(0)]],
 kernel void block_indexer_commit(device const bfloat *keys [[buffer(0)]],
                                  device const bfloat *block_keys [[buffer(1)]],
                                  device const uint *paths [[buffer(2)]],
-                                 device const SplashLaneRows *lane_rows [[buffer(3)]],
+                                 device const PloufLaneRows *lane_rows [[buffer(3)]],
                                  constant BlockIndexerCommitParams &p [[buffer(4)]],
                                  constant ulong *lanes [[buffer(5)]],
                                  uint2 group [[threadgroup_position_in_grid]],
@@ -364,7 +364,7 @@ kernel void block_indexer_commit(device const bfloat *keys [[buffer(0)]],
   const uint sets = p.fold_rows ? 2 : 3;
   // The path's rows by depth, the anchor's first.
   if (!p.fold_rows) {
-    device const SplashKvPage *index_table = splash_lane_buffer<const SplashKvPage>(lanes, batch, sets, 2);
+    device const PloufKvPage *index_table = plouf_lane_buffer<const PloufKvPage>(lanes, batch, sets, 2);
     uint depth = 0;
     for (uint rest = path; rest; rest &= rest - 1, ++depth)
       if ((anchor + depth) % kBlock == kBlock - 1)
@@ -375,7 +375,7 @@ kernel void block_indexer_commit(device const bfloat *keys [[buffer(0)]],
   const uint open = end / kBlock * kBlock;
   uint rows[kPending] = {};
   for (uint position = max(open, anchor); position < end; ++position)
-    rows[position - open] = splash_path_row(path, position - anchor);
+    rows[position - open] = plouf_path_row(path, position - anchor);
   const uint pending = p.pending_offset + layer * uint(kPending * kDimension * sizeof(bfloat));
   indexer_store_pending(keys + first * kDimension, rows, indexer_pending(lanes, batch, sets, 0, pending),
                         indexer_pending(lanes, batch, sets, 1, pending), anchor, end, tid);
@@ -431,7 +431,7 @@ inline void indexer_load_queries(threadgroup bfloat *dst, device const bfloat *q
 // Loads kScoreBlocks pooled keys from `block0` into `tile_k`. Because each
 // 8-block page holds 128 uint4 chunks (four full simdgroups), every simdgroup
 // resolves one uniform index_table entry with no extra threadgroup barrier.
-inline void indexer_load_index(threadgroup bfloat *tile_k, device const SplashKvPage *index_table, uint offset,
+inline void indexer_load_index(threadgroup bfloat *tile_k, device const PloufKvPage *index_table, uint offset,
                                uint block0, uint blocks, uint tid) {
 #pragma unroll
   for (uint chunk = tid; chunk < kScoreBlocks * kScoreChunks; chunk += kScoreThreads) {
@@ -439,10 +439,10 @@ inline void indexer_load_index(threadgroup bfloat *tile_k, device const SplashKv
     const uint page_block = block0 + (b_local / kPageBlocks) * kPageBlocks;
     uint4 data = uint4(0);
     if (page_block < blocks) {
-      const SplashKvPage entry = index_table[page_block / kPageBlocks];
+      const PloufKvPage entry = index_table[page_block / kPageBlocks];
       if (block0 + b_local < blocks) {
-        const uint index = splash_kv_page_index(entry);
-        device const bfloat *key = reinterpret_cast<device const bfloat *>(splash_kv_extent(entry, index) + offset) +
+        const uint index = plouf_kv_page_index(entry);
+        device const bfloat *key = reinterpret_cast<device const bfloat *>(plouf_kv_extent(entry, index) + offset) +
                                    (ulong(index) * kPageBlocks + b_local % kPageBlocks) * kDimension;
         data = reinterpret_cast<device const uint4 *>(key)[chunk % kScoreChunks];
       }
@@ -512,7 +512,7 @@ inline float indexer_tile_score(threadgroup const float *products, uint row, uin
 // Each of a verify lane's `rows` rows' scores of the blocks its path
 // completes, its rows by depth from the anchor's, from the products of the
 // tile whose keys are the lane's rows' block keys.
-inline void indexer_emit_own_scores(device const SplashTreeRow *tree, device float *scores,
+inline void indexer_emit_own_scores(device const PloufTreeRow *tree, device float *scores,
                                     threadgroup const float *products, uint lane_first, uint rows, uint anchor,
                                     uint score_stride, uint tid) {
   if (tid >= rows) return;
@@ -538,7 +538,7 @@ inline uint2 indexer_step_run(uint steps, uint group, uint groups) {
 // part's products overwrite the keys the next part's product would read.
 template <uint Rows, uint Parts, bool Aliased, typename Queries>
 inline void indexer_score_steps(Queries queries, threadgroup bfloat *tile_k, threadgroup float *products,
-                                device const SplashKvPage *index_table, uint index_offset, device float *scores,
+                                device const PloufKvPage *index_table, uint index_offset, device float *scores,
                                 uint row0, uint rows, uint score_stride, uint2 run, uint blocks, uint tid) {
   static_assert(!Aliased || Parts == 1, "a part's products overwrite the keys the next part reads");
   for (uint s = run.x; s < run.y; ++s) {
@@ -558,7 +558,7 @@ inline void indexer_score_steps(Queries queries, threadgroup bfloat *tile_k, thr
 // completes: each row's scores of them, in the score scratch's rows from the
 // batch's first. A tile none of whose rows attends sparsely scores nothing.
 kernel void block_indexer_score(device bfloat *queries [[buffer(0)]],
-                                device const SplashKvPage *index_table [[buffer(1)]],
+                                device const PloufKvPage *index_table [[buffer(1)]],
                                 device float *scores [[buffer(2)]],
                                 constant BlockIndexerSequenceParams &p [[buffer(3)]],
                                 uint2 group [[threadgroup_position_in_grid]],
@@ -581,7 +581,7 @@ kernel void block_indexer_score(device bfloat *queries [[buffer(0)]],
 // in tiles of kScoreRows rows, which stage their queries; a tile past the
 // batch's rows has none.
 kernel void block_indexer_score_small(device bfloat *queries [[buffer(0)]],
-                                      device const SplashKvPage *index_table [[buffer(1)]],
+                                      device const PloufKvPage *index_table [[buffer(1)]],
                                       device float *scores [[buffer(2)]],
                                       constant BlockIndexerSequenceParams &p [[buffer(3)]],
                                       uint2 group [[threadgroup_position_in_grid]],
@@ -611,12 +611,12 @@ kernel void block_indexer_score_small(device bfloat *queries [[buffer(0)]],
 // stages them, zero past its rows. `lanes` holds each lane's index table.
 template <uint TileRows>
 inline void indexer_score_tree_body(
-    device bfloat *queries, device const bfloat *block_keys, device const SplashTreeRow *tree,
-    device const SplashLaneRows *lane_rows, device float *scores, constant BlockIndexerTreeParams &p,
+    device bfloat *queries, device const bfloat *block_keys, device const PloufTreeRow *tree,
+    device const PloufLaneRows *lane_rows, device float *scores, constant BlockIndexerTreeParams &p,
     constant ulong *lanes, uint3 group, uint3 groups, uint tid, threadgroup IndexerStagedScoreTile<TileRows> &tile) {
   const uint batch = group.z;
   if (!indexer_lane(batch, p.lanes)) return;
-  const SplashLaneRows lane = lane_rows[batch];
+  const PloufLaneRows lane = lane_rows[batch];
   if (!lane.rows) return;
   const uint rows = min(TileRows, lane.rows), anchor = p.first_position[batch], history = anchor / kBlock;
   if ((anchor + rows) / kBlock <= p.top_blocks) return;
@@ -635,7 +635,7 @@ inline void indexer_score_tree_body(
     }
   threadgroup bfloat *tile_k = tile.k;
   threadgroup float *products = tile.products;
-  device const SplashKvPage *index_table = splash_lane_buffer<const SplashKvPage>(lanes, batch);
+  device const PloufKvPage *index_table = plouf_lane_buffer<const PloufKvPage>(lanes, batch);
   const uint index_offset = p.index_offset, score_stride = p.score_stride;
   const auto score = [&](auto lane_queries) {
     if (own) {
@@ -657,11 +657,11 @@ inline void indexer_score_tree_body(
 
 // The verify score kernels of a lane cap of up to kScoreRows rows and of up
 // to a verify block's.
-static_assert(SPLASH_TARGET_VERIFY_ROWS <= kScoreBlocks, "the last tile holds a key for each of a lane's rows");
+static_assert(PLOUF_TARGET_VERIFY_ROWS <= kScoreBlocks, "the last tile holds a key for each of a lane's rows");
 #define INDEXER_SCORE_TREE_KERNEL(Name, TileRows)                                                                \
   kernel void Name(device bfloat *queries [[buffer(0)]], device const bfloat *block_keys [[buffer(1)]],          \
-                   device const SplashTreeRow *tree [[buffer(2)]],                                               \
-                   device const SplashLaneRows *lane_rows [[buffer(3)]], device float *scores [[buffer(4)]],     \
+                   device const PloufTreeRow *tree [[buffer(2)]],                                               \
+                   device const PloufLaneRows *lane_rows [[buffer(3)]], device float *scores [[buffer(4)]],     \
                    constant BlockIndexerTreeParams &p [[buffer(5)]], constant ulong *lanes [[buffer(6)]],        \
                    uint3 group [[threadgroup_position_in_grid]], uint3 groups [[threadgroups_per_grid]],         \
                    uint tid [[thread_index_in_threadgroup]]) {                                                   \
@@ -670,7 +670,7 @@ static_assert(SPLASH_TARGET_VERIFY_ROWS <= kScoreBlocks, "the last tile holds a 
                                       tid, tile);                                                                \
   }
 INDEXER_SCORE_TREE_KERNEL(block_indexer_score_tree, kScoreRows)
-INDEXER_SCORE_TREE_KERNEL(block_indexer_score_tree16, SPLASH_TARGET_VERIFY_ROWS)
+INDEXER_SCORE_TREE_KERNEL(block_indexer_score_tree16, PLOUF_TARGET_VERIFY_ROWS)
 #undef INDEXER_SCORE_TREE_KERNEL
 
 // A row's bitmap of attended blocks, a threadgroup per row. A row with at
@@ -981,8 +981,8 @@ inline device uchar *indexer_select_row_scratch(device uchar *scratch, uint row)
 // 4-way replicated threadgroup histogram, writing its per-shard 2048-bin
 // histogram into scratch without needing a separate zeroing dispatch.
 kernel void block_indexer_select_hist_tree(device const float *scores [[buffer(0)]],
-                                           device const SplashTreeRow *tree [[buffer(1)]],
-                                           device const SplashLaneRows *lane_rows [[buffer(2)]],
+                                           device const PloufTreeRow *tree [[buffer(1)]],
+                                           device const PloufLaneRows *lane_rows [[buffer(2)]],
                                            device uchar *scratch [[buffer(3)]],
                                            constant BlockIndexerTreeParams &p [[buffer(4)]],
                                            uint3 group [[threadgroup_position_in_grid]],
@@ -991,10 +991,10 @@ kernel void block_indexer_select_hist_tree(device const float *scores [[buffer(0
   threadgroup atomic_uint hist[4][kShardBins];
   const uint shard = group.x, batch = group.z;
   if (!indexer_lane(batch, p.lanes) || shard >= p.select_shards) return;
-  const SplashLaneRows rows = lane_rows[batch];
+  const PloufLaneRows rows = lane_rows[batch];
   if (group.y >= rows.rows) return;
   const uint row = rows.first + group.y, anchor = p.first_position[batch], slot = anchor + group.y;
-  const SplashTreeRow place = tree[row];
+  const PloufTreeRow place = tree[row];
   const uint complete = (anchor + place.depth + 1) / kBlock;
   if (complete <= p.top_blocks) return;
   const uint words = min(p.mask_words, ((slot + 1) / kBlock + BLOCK_INDEXER_TILE_SLACK) / 32 + 1);
@@ -1055,8 +1055,8 @@ kernel void block_indexer_select_hist_tree(device const float *scores [[buffer(0
 // (IndexerThreshold), so that every gather shard reads 16 bytes instead of
 // re-summing the shard histograms, and resets cand_count, the count of the
 // candidates the gather writes.
-kernel void block_indexer_select_thresh_tree(device const SplashTreeRow *tree [[buffer(0)]],
-                                             device const SplashLaneRows *lane_rows [[buffer(1)]],
+kernel void block_indexer_select_thresh_tree(device const PloufTreeRow *tree [[buffer(0)]],
+                                             device const PloufLaneRows *lane_rows [[buffer(1)]],
                                              device uchar *scratch [[buffer(2)]],
                                              constant BlockIndexerTreeParams &p [[buffer(3)]],
                                              uint2 group [[threadgroup_position_in_grid]],
@@ -1068,7 +1068,7 @@ kernel void block_indexer_select_thresh_tree(device const SplashTreeRow *tree [[
   threadgroup uint simd_counts[kSimdgroups];
   const uint batch = group.y;
   if (!indexer_lane(batch, p.lanes)) return;
-  const SplashLaneRows rows = lane_rows[batch];
+  const PloufLaneRows rows = lane_rows[batch];
   if (group.x >= rows.rows) return;
   const uint row = rows.first + group.x, anchor = p.first_position[batch];
   const uint complete = (anchor + tree[row].depth + 1) / kBlock;
@@ -1114,8 +1114,8 @@ kernel void block_indexer_select_thresh_tree(device const SplashTreeRow *tree [[
 // block_indexer_select_tree. Where more than kShardMaxCands scores fall in
 // that bin it writes nothing, and select_tree selects the row alone.
 kernel void block_indexer_select_gather_tree(device const float *scores [[buffer(0)]],
-                                             device const SplashTreeRow *tree [[buffer(1)]],
-                                             device const SplashLaneRows *lane_rows [[buffer(2)]],
+                                             device const PloufTreeRow *tree [[buffer(1)]],
+                                             device const PloufLaneRows *lane_rows [[buffer(2)]],
                                              device uint *mask [[buffer(3)]],
                                              device uchar *scratch [[buffer(4)]],
                                              constant BlockIndexerTreeParams &p [[buffer(5)]],
@@ -1126,10 +1126,10 @@ kernel void block_indexer_select_gather_tree(device const float *scores [[buffer
   constexpr uint kSimdgroups = kShardThreads / 32;
   const uint shard = group.x, batch = group.z;
   if (!indexer_lane(batch, p.lanes) || shard >= p.select_shards) return;
-  const SplashLaneRows rows = lane_rows[batch];
+  const PloufLaneRows rows = lane_rows[batch];
   if (group.y >= rows.rows) return;
   const uint row = rows.first + group.y, anchor = p.first_position[batch], slot = anchor + group.y;
-  const SplashTreeRow place = tree[row];
+  const PloufTreeRow place = tree[row];
   const uint complete = (anchor + place.depth + 1) / kBlock;
   const uint words = min(p.mask_words, ((slot + 1) / kBlock + BLOCK_INDEXER_TILE_SLACK) / 32 + 1);
   const uint w_per = (words + p.select_shards - 1) / p.select_shards;
@@ -1187,8 +1187,8 @@ kernel void block_indexer_select_gather_tree(device const float *scores [[buffer
 // anchor's block holds the slots of the lane's first rows, at positions in it
 // whatever their depths, so its bit is the block's, as below it.
 kernel void block_indexer_select_tree(device const float *scores [[buffer(0)]],
-                                      device const SplashTreeRow *tree [[buffer(1)]],
-                                      device const SplashLaneRows *lane_rows [[buffer(2)]],
+                                      device const PloufTreeRow *tree [[buffer(1)]],
+                                      device const PloufLaneRows *lane_rows [[buffer(2)]],
                                       device uint *mask [[buffer(3)]],
                                       device uint *row_masks [[buffer(4)]],
                                       device uchar *select_scratch [[buffer(5)]],
@@ -1200,10 +1200,10 @@ kernel void block_indexer_select_tree(device const float *scores [[buffer(0)]],
   threadgroup IndexerSelectScratch scratch;
   const uint batch = group.y;
   if (!indexer_lane(batch, p.lanes)) return;
-  const SplashLaneRows rows = lane_rows[batch];
+  const PloufLaneRows rows = lane_rows[batch];
   if (group.x >= rows.rows) return;
   const uint row = rows.first + group.x, anchor = p.first_position[batch], slot = anchor + group.x;
-  const SplashTreeRow place = tree[row];
+  const PloufTreeRow place = tree[row];
   const uint complete = (anchor + place.depth + 1) / kBlock;
   const uint words = min(p.mask_words, ((slot + 1) / kBlock + BLOCK_INDEXER_TILE_SLACK) / 32 + 1);
   device uint *bits = mask + ulong(row) * p.mask_words;

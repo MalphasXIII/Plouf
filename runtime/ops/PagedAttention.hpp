@@ -20,10 +20,10 @@
 #include <type_traits>
 #include <utility>
 
-namespace splash::kv {
+namespace plouf::kv {
 
 // Host alias for the layout shared with Metal; containers require these traits.
-using AttentionParams = ::SplashAttentionParams;
+using AttentionParams = ::PloufAttentionParams;
 static_assert(std::is_standard_layout_v<AttentionParams>);
 static_assert(std::is_trivially_copyable_v<AttentionParams>);
 
@@ -40,21 +40,21 @@ struct ChunkedPrefillParams final {
   uint32_t page_table_entries = 0;
 };
 
-inline constexpr uint32_t kChunkedPrefillMaximumRows = SPLASH_PREFILL_TOKEN_BUDGET;
+inline constexpr uint32_t kChunkedPrefillMaximumRows = PLOUF_PREFILL_TOKEN_BUDGET;
 // Attention runs each sequence's rows in tiles of kAttentionTileRows, its
 // last holding the rest (a decode lane's rows one tile or two), each over at
 // most kAttentionMaximumSplits history splits.
-inline constexpr uint32_t kAttentionTileRows = SPLASH_ATTENTION_TILE_ROWS;
-inline constexpr uint32_t kAttentionMaximumSplits = SPLASH_ATTENTION_MAXIMUM_SPLITS;
+inline constexpr uint32_t kAttentionTileRows = PLOUF_ATTENTION_TILE_ROWS;
+inline constexpr uint32_t kAttentionMaximumSplits = PLOUF_ATTENTION_MAXIMUM_SPLITS;
 
 [[nodiscard]] constexpr uint32_t attentionTiles(uint32_t rows) noexcept {
   return (rows + kAttentionTileRows - 1) / kAttentionTileRows;
 }
-// A sparse tile's parts read a block list each (SPLASH_SPARSE_PARTS), of
+// A sparse tile's parts read a block list each (PLOUF_SPARSE_PARTS), of
 // kAttentionListRows rows.
-inline constexpr uint32_t kAttentionListRows = SPLASH_ATTENTION_LIST_ROWS;
+inline constexpr uint32_t kAttentionListRows = PLOUF_ATTENTION_LIST_ROWS;
 [[nodiscard]] constexpr uint32_t attentionLists(uint32_t rows) noexcept {
-  return attentionTiles(rows) * SPLASH_SPARSE_PARTS;
+  return attentionTiles(rows) * PLOUF_SPARSE_PARTS;
 }
 // The most entries a list holds when each of its rows selects topBlocks
 // blocks: a prompt row attends those and the block of its tail; a verify row
@@ -63,7 +63,7 @@ inline constexpr uint32_t kAttentionListRows = SPLASH_ATTENTION_LIST_ROWS;
 // rows share. A tree row alone may list more than its top blocks and one
 // (512 and three slot blocks at depth 4 on Qwen3.8-Flash-Next).
 inline constexpr uint32_t kVerifySlotBlocks =
-    (SPLASH_TARGET_VERIFY_ROWS + 2 * SPLASH_ATTENTION_BLOCK_TOKENS - 2) / SPLASH_ATTENTION_BLOCK_TOKENS;
+    (PLOUF_TARGET_VERIFY_ROWS + 2 * PLOUF_ATTENTION_BLOCK_TOKENS - 2) / PLOUF_ATTENTION_BLOCK_TOKENS;
 [[nodiscard]] constexpr uint32_t attentionListStride(uint32_t topBlocks) noexcept {
   return kAttentionListRows * topBlocks + std::max(kAttentionListRows, kVerifySlotBlocks);
 }
@@ -97,9 +97,9 @@ chunkedPrefillValidationError(const ChunkedPrefillParams &params) noexcept {
   return {};
 }
 
-} // namespace splash::kv
+} // namespace plouf::kv
 
-namespace splash::ops {
+namespace plouf::ops {
 
 struct AttentionWorkspace final {
   uint64_t partialsBytes = 0;
@@ -110,7 +110,7 @@ struct AttentionWorkspace final {
 // attentionSplits): a workspace of this many, a prompt chunk's, holds any one
 // sequence's partials.
 inline constexpr uint32_t kAttentionSequenceSplits = 2 * kv::kAttentionMaximumSplits;
-static_assert(kAttentionSequenceSplits == SPLASH_ATTENTION_DISPATCH_SPLITS, "a dispatch lists any one sequence's splits");
+static_assert(kAttentionSequenceSplits == PLOUF_ATTENTION_DISPATCH_SPLITS, "a dispatch lists any one sequence's splits");
 
 // The lanes whose most splits a sparse layout's decode workspace holds on a
 // device of unknown cores (PagedAttention::stepSlots), where every lane takes
@@ -137,11 +137,11 @@ struct AttentionVariant final {
 // The block lists a sparse plan's tiles attend through (metal/abi/
 // PagedAttention.h, PagedAttention::addBlockLists): lists of `stride` entries,
 // each list's count in `counts`; a sequence's tile t's part p reads list
-// `list` + t x SPLASH_SPARSE_PARTS + p (kv::attentionLists of them a
+// `list` + t x PLOUF_SPARSE_PARTS + p (kv::attentionLists of them a
 // sequence). Without a stride every tile attends to every block of its
 // history. Only a sparse plan takes lists. With `locations`, an array of the
 // lists' shape, each entry's block is read where its location names
-// (SPLASH_ATTENTION_PAGED, or a page of locationPages and the block's place
+// (PLOUF_ATTENTION_PAGED, or a page of locationPages and the block's place
 // in it), as the hot block cache of a request whose K/V spilled gives them
 // (model::KvBlockCache). A decode step's tree rows (PagedAttention::
 // addAttention's `tree`) attend, of the rows of their block in the blocks
@@ -162,12 +162,12 @@ struct AttentionBlocks final {
 // in the pool's extents by `kv`, through its page table (addAttention's
 // pageTables), and for a sparse plan its block lists.
 struct AttentionHistory final {
-  SplashKvLayer kv{};
+  PloufKvLayer kv{};
   AttentionBlocks blocks{};
 };
 
 // A command's rows as its sequences hold them: `rows` packed rows, sequence
-// s's first row and rows entry s of `layout` (SplashLaneRows,
+// s's first row and rows entry s of `layout` (PloufLaneRows,
 // metal/abi/VerifyTree.h: a prompt chunk's as its host writes them, a decode
 // step's as its selector writes them on the device), each at most its
 // chunk's chunk_tokens. The per-row kernel (q/k projection and store) takes
@@ -175,10 +175,10 @@ struct AttentionHistory final {
 // sequence's attention tiles are its bound's, whose splits its history and
 // bound plan (PagedAttention::plan); a row or tile past the sequence's rows
 // writes nothing. With `tree`, a decode step's rows' places in their lanes'
-// trees (a SplashTreeRow a packed row), each row attends its path
-// (SplashAttentionParams::trees); without, every row attends causally.
+// trees (a PloufTreeRow a packed row), each row attends its path
+// (PloufAttentionParams::trees); without, every row attends causally.
 // `splits` is where the device lists the splits of a plan that leaves them to
-// it (SplashAttentionSplits, AttentionPlan::stepSplits), which every layer that
+// it (PloufAttentionSplits, AttentionPlan::stepSplits), which every layer that
 // runs the plan reads; no other plan's attention reads it.
 struct AttentionRows final {
   metal::MetalBuffer layout;
@@ -221,7 +221,7 @@ struct AttentionOutputRows final {
 // splits fit the workspace, so no sequence's partition depends on its
 // dispatch; the several dense lanes of a decode step share one, whose splits
 // the device picks (stepSplits). A prompt chunk (`chunk`) runs its fused rows in
-// parts instead of tiles, over every page SPLASH_ATTENTION_CHUNK_PART_ROWS of
+// parts instead of tiles, over every page PLOUF_ATTENTION_CHUNK_PART_ROWS of
 // them and through block lists the rows of one, where the device's calibration
 // holds a part's costs: its split writes the rows of a sequence of one split
 // itself, and a reduce combines each other sequence's splits.
@@ -254,7 +254,7 @@ public:
     // spans, and the tile splits all told, its part of the workspace: where
     // the device picks them, the most they may be, and of a chunk in slots of a
     // part's INT8 query codes, or sparse of its partials
-    // (SplashAttentionSequence::first_slot).
+    // (PloufAttentionSequence::first_slot).
     uint32_t splits = 0;
     uint32_t slots = 0;
 
@@ -285,7 +285,7 @@ public:
   // a decode step's of several dense lanes: the rows its selector gives each
   // say on the device which of their tiles, and of their tiles' parts, run.
   // None of another plan, whose sequences' splits are its own.
-  [[nodiscard]] const std::optional<SplashAttentionStepParams> &stepSplits() const noexcept { return stepSplits_; }
+  [[nodiscard]] const std::optional<PloufAttentionStepParams> &stepSplits() const noexcept { return stepSplits_; }
   // Whether a chunk's plan runs each sequence's last row alone (lastTiles).
   [[nodiscard]] bool lastRows() const noexcept { return lastRows_; }
   // The workspace its largest dispatch writes.
@@ -298,7 +298,7 @@ public:
   [[nodiscard]] const std::string &reducePipeline() const noexcept { return reducePipeline_; }
   [[nodiscard]] metal::DispatchSize splitGroups(const Dispatch &dispatch) const noexcept;
   [[nodiscard]] metal::DispatchSize reduceGroups(const Dispatch &dispatch) const noexcept;
-  // The fused rows of a chunk's part: of SPLASH_ATTENTION_CHUNK_PARTS, or of a
+  // The fused rows of a chunk's part: of PLOUF_ATTENTION_CHUNK_PARTS, or of a
   // block list's rows.
   [[nodiscard]] uint32_t partRows() const noexcept;
   // A chunk's sequence: its parts of a KV head, and its share of a dispatch
@@ -306,7 +306,7 @@ public:
   // its rows itself or whose several leave partials; and its reduce's grid.
   [[nodiscard]] uint32_t chunkParts(const Sequence &sequence) const noexcept;
   // The places of a chunk's dispatch, its sequences' one after another, and the
-  // places an entry of SplashAttentionChunkParams::place_sequence names, as a
+  // places an entry of PloufAttentionChunkParams::place_sequence names, as a
   // power of two: one, unless the dispatch holds more than its entries, where
   // each sequence begins at an entry's first.
   struct ChunkPlaces final {
@@ -325,11 +325,11 @@ private:
   AttentionPlan(kv::Layout layout, uint32_t queryHeads, bool sparse, bool chunk, bool sinks, uint32_t workspaceSlots)
       : layout(layout), queryHeads(queryHeads), sparse(sparse), chunk(chunk), sinks(sinks),
         workspaceSlots(workspaceSlots) {}
-  std::array<Sequence, SPLASH_MAXIMUM_BATCH_WIDTH> sequences_{};
+  std::array<Sequence, PLOUF_MAXIMUM_BATCH_WIDTH> sequences_{};
   uint32_t sequenceCount_ = 0;
-  std::array<Dispatch, SPLASH_MAXIMUM_BATCH_WIDTH> dispatches_{};
+  std::array<Dispatch, PLOUF_MAXIMUM_BATCH_WIDTH> dispatches_{};
   uint32_t dispatchCount_ = 0;
-  std::optional<SplashAttentionStepParams> stepSplits_;
+  std::optional<PloufAttentionStepParams> stepSplits_;
   std::string splitPipeline_;
   std::string locatedSplitPipeline_;
   std::string reducePipeline_;
@@ -434,7 +434,7 @@ public:
   // epsilons, or of an epsilon the geometry's kernels do not compute.
   static void addProjection(metal::CommandGraph &graph, metal::MetalBuffer packed, const NormWeights &queryNorm,
                             const NormWeights &keyNorm, metal::MetalBuffer ropeCos, metal::MetalBuffer ropeSin,
-                            metal::MetalBuffer queries, SplashKvLayer layer, const LaneTable &pageTables,
+                            metal::MetalBuffer queries, PloufKvLayer layer, const LaneTable &pageTables,
                             std::span<const kv::ChunkedPrefillParams> sequences, const AttentionRows &rows,
                             uint32_t queryHeads, kv::Layout layout, AttentionVariant variant = {});
   // One dispatch that lists the splits of a plan that leaves them to the device
@@ -455,7 +455,7 @@ public:
   // run of them that reads one. `sinks` holds the layer's learned sinks, an F32
   // per query head, for a plan whose reduce adds them (its `sinks`). With rows'
   // tree, each sequence is a decode lane's block of at most 32 rows whose rows
-  // attend their paths (SplashAttentionParams::trees). An output of each
+  // attend their paths (PloufAttentionParams::trees). An output of each
   // sequence's last row takes the plan of its last tiles (lastTiles).
   static PreparedInput addAttention(metal::CommandGraph &graph, const AttentionPlan &plan,
                                     metal::MetalBuffer queries, const metal::MetalBuffer &partials,
@@ -474,17 +474,17 @@ public:
                             std::span<const BlockListRows> sequences, const AttentionRows &rows,
                             const AttentionBlocks &blocks);
   // Stages one layer's history for a prefill that reads it apart from the
-  // pool (SplashKvStageParams, kernels/shared/kv_stage.metal): copies the K/V
+  // pool (PloufKvStageParams, kernels/shared/kv_stage.metal): copies the K/V
   // of pages [firstPage, firstPage + pages) of poolTable, in the pool's layer
   // poolLayer, to the same pages of stagedTable, in the staging storage's one
-  // layer stagedLayer; a pool entry that is SPLASH_KV_PAGE_ABSENT is left to
+  // layer stagedLayer; a pool entry that is PLOUF_KV_PAGE_ABSENT is left to
   // the reads that fill its staging page. Both storages have the layout's
   // heads, dimension and format.
-  static void addStageLayer(metal::CommandGraph &graph, SplashKvLayer poolLayer, metal::MetalBuffer poolTable,
-                            SplashKvLayer stagedLayer, metal::MetalBuffer stagedTable, uint32_t firstPage,
+  static void addStageLayer(metal::CommandGraph &graph, PloufKvLayer poolLayer, metal::MetalBuffer poolTable,
+                            PloufKvLayer stagedLayer, metal::MetalBuffer stagedTable, uint32_t firstPage,
                             uint32_t pages, kv::Layout layout);
   // The commit of each lane's accepted path after a decode step stored its
-  // block's rows at the slots of their rows (SplashKvPathCommitParams): in
+  // block's rows at the slots of their rows (PloufKvPathCommitParams): in
   // every attention layer of `layout`, in extents of extentPages pages, the
   // path's row at depth k moves from committed[lane] plus its row to
   // committed[lane] plus k, through the lane's page table (`pageTables`, a
@@ -501,4 +501,4 @@ private:
   static void group(AttentionPlan &plan);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

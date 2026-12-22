@@ -8,7 +8,7 @@
 
 // The server's side of the native wire, for tests that drive the engine;
 // production is server/protocol.py.
-namespace splash::protocol::peer {
+namespace plouf::protocol::peer {
 
 // A Ready an engine under test announces where what it says is not what the
 // test checks: four lanes, the test model's 1024 tokens and 64-token
@@ -36,4 +36,4 @@ private:
   std::vector<uint8_t> pending_;
 };
 
-} // namespace splash::protocol::peer
+} // namespace plouf::protocol::peer

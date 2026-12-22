@@ -10,7 +10,7 @@
 #include <variant>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // A LoRA adapter beside a target: the PEFT checkpoint in lora/ of the model's
 // root (adapter_config.json, which inspectModelRoot checks into a
@@ -187,4 +187,4 @@ void attachLoraAdapter(metal::MetalBackend &backend, Weights &weights, const std
   attachLoraAdapter(backend, layers, directory, layout, weights, sharedExpert, gdnHeads);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

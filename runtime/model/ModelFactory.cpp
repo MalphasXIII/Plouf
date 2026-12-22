@@ -17,7 +17,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 void requireCompatibleModel(const LoadedModel &model) {
   if (!model.descriptor.valid() ||
@@ -214,4 +214,4 @@ std::string stepCostsKey(const LoadedModel &model, const kv::PageStorage &kvPage
          std::string(buildId) + " lanes ";
 }
 
-} // namespace splash::model
+} // namespace plouf::model

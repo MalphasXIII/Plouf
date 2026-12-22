@@ -62,7 +62,7 @@ kernel void ngram_embedding_gate(device const bfloat *key [[buffer(0)]],
   float gate[kStreams];
   for (uint s = 0; s < p.streams; ++s) {
     const float score = dots[s] / sqrt(float(p.hidden));
-    gate[s] = splash_sigmoid(sign(score) * sqrt(max(abs(score), kNgramScoreFloor)));
+    gate[s] = plouf_sigmoid(sign(score) * sqrt(max(abs(score), kNgramScoreFloor)));
   }
   // The gated values' norms: every stream holds the value times one gate.
   float value_sum = 0.0f;
@@ -101,8 +101,8 @@ kernel void ngram_embedding_conv(device const bfloat *input [[buffer(0)]],
                                  device const float *taps [[buffer(1)]],
                                  device const float *gated [[buffer(2)]],
                                  device float *streams [[buffer(3)]],
-                                 device const SplashLaneRows *layout [[buffer(4)]],
-                                 device const SplashTreeRow *tree [[buffer(5)]],
+                                 device const PloufLaneRows *layout [[buffer(4)]],
+                                 device const PloufTreeRow *tree [[buffer(5)]],
                                  constant NgramEmbeddingParams &p [[buffer(6)]],
                                  constant ulong *lanes [[buffer(7)]],
                                  uint3 group [[threadgroup_position_in_grid]],
@@ -110,11 +110,11 @@ kernel void ngram_embedding_conv(device const bfloat *input [[buffer(0)]],
   const uint width = p.streams * p.hidden;
   const uint c = group.y * kRowThreads + tid, row = group.x, s = group.z;
   if (c >= width || s >= p.sequences) return;
-  const SplashLaneRows rows = layout[s];
+  const PloufLaneRows rows = layout[s];
   if (ulong(rows.first) + rows.rows > p.rows) return;
   const uint sets = 1 + p.write_history;
   device const bfloat *sequence = input + ulong(rows.first) * width;
-  device const bfloat *history_in = splash_lane_buffer<const bfloat>(lanes, s, sets, 0);
+  device const bfloat *history_in = plouf_lane_buffer<const bfloat>(lanes, s, sets, 0);
   const int history = int((p.taps - 1) * p.dilation);
   const auto at = [&](int t) -> float {
     return t >= 0 ? float(sequence[ulong(t) * width + c]) : float(history_in[ulong(history + t) * width + c]);
@@ -127,15 +127,15 @@ kernel void ngram_embedding_conv(device const bfloat *input [[buffer(0)]],
     float sum = 0.0f;
     for (uint k = 0; k < p.taps; ++k) {
       const int back = depth - int((p.taps - 1 - k) * p.dilation);
-      sum += taps[ulong(c) * p.taps + k] * at(back >= 0 && p.tree ? int(splash_path_row(path, uint(back))) : back);
+      sum += taps[ulong(c) * p.taps + k] * at(back >= 0 && p.tree ? int(plouf_path_row(path, uint(back))) : back);
     }
     const ulong i = ulong(packed) * width + c;
-    streams[i] += gated[i] + splash_silu(sum);
+    streams[i] += gated[i] + plouf_silu(sum);
   } else if (p.write_history && row - rows.rows < uint(history)) {
     // Rows past the sequence's write its history: row rows + j holds row
     // rows - history + j.
     const int j = int(row - rows.rows);
-    splash_lane_buffer<bfloat>(lanes, s, sets, 1)[ulong(j) * width + c] = bfloat(at(int(rows.rows) - history + j));
+    plouf_lane_buffer<bfloat>(lanes, s, sets, 1)[ulong(j) * width + c] = bfloat(at(int(rows.rows) - history + j));
   }
 }
 
@@ -155,7 +155,7 @@ inline void ngram_history_rows(device const bfloat *input, device const bfloat *
     history_out[ulong(j) * width + c] = history_in[ulong(int(history) + source) * width + c];
     return;
   }
-  const uint row = path ? splash_path_row(path, uint(source)) : uint(source);
+  const uint row = path ? plouf_path_row(path, uint(source)) : uint(source);
   history_out[ulong(j) * width + c] = input[ulong(row) * width + c];
 }
 
@@ -180,20 +180,20 @@ kernel void ngram_embedding_history(device const bfloat *input [[buffer(0)]],
 // whose rows run past the step's writes nothing.
 kernel void ngram_embedding_commit(device const bfloat *input [[buffer(0)]],
                                    device const uint *paths [[buffer(1)]],
-                                   device const SplashLaneRows *layout [[buffer(2)]],
+                                   device const PloufLaneRows *layout [[buffer(2)]],
                                    constant NgramEmbeddingParams &p [[buffer(3)]],
                                    constant ulong *lanes [[buffer(4)]],
                                    uint3 group [[threadgroup_position_in_grid]],
                                    uint tid [[thread_index_in_threadgroup]]) {
   const uint lane = group.z;
   if (lane >= p.sequences) return;
-  const SplashLaneRows rows = layout[lane];
+  const PloufLaneRows rows = layout[lane];
   if (ulong(rows.first) + rows.rows > p.rows) return;
   const uint path = paths[lane], retained = popcount(path);
   const uint taken = p.fold_rows ? p.fold_rows : retained;
   if (taken > retained) return;
   ngram_history_rows(input + ulong(rows.first) * p.streams * p.hidden,
-                     splash_lane_buffer<const bfloat>(lanes, lane, 2, 0), splash_lane_buffer<bfloat>(lanes, lane, 2, 1),
+                     plouf_lane_buffer<const bfloat>(lanes, lane, 2, 0), plouf_lane_buffer<bfloat>(lanes, lane, 2, 1),
                      p, taken, path, group.xy, tid);
 }
 
@@ -206,15 +206,15 @@ kernel void ngram_embedding_commit(device const bfloat *input [[buffer(0)]],
 // which the step's PLE gathers by them, and the same rows, which a streamed
 // table stages once.
 kernel void ngram_embedding_hash(device const uint *tokens [[buffer(0)]],
-                                 device const SplashTreeRow *tree [[buffer(1)]],
-                                 device const SplashLaneRows *lane_rows [[buffer(2)]],
+                                 device const PloufTreeRow *tree [[buffer(1)]],
+                                 device const PloufLaneRows *lane_rows [[buffer(2)]],
                                  device const uint *before [[buffer(3)]],
                                  device uint *indices [[buffer(4)]],
                                  constant NgramHashParams &p [[buffer(5)]],
                                  uint index [[thread_position_in_grid]]) {
   if (index >= p.rows) return;
   // The row hashed and its lane.
-  uint lane = splash_lane_of_row(lane_rows, p.lanes, index), at = index;
+  uint lane = plouf_lane_of_row(lane_rows, p.lanes, index), at = index;
   if (lane == ~0u) {
     lane = 0;
     at = lane_rows[0].first;

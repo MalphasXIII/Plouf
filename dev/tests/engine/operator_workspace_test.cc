@@ -21,9 +21,9 @@
 
 namespace {
 
-using splash::test::attentionRow;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::attentionRow;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // A workspace holds tile splits of a geometry's tiles (ops::PagedAttention::
 // workspace): a prompt chunk's arena kAttentionSequenceSplits, which hold the
@@ -31,7 +31,7 @@ using splash::test::require;
 // decode step's its stepSlots, in which every lane of the step attends in one
 // dispatch.
 void attention() {
-  using namespace splash;
+  using namespace plouf;
   for (const uint32_t queryHeads : {16U, 24U}) {
     const kv::Layout layout{1, queryHeads == 16 ? 2U : 4U, 256};
     const auto slots = [&](uint32_t count) { return ops::PagedAttention::workspace(count, queryHeads, layout); };
@@ -48,7 +48,7 @@ void attention() {
                                                                    (history + rows + 31) / 32)};
         for (const uint32_t cores : {10U, 40U, 80U}) {
           const auto plan = ops::PagedAttention::plan(sequence, queryHeads, layout,
-                                                      splash::test::onCores(ops::kApple10Attention, cores),
+                                                      plouf::test::onCores(ops::kApple10Attention, cores),
                                                       ops::Int8Activations::Off, chunk, ops::StepKind::Prefill);
           require(plan.dispatches().size() == 1 && plan.workspace().partialsBytes <= chunk.partialsBytes &&
                       plan.workspace().statisticsBytes <= chunk.statisticsBytes,
@@ -58,12 +58,12 @@ void attention() {
     // A decode step's lanes over the longest histories, where each wants more
     // splits than the step can give it, attend in one dispatch of all its
     // stepSlots, on GPUs of few cores and many.
-    std::array<kv::ChunkedPrefillParams, SPLASH_MAXIMUM_BATCH_WIDTH> lanes{};
+    std::array<kv::ChunkedPrefillParams, PLOUF_MAXIMUM_BATCH_WIDTH> lanes{};
     for (uint32_t lane = 0; lane < lanes.size(); ++lane)
       lanes[lane] = ops::PagedAttention::chunkParams(1'000'000 - lane, 8, 32, (1'000'008 + 31) / 32);
     for (const uint32_t cores : {10U, 32U, 60U, 64U, 80U})
-      for (const uint32_t count : splash::test::checkedLanes(lanes.size())) {
-        const ops::AttentionCalibration row = splash::test::onCores(ops::kApple10Attention, cores);
+      for (const uint32_t count : plouf::test::checkedLanes(lanes.size())) {
+        const ops::AttentionCalibration row = plouf::test::onCores(ops::kApple10Attention, cores);
         const uint32_t most = ops::PagedAttention::stepSlots(queryHeads, layout, count, row);
         const auto plan = ops::PagedAttention::plan(std::span(lanes).first(count), queryHeads, layout, row,
                                                     ops::Int8Activations::Off, slots(most), ops::StepKind::Decode);
@@ -87,11 +87,11 @@ void attention() {
 // turn, each dispatch within it, and a lane it does not hold is refused; so
 // a sparse step's lanes on a device of unknown cores, which keep their own
 // splits, take theirs in turn past kAttentionLanes.
-void decodeStepWorkspace(uint32_t queryHeads, splash::kv::Layout layout) {
-  using namespace splash;
+void decodeStepWorkspace(uint32_t queryHeads, plouf::kv::Layout layout) {
+  using namespace plouf;
   const bool sparse = layout.reads == kv::Reads::SelectedBlocks;
-  constexpr uint32_t kLanes = SPLASH_MAXIMUM_BATCH_WIDTH, kRows = SPLASH_TARGET_VERIFY_ROWS,
-                     kLongest = SPLASH_MAXIMUM_CONTEXT_TOKENS - kRows, kTileRows = kv::kAttentionTileRows;
+  constexpr uint32_t kLanes = PLOUF_MAXIMUM_BATCH_WIDTH, kRows = PLOUF_TARGET_VERIFY_ROWS,
+                     kLongest = PLOUF_MAXIMUM_CONTEXT_TOKENS - kRows, kTileRows = kv::kAttentionTileRows;
   const auto lane = [](uint32_t history, uint32_t rows) {
     return ops::PagedAttention::chunkParams(history, rows, (rows + 31) / 32 * 32, (history + rows + 31) / 32);
   };
@@ -184,8 +184,8 @@ void decodeStepWorkspace(uint32_t queryHeads, splash::kv::Layout layout) {
 
 // Every family's attention geometry, in each KV format its families take.
 void decodeStepWorkspaces() {
-  for (const splash::test::AttentionGeometry &geometry : splash::test::familyAttentionGeometries())
-    for (const splash::kv::Format format : splash::test::familyKvFormats(geometry))
+  for (const plouf::test::AttentionGeometry &geometry : plouf::test::familyAttentionGeometries())
+    for (const plouf::kv::Format format : plouf::test::familyKvFormats(geometry))
       decodeStepWorkspace(geometry.queryHeads, geometry.layout(format));
 }
 
@@ -194,7 +194,7 @@ void decodeStepWorkspaces() {
 // sparse kernels read selected blocks), and a reader of selected blocks takes
 // token-major values, the only order whose blocks are contiguous.
 void attentionReads() {
-  using namespace splash;
+  using namespace plouf;
   const kv::Layout selected{.attentionLayers = 1, .kvHeads = 2, .headDimension = 256,
                             .valuesTokenMajor = true, .reads = kv::Reads::SelectedBlocks};
   constexpr ops::Int8Activations off = ops::Int8Activations::Off;
@@ -221,7 +221,7 @@ void attentionReads() {
 // Qwen3.8-Flash-Next's pages read page by page are no layout, whose K/V
 // every row would read.
 void blockIndexReader() {
-  using namespace splash;
+  using namespace plouf;
   const kv::Layout selected{.attentionLayers = 12, .kvHeads = 2, .headDimension = 256, .indexDimension = 128,
                             .valuesTokenMajor = true, .reads = kv::Reads::SelectedBlocks};
   require(selected.valid() && selected.spillable(), "a reader of selected blocks cannot spill its pages");
@@ -237,14 +237,14 @@ void blockIndexReader() {
 // rows past them that a tile's matmul may read. The grouped input first holds
 // the router's fp32 scores, one row of 256 per token, and a narrow step's
 // (MoePlan::narrow) them alone: its gate/up pass reads its rows in place.
-void checkMoe(splash::ops::MoeWorkspace workspace, splash::ops::MoeShape shape, uint32_t rows, uint32_t tileRows) {
-  using splash::model::kBFloat16Bytes;
+void checkMoe(plouf::ops::MoeWorkspace workspace, plouf::ops::MoeShape shape, uint32_t rows, uint32_t tileRows) {
+  using plouf::model::kBFloat16Bytes;
   constexpr uint64_t kRouterScores = 256;
   const uint64_t routes = uint64_t{rows} * (shape.expertsPerToken + shape.sharedSlices);
   const uint64_t routed = uint64_t{rows} * shape.expertsPerToken;
   const uint64_t tiles = std::min(routed / tileRows + shape.experts, routed) +
                          uint64_t{shape.sharedSlices} * ((rows + tileRows - 1) / tileRows);
-  require(tiles == splash::ops::moeMaximumTiles(rows, shape, tileRows), "MoE maximum tiles changed from baseline");
+  require(tiles == plouf::ops::moeMaximumTiles(rows, shape, tileRows), "MoE maximum tiles changed from baseline");
   const uint64_t read = routes + tileRows - 1;
   require(workspace.selectedExpertsBytes == routes * sizeof(uint32_t) &&
               workspace.routingWeightsBytes == routes * sizeof(float) &&
@@ -262,7 +262,7 @@ void checkMoe(splash::ops::MoeWorkspace workspace, splash::ops::MoeShape shape, 
 }
 
 void moe() {
-  using namespace splash::ops;
+  using namespace plouf::ops;
   // Flint's: two ungated shared slices behind a sigmoid router.
   constexpr MoeShape kSlices{.hiddenSize = 2048,
                              .experts = 256,
@@ -350,14 +350,14 @@ void moe() {
           "a MoE plan of a routing no kernel compiles was sized");
   // Nor a sigmoid router past the experts its kernels route.
   uncompiled = kSlices;
-  uncompiled.experts = SPLASH_MOE_EXPERT_SLOTS + 1;
+  uncompiled.experts = PLOUF_MOE_EXPERT_SLOTS + 1;
   rejects([&] { (void)MoE::plan(uncompiled, 1, {MoeExpertTile::M32}); }, "invalid MoE workspace shape",
           "a MoE plan of more experts than its routing's kernels route was sized");
 }
 
 void sampling() {
-  using splash::ops::DraftSelector;
-  using splash::ops::Sampling;
+  using plouf::ops::DraftSelector;
+  using plouf::ops::Sampling;
   // Independent ABI formulas, including one lane and B1-B4 batch
   // extents. No backend, allocation or GPU graph is needed to size buffers.
   for (uint32_t rows : {1U, 8U, 16U, 24U, 32U,
@@ -391,18 +391,18 @@ void sampling() {
           "invalid draft selector workspace position count",
           "a draft selector workspace of no positions was sized");
   // A family's stop tokens fill the places the kernels compare, those past
-  // its list with SPLASH_NO_TOKEN, which is no stop token.
-  using splash::ops::StopTokens;
+  // its list with PLOUF_NO_TOKEN, which is no stop token.
+  using plouf::ops::StopTokens;
   constexpr StopTokens two{248044, 248046};
-  static_assert(std::ranges::equal(two.ids, std::array{248044U, 248046U, SPLASH_NO_TOKEN, SPLASH_NO_TOKEN}) &&
+  static_assert(std::ranges::equal(two.ids, std::array{248044U, 248046U, PLOUF_NO_TOKEN, PLOUF_NO_TOKEN}) &&
                 std::ranges::equal(two.tokens(), std::array{248044U, 248046U}) && two.contains(248046) &&
-                !two.contains(SPLASH_NO_TOKEN) && StopTokens{}.tokens().empty());
+                !two.contains(PLOUF_NO_TOKEN) && StopTokens{}.tokens().empty());
   constexpr StopTokens four{150001, 150003, 150005, 150018};
-  static_assert(four.tokens().size() == SPLASH_STOP_TOKENS && four.contains(150018) && !four.contains(150002));
+  static_assert(four.tokens().size() == PLOUF_STOP_TOKENS && four.contains(150018) && !four.contains(150002));
   rejects([] { (void)StopTokens{1, 2, 3, 4, 5}; }, "more stop tokens than the sampling kernels compare",
           "five stop tokens were taken");
-  rejects([] { (void)StopTokens{1, SPLASH_NO_TOKEN}; }, "SPLASH_NO_TOKEN",
-          "SPLASH_NO_TOKEN was taken as a stop token");
+  rejects([] { (void)StopTokens{1, PLOUF_NO_TOKEN}; }, "PLOUF_NO_TOKEN",
+          "PLOUF_NO_TOKEN was taken as a stop token");
 }
 
 } // namespace

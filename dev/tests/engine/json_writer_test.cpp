@@ -13,9 +13,9 @@
 #include <limits>
 #include <string>
 
-using namespace splash;
-using splash::test::rejects;
-using splash::test::require;
+using namespace plouf;
+using plouf::test::rejects;
+using plouf::test::require;
 
 namespace {
 

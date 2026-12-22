@@ -40,37 +40,37 @@
 
 namespace {
 
-using splash::metal::AllocationFailure;
-using splash::metal::BackendInstrumentation;
-using splash::metal::MetalAllocationError;
-using splash::metal::BufferBinding;
-using splash::metal::BufferList;
-using splash::metal::BufferReach;
-using splash::metal::BufferStorage;
-using splash::metal::BytesBinding;
-using splash::metal::Command;
-using splash::metal::CommandGraph;
-using splash::metal::CommandTicket;
-using splash::metal::CommandTiming;
-using splash::metal::ComputeDispatch;
-using splash::metal::DispatchSnapshot;
-using splash::metal::EventStep;
-using splash::metal::HostStepGpu;
-using splash::metal::HostStepTiming;
-using splash::metal::IndirectGrid;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBackendError;
-using splash::metal::SharedEvent;
-using splash::test::EncoderUses;
-using splash::test::MethodReplacement;
-using splash::test::QueueSets;
-using splash::test::TemporaryDirectory;
-using splash::test::capturedStderr;
-using splash::test::rejects;
-using splash::test::sharedBuffer;
-using splash::test::writeFile;
-using splash::metal::MetalBuffer;
-using splash::metal::kResidencyKeepAliveSeconds;
+using plouf::metal::AllocationFailure;
+using plouf::metal::BackendInstrumentation;
+using plouf::metal::MetalAllocationError;
+using plouf::metal::BufferBinding;
+using plouf::metal::BufferList;
+using plouf::metal::BufferReach;
+using plouf::metal::BufferStorage;
+using plouf::metal::BytesBinding;
+using plouf::metal::Command;
+using plouf::metal::CommandGraph;
+using plouf::metal::CommandTicket;
+using plouf::metal::CommandTiming;
+using plouf::metal::ComputeDispatch;
+using plouf::metal::DispatchSnapshot;
+using plouf::metal::EventStep;
+using plouf::metal::HostStepGpu;
+using plouf::metal::HostStepTiming;
+using plouf::metal::IndirectGrid;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBackendError;
+using plouf::metal::SharedEvent;
+using plouf::test::EncoderUses;
+using plouf::test::MethodReplacement;
+using plouf::test::QueueSets;
+using plouf::test::TemporaryDirectory;
+using plouf::test::capturedStderr;
+using plouf::test::rejects;
+using plouf::test::sharedBuffer;
+using plouf::test::writeFile;
+using plouf::metal::MetalBuffer;
+using plouf::metal::kResidencyKeepAliveSeconds;
 
 // The watchdog limit of the tests whose commands the GPU holds for 200 ms.
 constexpr double kShortCommandTimeoutSeconds = 0.1;
@@ -96,7 +96,7 @@ ComputeDispatch addition(const MetalBuffer &buffer, const uint32_t &count,
 struct TemporaryMetallib final {
     TemporaryMetallib()
         : path((std::filesystem::temp_directory_path() /
-                "splash-metal-backend.XXXXXX").string()) {
+                "plouf-metal-backend.XXXXXX").string()) {
         const int descriptor = ::mkstemp(path.data());
         if (descriptor < 0)
             throw std::runtime_error("could not create temporary metallib");
@@ -120,7 +120,7 @@ std::atomic<unsigned> memoryQueries{0};
 // address and alignment as the graph grows, and a list past the inline
 // capacity moves to the heap with its bindings intact, copied or moved.
 void dispatchBindingsStayInline(const MetalBuffer &buffer) {
-    constexpr size_t kBindings = splash::metal::kInlineBufferBindings;
+    constexpr size_t kBindings = plouf::metal::kInlineBufferBindings;
     constexpr uint32_t kFirstValue = 7;
     constexpr uint32_t kLaterDispatches = 2048;
     struct alignas(16) WideParams {
@@ -158,7 +158,7 @@ void dispatchBindingsStayInline(const MetalBuffer &buffer) {
                 stored == kFirstValue,
             "a parameter payload moved as the graph grew");
     for (uint32_t value = 0; value < kLaterDispatches; ++value) {
-        const splash::metal::BytesBinding &bytes = graph.dispatches()[value + 1].bytes[0];
+        const plouf::metal::BytesBinding &bytes = graph.dispatches()[value + 1].bytes[0];
         std::memcpy(&stored, bytes.data, sizeof(stored));
         require(stored == value, "a parameter payload was not stored");
         require(value % 3 || (reinterpret_cast<uintptr_t>(bytes.data) % alignof(WideParams) == 0 &&
@@ -360,7 +360,7 @@ void terminalCommandRecovers(const std::string &metallibPath, bool failed,
         buffer = {};
         require(backend.memoryStats().allocatedBytes == 0,
                 "terminal ticket retained allocations until the callback returned");
-        splash::metal::CommandTicket next;
+        plouf::metal::CommandTicket next;
         if (!failed) {
             buffer = sharedBuffer(backend, sizeof(uint32_t));
             *static_cast<uint32_t *>(buffer.contents()) = 0;
@@ -430,7 +430,7 @@ void pendingCommandStillTimesOut(const std::string &metallibPath) {
     id<MTLCommandQueue> queue = [device newCommandQueue];
     id<MTLCommandBuffer> command = [queue commandBuffer];
     commandWatchdogGate = [device newSharedEvent];
-    splash::metal::CommandTicket ticket;
+    plouf::metal::CommandTicket ticket;
     {
         MethodReplacement commit(command, @selector(commit),
                                  reinterpret_cast<IMP>(commitBehindWatchdogGate));
@@ -570,7 +570,7 @@ void abandonedTicketReturnsAfterTheWatchdog(const std::string &metallibPath) {
     id<MTLCommandBuffer> command = [[device newCommandQueue] commandBuffer];
     commandWatchdogGate = [device newSharedEvent];
     std::atomic<bool> completed{false};
-    splash::metal::CommandTicket ticket;
+    plouf::metal::CommandTicket ticket;
     {
         MethodReplacement commit(command, @selector(commit),
                                  reinterpret_cast<IMP>(commitBehindWatchdogGate));
@@ -587,7 +587,7 @@ void abandonedTicketReturnsAfterTheWatchdog(const std::string &metallibPath) {
         fail(error.what());
     }
     auto destroyed = std::async(std::launch::async, [&ticket] {
-        splash::metal::CommandTicket dropped = std::move(ticket);
+        plouf::metal::CommandTicket dropped = std::move(ticket);
     });
     require(destroyed.wait_for(std::chrono::seconds(3)) == std::future_status::ready,
             "destroying an abandoned ticket waited for its command");
@@ -745,7 +745,7 @@ void shutdownLeavesTicketTeardownToTheCommand(const std::string &metallibPath) {
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     id<MTLCommandBuffer> command = [[device newCommandQueue] commandBuffer];
     commandWatchdogGate = [device newSharedEvent];
-    splash::metal::CommandTicket ticket;
+    plouf::metal::CommandTicket ticket;
     {
         MethodReplacement commit(command, @selector(commit),
                                  reinterpret_cast<IMP>(commitBehindWatchdogGate));
@@ -753,7 +753,7 @@ void shutdownLeavesTicketTeardownToTheCommand(const std::string &metallibPath) {
         ticket = backend.submitCommandAsync({&dispatch, 1});
     }
     auto destroyed = std::async(std::launch::async, [&ticket] {
-        splash::metal::CommandTicket dropped = std::move(ticket);
+        plouf::metal::CommandTicket dropped = std::move(ticket);
     });
     // Longer than a wait slice, after which a wait for wait() would give up.
     const bool waited = destroyed.wait_for(std::chrono::milliseconds(1500)) ==
@@ -791,7 +791,7 @@ void shutdownSparesACommandThatCompletes(const std::string &metallibPath) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         return true;
     });
-    splash::metal::CommandTicket ticket;
+    plouf::metal::CommandTicket ticket;
     {
         MethodReplacement commit(command, @selector(commit),
                                  reinterpret_cast<IMP>(commitBehindWatchdogGate));
@@ -2389,7 +2389,7 @@ void hostStepSpinFallsBack(const std::string &metallibPath) {
         require(backend.healthy() && BackendInstrumentation::awakeHostStepsSpin(backend) == false,
                 "awake host steps without their spin marked the backend unhealthy or spun");
     };
-    TemporaryDirectory directory("splash-host-step");
+    TemporaryDirectory directory("plouf-host-step");
     const fs::path library = directory.path() / "test.metallib";
     const fs::path spinLibrary = directory.path() / "host-step.metallib";
     fs::copy_file(metallibPath, library);
@@ -3654,7 +3654,7 @@ void watchdogReportsHostProgress(const std::string &metallibPath) {
 // for it, Metal would fail that wait and the command ("Caused GPU Timeout
 // Error").
 void hostStepOutlastsTheGpuWaitLimit(const std::string &metallibPath) {
-    constexpr auto kPastLimit = splash::supervision::kGpuWaitLimit + std::chrono::seconds(1);
+    constexpr auto kPastLimit = plouf::supervision::kGpuWaitLimit + std::chrono::seconds(1);
     MetalBackend backend(metallibPath);
     (void)spinCheck(backend, "an awake host step past Metal's wait limit");
     MetalBuffer buffer = sharedBuffer(backend, sizeof(uint32_t));
@@ -3800,7 +3800,7 @@ void run(const std::string &metallibPath) {
             "threadgroup memory capability is insufficient");
     require(capabilities.maxThreadgroupWidth >= 1024,
             "threadgroup thread capability is insufficient");
-    const auto probed = splash::metal::probeDeviceCapabilities();
+    const auto probed = plouf::metal::probeDeviceCapabilities();
     require(probed.deviceName == capabilities.deviceName &&
                 probed.appleGpuFamily == capabilities.appleGpuFamily &&
                 probed.macosVersion() == capabilities.macosVersion() &&
@@ -3809,19 +3809,19 @@ void run(const std::string &metallibPath) {
     // The memory rate is the device class's constant (DeviceCapabilities::classMemoryBytesPerSecond), which the
     // backend and the device check read alike: no start measures it.
     require(capabilities.memoryBytesPerSecond ==
-                    splash::DeviceCapabilities::classMemoryBytesPerSecond(capabilities.gpuClass(),
+                    plouf::DeviceCapabilities::classMemoryBytesPerSecond(capabilities.gpuClass(),
                                                                           capabilities.gpuCoreCount) &&
                 probed.memoryBytesPerSecond == capabilities.memoryBytesPerSecond,
             "the device's memory rate is not its class's");
-    static_assert(splash::DeviceCapabilities::classMemoryBytesPerSecond(splash::GpuClass::Apple10, 20) ==
+    static_assert(plouf::DeviceCapabilities::classMemoryBytesPerSecond(plouf::GpuClass::Apple10, 20) ==
                           290'677'085'356ULL &&
-                      splash::DeviceCapabilities::classMemoryBytesPerSecond(splash::GpuClass::Apple10, 16) ==
+                      plouf::DeviceCapabilities::classMemoryBytesPerSecond(plouf::GpuClass::Apple10, 16) ==
                           290'677'085'356ULL &&
-                      splash::DeviceCapabilities::classMemoryBytesPerSecond(splash::GpuClass::Apple9, 10) ==
+                      plouf::DeviceCapabilities::classMemoryBytesPerSecond(plouf::GpuClass::Apple9, 10) ==
                           109'553'136'383ULL &&
-                      splash::DeviceCapabilities::classMemoryBytesPerSecond(splash::GpuClass::Apple10, 64) ==
+                      plouf::DeviceCapabilities::classMemoryBytesPerSecond(plouf::GpuClass::Apple10, 64) ==
                           2 * 450'935'564'252ULL &&
-                      splash::DeviceCapabilities::classMemoryBytesPerSecond(splash::GpuClass::Apple11, 0) == 0,
+                      plouf::DeviceCapabilities::classMemoryBytesPerSecond(plouf::GpuClass::Apple11, 0) == 0,
                   "a listed class has its rate, another count its family's scaled, and no count none");
     require(backend.healthy(), "new backend is unhealthy");
     require(BackendInstrumentation::submittedCommands(backend) == 0,
@@ -3895,7 +3895,7 @@ void run(const std::string &metallibPath) {
         backend.setOperationGuard({});
 
         for (int runIndex = 0; runIndex < 2; ++runIndex) {
-            splash::metal::CommandTiming timing;
+            plouf::metal::CommandTiming timing;
             if (!runIndex) {
                 timing = backend.submit(dispatch);
             } else {
@@ -4044,7 +4044,7 @@ void run(const std::string &metallibPath) {
 // error a ticket throws carries (MetalBackendError::outOfMemory) for the
 // engine's start failure and its failure code; no other error does.
 void testACommandOutOfMemoryIsClassed() {
-    using splash::metal::commandOutOfMemory;
+    using plouf::metal::commandOutOfMemory;
     require(commandOutOfMemory([NSError errorWithDomain:MTLCommandBufferErrorDomain
                                                    code:MTLCommandBufferErrorOutOfMemory
                                                userInfo:nil]),
@@ -4068,8 +4068,8 @@ std::string metallib;
 
 // Tests of what the backend does, its threads' interplay among it, which
 // test-sanitizers-metal also runs under ThreadSanitizer.
-std::span<const splash::test::TestCase> behaviourTests() {
-    static constexpr splash::test::TestCase kTests[] = {
+std::span<const plouf::test::TestCase> behaviourTests() {
+    static constexpr plouf::test::TestCase kTests[] = {
         {"testACommandOutOfMemoryIsClassed", [] { testACommandOutOfMemoryIsClassed(); }},
         {"completionDoesNotWaitForMemoryTelemetry", [] { completionDoesNotWaitForMemoryTelemetry(metallib); }},
         {"terminalCommandRecovers", [] { terminalCommandRecovers(metallib, false); }},
@@ -4139,8 +4139,8 @@ std::span<const splash::test::TestCase> behaviourTests() {
 
 // Tests that bound the host-step runner's times on the wall clock, which
 // ThreadSanitizer's instrumentation of the runner lengthens.
-std::span<const splash::test::TestCase> latencyTests() {
-    static constexpr splash::test::TestCase kTests[] = {
+std::span<const plouf::test::TestCase> latencyTests() {
+    static constexpr plouf::test::TestCase kTests[] = {
         {"hostStepsResumePromptly", [] { hostStepsResumePromptly(metallib); }},
         {"firstCommandSpinsThroughItsAwakeHostStep", [] { firstCommandSpinsThroughItsAwakeHostStep(metallib); }},
         {"hostStepAfterALongWaitIsTakenUpPromptly", [] { hostStepAfterALongWaitIsTakenUpPromptly(metallib); }},
@@ -4160,7 +4160,7 @@ int main(int argc, char *argv[]) {
         }
         metallib = argv[1];
         argv[1] = argv[0];
-        const splash::test::TestGroup groups[] = {{"behaviour", behaviourTests()}, {"latency", latencyTests()}};
-        return splash::test::runTests("metal-backend", groups, argc - 1, argv + 1);
+        const plouf::test::TestGroup groups[] = {{"behaviour", behaviourTests()}, {"latency", latencyTests()}};
+        return plouf::test::runTests("metal-backend", groups, argc - 1, argv + 1);
     }
 }

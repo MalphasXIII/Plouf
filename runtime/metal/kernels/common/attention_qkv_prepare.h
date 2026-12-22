@@ -10,7 +10,7 @@
 // after them, or with GatesAfterQueries every head's gate after every head's
 // queries), then the K heads, whose threadgroups also take the V head of
 // their index; group (head, row, sequence) takes row `row` of the dispatch's
-// sequence (SplashAttentionParams), read from its packed row (the sequence's
+// sequence (PloufAttentionParams), read from its packed row (the sequence's
 // layout entry, attention_sequence.h), and a row past the sequence's rows
 // returns. q_norm and k_norm are read in their stored type W: bfloat for an
 // MLX target's, float for a GGUF's F32 norms; their epsilon is Epsilon
@@ -21,8 +21,8 @@
 // With no pairs (NoPE) the head is kept as normalized, and no table is read.
 // A query head is staged at the sequence's staging rows for the attention; a
 // K head's key and its V head's value go to the row's page slot through the
-// sequence's page table (`page_table`, splash_attention_page_table), as
-// the layer's pages store them (splash_store_kv_slot), before any tile of
+// sequence's page table (`page_table`, plouf_attention_page_table), as
+// the layer's pages store them (plouf_store_kv_slot), before any tile of
 // the attention reads them.
 template <uint QHeads, uint KHeads, uint HeadDim, uint RotaryPairs, bool Gated, class W, typename CacheElement,
           bool ValuesTokenMajor, class Epsilon = RmsEpsilon, bool GatesAfterQueries = false>
@@ -30,8 +30,8 @@ inline void full_qkv_storage_phase(
     device const bfloat *qkv, device const W *q_norm,
     device const W *k_norm, device const float *rope_cos,
     device const float *rope_sin, device bfloat *queries,
-    device const SplashKvPage *page_table, device const SplashLaneRows *layout,
-    constant SplashAttentionParams &params, threadgroup float *reductions, threadgroup bfloat *normalized,
+    device const PloufKvPage *page_table, device const PloufLaneRows *layout,
+    constant PloufAttentionParams &params, threadgroup float *reductions, threadgroup bfloat *normalized,
     threadgroup float *maxima, uint3 group, uint thread_index, uint lane, uint simd_group) {
   static_assert(QHeads % KHeads == 0);
   static_assert(2 * RotaryPairs <= HeadDim, "the rotated pairs are dimensions of the head");
@@ -42,15 +42,15 @@ inline void full_qkv_storage_phase(
   constexpr uint QWidth = (Gated ? 2 : 1) * QHeads * HeadDim, KWidth = KHeads * HeadDim;
   constexpr uint PackedStride = QWidth + 2 * KWidth;
   const uint sequence_row = group.y;
-  constant SplashAttentionSequence &sequence = params.sequence[group.z];
+  constant PloufAttentionSequence &sequence = params.sequence[group.z];
   const bool query = group.x < QHeads;
   // A K head stores its row where its sequence's pages, staging and bound hold
   // it, as the host checks them; its page entry, whose place the parameters
   // give, loads beside the layout's entry and the row's values.
   const bool stores =
-      !query && splash_attention_rows_valid(params, sequence) && sequence_row < sequence.row_bound;
-  const SplashKvPage page = stores ? splash_store_page(page_table, sequence, sequence_row) : SPLASH_KV_PAGE_ABSENT;
-  const SplashAttentionRows rows = splash_attention_rows(layout, params, group.z);
+      !query && plouf_attention_rows_valid(params, sequence) && sequence_row < sequence.row_bound;
+  const PloufKvPage page = stores ? plouf_store_page(page_table, sequence, sequence_row) : PLOUF_KV_PAGE_ABSENT;
+  const PloufAttentionRows rows = plouf_attention_rows(layout, params, group.z);
   if (sequence_row >= rows.rows || (!query && !stores))
     return;
   const uint head_index = query ? group.x : group.x - QHeads;
@@ -90,6 +90,6 @@ inline void full_qkv_storage_phase(
             thread_index] = result;
     return;
   }
-  splash_store_kv_slot<KHeads, HeadDim, CacheElement, ValuesTokenMajor>(
+  plouf_store_kv_slot<KHeads, HeadDim, CacheElement, ValuesTokenMajor>(
       page, sequence, params.kv, maxima, head_index, sequence_row, result, value, thread_index, lane, simd_group);
 }

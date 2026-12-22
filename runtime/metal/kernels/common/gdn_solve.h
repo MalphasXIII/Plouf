@@ -5,7 +5,7 @@
 #include <metal_stdlib>
 using namespace metal;
 
-constant constexpr uint kGdnBlockRows = SPLASH_GDN_BLOCK_ROWS;
+constant constexpr uint kGdnBlockRows = PLOUF_GDN_BLOCK_ROWS;
 
 // Solves one block of the delta rule for a value head: lane j of the first
 // sixteen finds column j of C and of Y (GDNBlockSolution), the coefficients of

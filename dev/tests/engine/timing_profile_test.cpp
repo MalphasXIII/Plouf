@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-using namespace splash;
+using namespace plouf;
 
 namespace {
 

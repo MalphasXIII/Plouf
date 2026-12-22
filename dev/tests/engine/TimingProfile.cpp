@@ -27,7 +27,7 @@
 
 #include "TimingProfile.hpp"
 
-namespace splash::test {
+namespace plouf::test {
 
 namespace {
 
@@ -383,4 +383,4 @@ const std::array<MeasuredPrompt, 3> kDense27BPrompts{{{0, 14096, 45768.0}, {0, 1
 const std::array<MeasuredPrompt, 5> kFlintPrompts{
     {{0, 1512, 200.0}, {0, 3012, 500.0}, {0, 5012, 800.0}, {0, 7012, 1200.0}, {0, 12012, 2200.0}}};
 
-} // namespace splash::test
+} // namespace plouf::test

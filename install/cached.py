@@ -1,5 +1,5 @@
 """Install, without the Hub, the models the Hugging Face cache holds whole
-that Splash serves: what other tools, or another Splash such as a source
+that Plouf serves: what other tools, or another Plouf such as a source
 checkout, downloaded there. First it gives the installations an earlier
 release made the record the app offers their options by
 (upstream.bring_records_current). The desktop app runs it as it launches, so
@@ -8,7 +8,7 @@ options it has:
 
     python install/cached.py [--models DIR] [--records [--first MODEL]]
 
-A repository it cannot serve installs nothing: a model of no family Splash
+A repository it cannot serve installs nothing: a model of no family Plouf
 serves, one missing files, or no model at all, such as a draft.
 
 Before it installs, it removes the partial files killed downloads left in

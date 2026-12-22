@@ -40,7 +40,7 @@
 #include <cstdint>
 #include <span>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // A gate's projections: down [rank][2 hidden], forget and gain
 // [hidden][rank], float segments.
@@ -131,4 +131,4 @@ struct MessageGate final {
   static void requireWeights(std::span<const MessageGateWeights> gates, uint32_t hidden);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

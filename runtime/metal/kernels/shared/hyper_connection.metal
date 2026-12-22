@@ -97,7 +97,7 @@ inline void hyper_norm_loaded_row(device float *streams, device const float *nor
   }
   if (!p.inject) return;
   reduce_streams(dots, kStreams, scratch, lane, sg);
-  if (tid < kStreams) weights[row * kStreams + tid] = 2.0f * splash_sigmoid(dots[tid] / kStreams);
+  if (tid < kStreams) weights[row * kStreams + tid] = 2.0f * plouf_sigmoid(dots[tid] / kStreams);
 }
 
 // Decode's rows (at most HYPER_CONNECTION_NORM_STREAM_ROWS): a threadgroup of
@@ -192,7 +192,7 @@ inline void hyper_norm_stream_rows(device float *streams, device const float *no
   if (!split_arrive_last(counters + group, kStreams, tid, arrival)) return;
   if (tid < rows * kStreams) {
     const float dot = split_sum(own, s, kStreams, [&](uint t) { return parts[(r * kStreams + t) * kStreams + j]; });
-    weights[(first_row + r) * kStreams + j] = 2.0f * splash_sigmoid(dot / kStreams);
+    weights[(first_row + r) * kStreams + j] = 2.0f * plouf_sigmoid(dot / kStreams);
   }
   split_release(counters + group, tid);
 }
@@ -248,7 +248,7 @@ kernel void hyper_connection_low(device bfloat *low [[buffer(0)]],
                                  constant HyperConnectionParams &p [[buffer(1)]],
                                  uint index [[thread_position_in_grid]]) {
   if (index >= p.rows * p.rank) return;
-  low[index] = bfloat(splash_silu(float(low[index]) / p.streams));
+  low[index] = bfloat(plouf_silu(float(low[index]) / p.streams));
 }
 
 // The same values into the up projection's table alone (a decode step's
@@ -264,8 +264,8 @@ kernel void hyper_connection_low_table16(device const bfloat *low [[buffer(0)]],
   device const bfloat *x = low + ulong(row) * p.rank;
   for (uint g = sg; g < p.rank / 64; g += kSimdgroups) {
     const uint k = g * 64 + 2 * lane;
-    hyper_table16_write(table, sums, p.rank, g, row, lane, bfloat(splash_silu(float(x[k]) / p.streams)),
-                        bfloat(splash_silu(float(x[k + 1]) / p.streams)));
+    hyper_table16_write(table, sums, p.rank, g, row, lane, bfloat(plouf_silu(float(x[k]) / p.streams)),
+                        bfloat(plouf_silu(float(x[k + 1]) / p.streams)));
   }
 }
 
@@ -282,7 +282,7 @@ kernel void hyper_connection_mix(device const bfloat *normalized [[buffer(0)]],
   const ulong base = ulong(row) * p.streams * p.hidden + d;
   float sum = 0.0f;
   for (uint s = 0; s < p.streams; ++s)
-    sum += float(normalized[base + s * p.hidden]) * splash_sigmoid(float(gate[base + s * p.hidden]));
+    sum += float(normalized[base + s * p.hidden]) * plouf_sigmoid(float(gate[base + s * p.hidden]));
   mixed[ulong(row) * p.hidden + d] = bfloat(sum / p.streams);
 }
 
@@ -305,7 +305,7 @@ kernel void hyper_connection_mix_table16(device const bfloat *normalized [[buffe
   const ulong base = ulong(row) * p.streams * p.hidden + d;
   float sum = 0.0f;
   for (uint s = 0; s < p.streams; ++s)
-    sum += float(normalized[base + s * p.hidden]) * splash_sigmoid(float(gate[base + s * p.hidden]));
+    sum += float(normalized[base + s * p.hidden]) * plouf_sigmoid(float(gate[base + s * p.hidden]));
   const bfloat value = bfloat(sum / p.streams);
   mixed[ulong(row) * p.hidden + d] = value;
   values[tid] = value;

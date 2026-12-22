@@ -68,7 +68,7 @@ import sys
 import threading
 import time
 
-API_KEY = "splash-local"
+API_KEY = "plouf-local"
 HEADERS = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
 # Gaps of at least this long are listed one by one in a request's record.
 LONG_GAP_SECONDS = 1.0

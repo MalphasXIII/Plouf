@@ -9,17 +9,17 @@
 #include <utility>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 namespace {
 
 // The suffix of the kernels compiled for a norm's epsilon
-// (SPLASH_RMS_EPSILONS, metal/abi/ExecutionGeometry.h).
+// (PLOUF_RMS_EPSILONS, metal/abi/ExecutionGeometry.h).
 std::string_view epsilonSuffix(double epsilon) {
-#define SPLASH_RMS_EPSILON_SUFFIX(compiled, type, suffix)                                                            \
+#define PLOUF_RMS_EPSILON_SUFFIX(compiled, type, suffix)                                                            \
   if (epsilon == (compiled)) return #suffix;
-  SPLASH_RMS_EPSILONS(SPLASH_RMS_EPSILON_SUFFIX)
-#undef SPLASH_RMS_EPSILON_SUFFIX
+  PLOUF_RMS_EPSILONS(PLOUF_RMS_EPSILON_SUFFIX)
+#undef PLOUF_RMS_EPSILON_SUFFIX
   std::ostringstream text;
   text << "no RMS norm kernel is compiled for epsilon " << epsilon;
   throw std::invalid_argument(text.str());
@@ -80,12 +80,12 @@ PreparedInput Normalization::addRms(metal::CommandGraph &graph, NormRows input, 
               {rows, 1, 1});
     return {std::move(output.buffer), layout};
   }
-  // The staged kernel is compiled for bf16 rows and SPLASH_RMS_EPSILON alone:
+  // The staged kernel is compiled for bf16 rows and PLOUF_RMS_EPSILON alone:
   // another norm runs norm_rms at any size.
-  if (!floatInput && weight.epsilon == SPLASH_RMS_EPSILON && rows <= SPLASH_STAGED_NORM_ROWS &&
-      width <= SPLASH_STAGED_NORM_WIDTH && width % 4 == 0)
+  if (!floatInput && weight.epsilon == PLOUF_RMS_EPSILON && rows <= PLOUF_STAGED_NORM_ROWS &&
+      width <= PLOUF_STAGED_NORM_WIDTH && width % 4 == 0)
     graph.add(normKernel("norm_rms_staged", weight, width), {std::move(input.buffer), weight.buffer, output.buffer},
-              width, {rows, 1, 1}, {SPLASH_STAGED_NORM_THREADS, 1, 1});
+              width, {rows, 1, 1}, {PLOUF_STAGED_NORM_THREADS, 1, 1});
   else
     graph.add(normKernel("norm_rms" + rowsSuffix, weight, width),
               {std::move(input.buffer), weight.buffer, output.buffer}, width, {rows, 1, 1});
@@ -136,4 +136,4 @@ PreparedInput Normalization::addRmsResidualRms(metal::CommandGraph &graph, metal
   return {std::move(output), layout};
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

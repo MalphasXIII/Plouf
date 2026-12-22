@@ -14,7 +14,7 @@
 #include <cstring>
 #include <limits>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Whether no token can be selected for a logit: NaN has no order and -inf
 // no probability.
@@ -58,4 +58,4 @@ inline bool penaltyMatches(float actual, float value, uint32_t count, bool promp
   return std::fabs(actual - expected) <= 2.0F * ulp;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

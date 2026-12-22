@@ -17,22 +17,22 @@
 #include <stdexcept>
 #include <utility>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 using benchmark::draftContextRows;
-using splash::test::capturedStates;
-using splash::test::Events;
-using splash::test::GovernedHost;
-using splash::test::Executor;
-using splash::test::guardReleases;
-using splash::test::idle;
-using splash::test::OffloadControl;
-using splash::test::request;
-using splash::test::State;
+using plouf::test::capturedStates;
+using plouf::test::Events;
+using plouf::test::GovernedHost;
+using plouf::test::Executor;
+using plouf::test::guardReleases;
+using plouf::test::idle;
+using plouf::test::OffloadControl;
+using plouf::test::request;
+using plouf::test::State;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 // The harness ticked at a test's instant: its clock moves there first and
 // never back (a test written for 0 ticks at the harness's start).

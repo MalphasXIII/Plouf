@@ -4,7 +4,7 @@
 
 #include <functional>
 
-namespace splash::model {
+namespace plouf::model {
 
 // Memory the engine gives back while idle and takes again before it runs the
 // next request: a model's weights, which can be written again from their
@@ -42,4 +42,4 @@ public:
   virtual void setCompletionNotifier(std::function<void()>) {}
 };
 
-} // namespace splash::model
+} // namespace plouf::model

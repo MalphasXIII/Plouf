@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // A state's buffers, taken from the model's pool or one admission
 // (Model::reserveState, snapshot), or the refusal's cause.
@@ -198,4 +198,4 @@ auto Engine::allocate(Attempt &&attempt, const ClaimSpec &spec, Refusal refusal)
   return result;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

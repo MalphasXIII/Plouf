@@ -8,14 +8,14 @@
 #include <cstdint>
 #include <span>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // A draft's attention: its widths, its heads (one of the pairs the kernels
 // are compiled for, metal/abi/DraftAttention.h) and whether a block row sees
 // only the block rows up to its own (causal) or all of them; every row sees
 // the ring window it reaches either way. `epsilon` is that of its q/k norms,
 // whose weights are bf16: one its prepare and its context writers are
-// compiled for, SPLASH_RMS_EPSILON unless the draft's family states another.
+// compiled for, PLOUF_RMS_EPSILON unless the draft's family states another.
 struct DraftAttentionShape final {
   uint32_t hiddenSize = 0;
   uint32_t dynamicSize = 0;
@@ -25,7 +25,7 @@ struct DraftAttentionShape final {
   uint32_t kvHeads = 0;
   uint32_t headDimension = 0;
   bool causal = false;
-  double epsilon = SPLASH_RMS_EPSILON;
+  double epsilon = PLOUF_RMS_EPSILON;
 
   bool operator==(const DraftAttentionShape &) const = default;
 };
@@ -97,7 +97,7 @@ struct DraftDecodeAttentionBuffers final {
 class DraftAttention final {
 public:
   // `lanes` lanes' plan whose attention core splits each (lane, query
-  // group)'s history `splits` ways (1 to SPLASH_DRAFT_ATTENTION_MOST_SPLITS).
+  // group)'s history `splits` ways (1 to PLOUF_DRAFT_ATTENTION_MOST_SPLITS).
   [[nodiscard]] static DraftAttentionPlan plan(DraftAttentionShape shape, uint32_t lanes, uint32_t splits);
 
   static void addConvolution(metal::CommandGraph &graph,
@@ -142,11 +142,11 @@ public:
       metal::MetalBuffer values, uint32_t tokens, uint32_t startPosition,
       DraftAttentionShape shape);
   // Each lane's retained rows of a decode step (a GPU mask of its rows, which
-  // acceptance writes) among its rows of the step (laneRows, SplashLaneRows,
+  // acceptance writes) among its rows of the step (laneRows, PloufLaneRows,
   // which the step's proposer writes): the path's context rows among the
   // lane's of contextKv, its i-th at the lane's start position plus i,
   // rotated by the lane's RoPE row i (a lane's RoPE rows hold its verify
-  // block's positions, SPLASH_TARGET_VERIFY_ROWS a lane), into the lane's
+  // block's positions, PLOUF_TARGET_VERIFY_ROWS a lane), into the lane's
   // key and value rings, a table of those two sets (laneTable).
   static void addContextCommit(
       metal::CommandGraph &graph, metal::MetalBuffer contextKv,
@@ -169,7 +169,7 @@ public:
   // Stores the first `rows` (at most a verify block's) of the context rows a
   // lane retained of its rows of a decode step of `contextRows` context rows
   // (`retained`, its acceptance's mask of them, metal/abi/VerifyTree.h, among
-  // its rows `laneRows`, SplashLaneRows), the path's i-th at position
+  // its rows `laneRows`, PloufLaneRows), the path's i-th at position
   // startPosition + i, as addWindowStore does.
   static void addWindowCommit(metal::CommandGraph &graph,
                               metal::MetalBuffer context,
@@ -185,4 +185,4 @@ public:
                             uint32_t startPosition, uint32_t width);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

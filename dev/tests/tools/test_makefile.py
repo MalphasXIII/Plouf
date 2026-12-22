@@ -46,7 +46,7 @@ esac
 # make install builds the engine first, as the installer checks a model's
 # configuration with it; no installer runs under the fake interpreter, so
 # these tests take the engine as built.
-ENGINE_BUILT = ("-o", "build/splash")
+ENGINE_BUILT = ("-o", "build/plouf")
 
 
 # What a calling make or shell exports that would configure the make tested.
@@ -168,7 +168,7 @@ class MakefileTests(unittest.TestCase):
         self.assertIn("LANGUAGE_ONLY is 1 (text only) or 0", result.stderr)
 
     def test_the_model_installs_without_the_environments_lock(self):
-        # Another setup of the environment, such as splash serve's, need not
+        # Another setup of the environment, such as plouf serve's, need not
         # wait for the download.
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
@@ -343,7 +343,7 @@ class MakefileTests(unittest.TestCase):
             self.assertEqual(len(commands), 1, result.stdout)
             self.assertEqual(
                 commands[0][: commands[0].index(">")],
-                [tool, "build/splash.metallib", str(model_root), *streamed],
+                [tool, "build/plouf.metallib", str(model_root), *streamed],
             )
 
 

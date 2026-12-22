@@ -83,10 +83,10 @@ class PackageAppTests(unittest.TestCase):
         self.assertEqual(
             info,
             {
-                "CFBundleIdentifier": "ai.inco.splash",
-                "CFBundleName": "Splash",
-                "CFBundleDisplayName": "Splash",
-                "CFBundleExecutable": "Splash",
+                "CFBundleIdentifier": "io.github.malphasxiii.plouf",
+                "CFBundleName": "Plouf",
+                "CFBundleDisplayName": "Plouf",
+                "CFBundleExecutable": "Plouf",
                 "CFBundlePackageType": "APPL",
                 "CFBundleShortVersionString": "1.4.1",
                 "CFBundleVersion": "1505",
@@ -97,7 +97,7 @@ class PackageAppTests(unittest.TestCase):
                 "NSHighResolutionCapable": True,
                 "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
                 "NSHumanReadableCopyright": "Copyright © Inco AI",
-                "SUFeedURL": "https://github.com/incoai/splash/releases/latest/"
+                "SUFeedURL": "https://github.com/MalphasXIII/Plouf/releases/latest/"
                 "download/appcast.xml",
             },
         )
@@ -105,7 +105,7 @@ class PackageAppTests(unittest.TestCase):
     def test_the_resource_bundle_is_the_one_the_app_reads(self):
         # SwiftPM names it after the package and its target, and the app looks
         # for it by that name in Contents/Resources.
-        source = (package_app.ROOT / "app/Sources/Splash/WebPage.swift").read_text()
+        source = (package_app.ROOT / "app/Sources/Plouf/WebPage.swift").read_text()
         name, extension = package_app.RESOURCE_BUNDLE.rsplit(".", 1)
         self.assertIn(
             f'Bundle.main.url(forResource: "{name}", withExtension: "{extension}")',
@@ -121,8 +121,8 @@ class PackageAppTests(unittest.TestCase):
             )
             page.mkdir(parents=True)
             (page / "transcript.html").write_text("<!doctype html>\n")
-            (products / "Splash").write_bytes(THIN_ARM64)
-            resources = root / "Splash.app/Contents/Resources"
+            (products / "Plouf").write_bytes(THIN_ARM64)
+            resources = root / "Plouf.app/Contents/Resources"
             resources.mkdir(parents=True)
             package_app.copy_resources(products, resources)
             self.assertEqual(
@@ -134,7 +134,7 @@ class PackageAppTests(unittest.TestCase):
                 "<!doctype html>\n",
             )
             self.assertEqual(
-                sorted(path.name for path in (root / "Splash.app").iterdir()),
+                sorted(path.name for path in (root / "Plouf.app").iterdir()),
                 ["Contents"],
             )
 
@@ -174,7 +174,7 @@ class PackageAppTests(unittest.TestCase):
             binaries = []
             for name, magic in (
                 ("python/bin/python3.13", "cffaedfe"),
-                ("engine/splash", "cefaedfe"),
+                ("engine/plouf", "cefaedfe"),
                 ("lib/big-endian.so", "feedfacf"),
                 ("lib/big-endian-32.so", "feedface"),
                 ("lib/universal.dylib", "cafebabe"),
@@ -204,7 +204,7 @@ class PackageAppTests(unittest.TestCase):
             for name in ("Sparkle", "Autoupdate", "Updater.app", "Resources"):
                 (framework / name).symlink_to(f"Versions/Current/{name}")
             (framework / "XPCServices").symlink_to("Versions/Current/XPCServices")
-            frameworks = Path(temporary) / "Splash.app/Contents/Frameworks"
+            frameworks = Path(temporary) / "Plouf.app/Contents/Frameworks"
             frameworks.parent.mkdir(parents=True)
 
             package_app.add_sparkle(frameworks, framework)
@@ -286,8 +286,8 @@ class PackageAppTests(unittest.TestCase):
         # The runtime ships its bytecode; a file its smoke run wrote would
         # break the seal.
         with tempfile.TemporaryDirectory() as temporary:
-            app = Path(temporary) / "Splash.app"
-            cache = app / "Contents/Resources/splash/server/__pycache__"
+            app = Path(temporary) / "Plouf.app"
+            cache = app / "Contents/Resources/plouf/server/__pycache__"
             cache.mkdir(parents=True)
             (cache / "server.cpython-313.pyc").write_bytes(b"")
             written = []
@@ -308,15 +308,15 @@ class PackageAppTests(unittest.TestCase):
         to one and a script, beside Sparkle.framework: runtime paths relative
         to the runtime, the app as APP."""
         with tempfile.TemporaryDirectory() as temporary:
-            app = Path(temporary) / "Splash.app"
+            app = Path(temporary) / "Plouf.app"
             sparkle = app / "Contents/Frameworks/Sparkle.framework/Versions/B"
             (sparkle / "Updater.app/Contents/MacOS").mkdir(parents=True)
             for name in ("Sparkle", "Autoupdate", "Updater.app/Contents/MacOS/Updater"):
                 (sparkle / name).write_bytes(THIN_ARM64)
-            runtime = app / "Contents/Resources/splash"
+            runtime = app / "Contents/Resources/plouf"
             for folder in ("python/bin", "python/lib", "engine", "install"):
                 (runtime / folder).mkdir(parents=True)
-            for name in ("python/bin/python3.13", "python/lib/x.so", "engine/splash"):
+            for name in ("python/bin/python3.13", "python/lib/x.so", "engine/plouf"):
                 (runtime / name).write_bytes(THIN_ARM64)
             (runtime / "python/bin/python3").symlink_to("python3.13")
             (runtime / "install/launcher.py").write_text("# launcher\n")
@@ -339,11 +339,16 @@ class PackageAppTests(unittest.TestCase):
         self.assertEqual(
             self.signing_commands("-"),
             [
-                [*adhoc, "--identifier", "ai.inco.splash.engine", "engine/splash"],
                 [
                     *adhoc,
                     "--identifier",
-                    "ai.inco.splash.python",
+                    "io.github.malphasxiii.plouf.engine",
+                    "engine/plouf",
+                ],
+                [
+                    *adhoc,
+                    "--identifier",
+                    "io.github.malphasxiii.plouf.python",
                     "python/bin/python3.13",
                 ],
                 [*adhoc, "python/lib/x.so"],
@@ -351,7 +356,7 @@ class PackageAppTests(unittest.TestCase):
                 [*adhoc, f"{SPARKLE}/Versions/B/Updater.app"],
                 [*adhoc, SPARKLE],
                 [*adhoc, "APP"],
-                ["codesign", "--verify", "--strict", "engine/splash"],
+                ["codesign", "--verify", "--strict", "engine/plouf"],
                 ["codesign", "--verify", "--strict", "python/bin/python3.13"],
                 ["codesign", "--verify", "--strict", "python/lib/x.so"],
                 ["codesign", "--verify", "--deep", "--strict", "--verbose=2", "APP"],
@@ -365,11 +370,16 @@ class PackageAppTests(unittest.TestCase):
         self.assertEqual(
             self.signing_commands(identity)[:7],
             [
-                [*signed, "--identifier", "ai.inco.splash.engine", "engine/splash"],
                 [
                     *signed,
                     "--identifier",
-                    "ai.inco.splash.python",
+                    "io.github.malphasxiii.plouf.engine",
+                    "engine/plouf",
+                ],
+                [
+                    *signed,
+                    "--identifier",
+                    "io.github.malphasxiii.plouf.python",
                     "python/bin/python3.13",
                 ],
                 [*signed, "python/lib/x.so"],
@@ -384,9 +394,9 @@ class PackageAppTests(unittest.TestCase):
         """The commands build_image runs for identity, the app as APP and the
         disk image's temporary folder as FOLDER."""
         with tempfile.TemporaryDirectory() as temporary:
-            app = Path(temporary) / "Splash.app"
+            app = Path(temporary) / "Plouf.app"
             app.mkdir()
-            image = Path(temporary) / "Splash-1.5.0.dmg"
+            image = Path(temporary) / "Plouf-1.5.0.dmg"
             commands = []
 
             def run(command, check):
@@ -409,9 +419,9 @@ class PackageAppTests(unittest.TestCase):
 
     def test_the_disk_image_is_lzfse_and_signed_with_its_own_identifier(self):
         built = [
-            ["ditto", "APP", "FOLDER/Splash/Splash.app"],
-            ["hdiutil", "create", "-volname", "Splash", "-srcfolder", "FOLDER/Splash"]
-            + ["-format", "ULFO", "FOLDER/Splash-1.5.0.dmg"],
+            ["ditto", "APP", "FOLDER/Plouf/Plouf.app"],
+            ["hdiutil", "create", "-volname", "Plouf", "-srcfolder", "FOLDER/Plouf"]
+            + ["-format", "ULFO", "FOLDER/Plouf-1.5.0.dmg"],
         ]
         self.assertEqual(self.image_commands("-"), built)
         identity = "Developer ID Application: Test (ABCDE12345)"
@@ -420,7 +430,11 @@ class PackageAppTests(unittest.TestCase):
             [
                 *built,
                 ["codesign", "--force", "--sign", identity, "--timestamp"]
-                + ["--identifier", "ai.inco.splash.dmg", "FOLDER/Splash-1.5.0.dmg"],
+                + [
+                    "--identifier",
+                    "io.github.malphasxiii.plouf.dmg",
+                    "FOLDER/Plouf-1.5.0.dmg",
+                ],
             ],
         )
 

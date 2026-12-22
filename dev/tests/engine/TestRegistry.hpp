@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 struct TestCase final {
   std::string_view name;
@@ -78,4 +78,4 @@ struct TestGroup final {
   return passed && !failed ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

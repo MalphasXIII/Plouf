@@ -10,7 +10,7 @@
 #include <tuple>
 #include <utility>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Each buffer a MoE plan reaches, at its extent and one element short: the
 // rows' bf16 input (a narrow step's in-place matmul's, MoePlan::inputRows),
@@ -46,4 +46,4 @@ inline void requireMoeExtents(metal::MetalBackend &backend, const ops::MoeBuffer
                   });
 }
 
-} // namespace splash::test
+} // namespace plouf::test

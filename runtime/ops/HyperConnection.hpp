@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <string>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // `streams` streams of `hidden` values per row, and a mix's low rank.
 struct HyperShape final {
@@ -111,4 +111,4 @@ struct HyperConnection final {
                            metal::MetalBuffer kappa, metal::MetalBuffer gamma, HyperShape shape, uint32_t rows);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

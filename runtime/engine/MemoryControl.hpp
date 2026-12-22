@@ -6,7 +6,7 @@
 
 #include <string>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 class NativeRuntime;
 
@@ -43,4 +43,4 @@ private:
   MemoryStatusReporter reporter_;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

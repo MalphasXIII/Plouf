@@ -25,20 +25,20 @@
 #include <utility>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
-using splash::test::Events;
-using splash::test::Executor;
-using splash::test::guardReleases;
-using splash::test::idle;
-using splash::test::OffloadControl;
-using splash::test::request;
-using splash::test::runUntilIdle;
-using splash::test::Spilling;
+using namespace plouf;
+using namespace plouf::engine;
+using plouf::test::Events;
+using plouf::test::Executor;
+using plouf::test::guardReleases;
+using plouf::test::idle;
+using plouf::test::OffloadControl;
+using plouf::test::request;
+using plouf::test::runUntilIdle;
+using plouf::test::Spilling;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 // A start that must spill while the SSD cache takes no writes, its projection past the resident
 // context, fails naming the SSD cache, not --max-memory.

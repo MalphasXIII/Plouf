@@ -374,7 +374,7 @@ class BackendRegressionTests(unittest.TestCase):
         reports the larger share, as RuntimeResources::aneFfnShare."""
         checkout = root / name
         (checkout / "build/engine-tests").mkdir(parents=True)
-        (checkout / "build/splash.metallib").write_text("")
+        (checkout / "build/plouf.metallib").write_text("")
         tool = checkout / "build" / weights.WEIGHT_DIGESTS
         image = {"component": "target/layer-0.bin", "bytes": 1, "sha256": digest}
         tool.write_text(

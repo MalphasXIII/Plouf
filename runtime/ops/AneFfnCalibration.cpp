@@ -10,7 +10,7 @@
 #include <string_view>
 #include <utility>
 
-namespace splash::ops::ane_ffn {
+namespace plouf::ops::ane_ffn {
 namespace {
 
 // The split's predicted gain below which the GPU runs the FFN alone.
@@ -209,7 +209,7 @@ Calibration refused(const std::optional<Calibration> &recalled, Calibration kept
 std::string Calibration::nextStart(const std::optional<Calibration> &record) {
   if (record && record->aneUnits) return "the next start sets it up as calibrated";
   if (record && record->refusals == kRefusals)
-    return "starts leave the GPU alone until Splash, macOS or the model changes, or until a start with splash serve "
+    return "starts leave the GPU alone until Plouf, macOS or the model changes, or until a start with plouf serve "
            "--recalibrate-ane, or the app's Recalibrate Neural Engine setting, calibrates the split again";
   return "the next start calibrates again";
 }
@@ -327,4 +327,4 @@ bool shared(double gpuMilliseconds, double encodeMilliseconds, double aloneMilli
   return gpuMilliseconds - encodeMilliseconds >= 3.0 * aloneMilliseconds;
 }
 
-} // namespace splash::ops::ane_ffn
+} // namespace plouf::ops::ane_ffn

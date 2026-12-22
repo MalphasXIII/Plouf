@@ -13,7 +13,7 @@
 // The reference round trip for one of Muse Glimmer's full-attention heads.
 // Each group rounds its scale and fractional offset to binary16 before the
 // codes are computed. Only the final product rounds back to BF16.
-namespace splash::test::q4 {
+namespace plouf::test::q4 {
 
 inline constexpr uint32_t kWidth = 128, kGroup = 32;
 
@@ -33,7 +33,7 @@ struct Row {
 // Both parameter planes are token-major.
 inline Row row(const HostKvExtents &pool, uint32_t layer, uint32_t tensor, uint32_t page, uint32_t head,
                uint32_t token) {
-  const bool key = tensor == SPLASH_KV_KEYS;
+  const bool key = tensor == PLOUF_KV_KEYS;
   const uint32_t first = head * kv::kPageTokens * (kWidth / 2) + (key ? token * (kWidth / 2) : token);
   return {pool.slab<uint8_t>(layer, tensor, page) + first, pool.row<_Float16>(layer, tensor + 1, page, head, token),
           key ? 1U : kv::kPageTokens};
@@ -76,4 +76,4 @@ struct Encoded {
   }
 };
 
-} // namespace splash::test::q4
+} // namespace plouf::test::q4

@@ -11,11 +11,11 @@
 #include <array>
 #include <cstdint>
 
-namespace splash::model {
+namespace plouf::model {
 
 // The taps of the GDN short convolution the kernels compute; a state cell
 // keeps the inputs of all taps but the current token's.
-inline constexpr uint32_t kGdnConvolutionTaps = SPLASH_GDN_CONVOLUTION_TAPS;
+inline constexpr uint32_t kGdnConvolutionTaps = PLOUF_GDN_CONVOLUTION_TAPS;
 
 // Physical state geometry is supplied by the paired target and draft models,
 // and the running recurrent state's format by the runtime (--state-format).
@@ -49,7 +49,7 @@ struct GdnStateLayout final {
                                 recurrentColumns};
     const auto set = [&](uint32_t dimension) { return !dimension == !layers; };
     return std::ranges::all_of(dimensions, set) && ops::validFormat(format) &&
-           recurrentColumns % SPLASH_STATE_CODEC_BLOCK == 0;
+           recurrentColumns % PLOUF_STATE_CODEC_BLOCK == 0;
   }
   [[nodiscard]] constexpr uint64_t convolutionLayerBytes() const noexcept {
     return alignUp(uint64_t{convolutionHistory} * convolutionChannels *
@@ -115,7 +115,7 @@ struct GdnStateLayout final {
   bool operator==(const GdnStateLayout &) const = default;
 };
 
-// One ring of SPLASH_DRAFT_SLIDING_WINDOW slots per KV head for the keys and
+// One ring of PLOUF_DRAFT_SLIDING_WINDOW slots per KV head for the keys and
 // one for the values of every draft layer, and the context window the rings
 // are computed from: the draft's context row (contextWidth values) of each
 // slot, in 4-bit codes (metal/abi/DraftAttention.h).
@@ -129,10 +129,10 @@ struct DraftStateLayout final {
 
   [[nodiscard]] constexpr bool valid() const noexcept {
     return layers && kvHeads && headDimension && contextWidth &&
-           contextWidth % SPLASH_DRAFT_CONTEXT_GROUP == 0;
+           contextWidth % PLOUF_DRAFT_CONTEXT_GROUP == 0;
   }
   [[nodiscard]] constexpr uint64_t tensorBytes() const noexcept {
-    return uint64_t{kvHeads} * SPLASH_DRAFT_SLIDING_WINDOW * headDimension *
+    return uint64_t{kvHeads} * PLOUF_DRAFT_SLIDING_WINDOW * headDimension *
            bfloat16Bytes;
   }
   [[nodiscard]] constexpr uint64_t ringBytes() const noexcept {
@@ -171,4 +171,4 @@ struct CompositeStateLayout final {
   bool operator==(const CompositeStateLayout &) const = default;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

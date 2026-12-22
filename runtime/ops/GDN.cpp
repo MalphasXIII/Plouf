@@ -15,7 +15,7 @@
 #include <string_view>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 // The output head order and gate (GDNGatePrefillParams::flags).
@@ -26,9 +26,9 @@ uint32_t headFlags(GdnShape shape, GdnHeadOrder order) noexcept {
 static_assert(offsetof(GDNDecodeBatchParams, conv_layer_bytes) == 8);
 
 // The rows of a lane's block and of its pending path the decode kernels hold
-// (kernels/decode/gdn.metal): the narrow rows (SPLASH_GDN_NARROW_ROWS), and
+// (kernels/decode/gdn.metal): the narrow rows (PLOUF_GDN_NARROW_ROWS), and
 // with _r16 every row of a verify block.
-static_assert(SPLASH_TARGET_VERIFY_ROWS == 16 && SPLASH_GDN_NARROW_ROWS < SPLASH_TARGET_VERIFY_ROWS,
+static_assert(PLOUF_TARGET_VERIFY_ROWS == 16 && PLOUF_GDN_NARROW_ROWS < PLOUF_TARGET_VERIFY_ROWS,
               "the _r16 kernels hold every row of a block");
 
 // The compiled GDN shapes (kernels/prefill/gdn.metal, kernels/decode/gdn.metal),
@@ -52,12 +52,12 @@ constexpr std::array kCompiledGdn{
 };
 
 // Whether a shape's head layout is one the kernels are compiled for
-// (SPLASH_GDN_HEAD_LAYOUTS), under its scanSuffix.
+// (PLOUF_GDN_HEAD_LAYOUTS), under its scanSuffix.
 constexpr bool layoutCompiled(const CompiledGdn &compiled) {
 #define GDN_LAYOUT(Suffix, KeyHeads, ValueHeads)                                      \
   if (compiled.shape.keyHeads == KeyHeads && compiled.shape.valueHeads == ValueHeads) \
     return compiled.scanSuffix == #Suffix;
-  SPLASH_GDN_HEAD_LAYOUTS(GDN_LAYOUT)
+  PLOUF_GDN_HEAD_LAYOUTS(GDN_LAYOUT)
 #undef GDN_LAYOUT
   return false;
 }
@@ -77,7 +77,7 @@ uint64_t valueWidth(const GdnShape &shape) { return uint64_t{shape.valueHeads} *
 // One layer's carried convolution rows and recurrent state, a head dimension
 // square per value head.
 uint64_t carriedBytes(const GdnShape &shape) {
-  return uint64_t{SPLASH_GDN_CONVOLUTION_TAPS - 1} * shape.convolutionDimension * 2;
+  return uint64_t{PLOUF_GDN_CONVOLUTION_TAPS - 1} * shape.convolutionDimension * 2;
 }
 uint64_t recurrentBytes(const GdnShape &shape, GdnStateFormat format) {
   return valueWidth(shape) * shape.headDimension * elementBytes(format);
@@ -104,7 +104,7 @@ uint64_t packedBytes(const GdnShape &shape, uint64_t rows) {
 // value head.
 void requireMixerWeights(const GdnShape &shape, const metal::MetalBuffer &convolution,
                          const metal::MetalBuffer &decay, const metal::MetalBuffer &timeBias) {
-  requireBytes(convolution, uint64_t{shape.convolutionDimension} * SPLASH_GDN_CONVOLUTION_TAPS * 2,
+  requireBytes(convolution, uint64_t{shape.convolutionDimension} * PLOUF_GDN_CONVOLUTION_TAPS * 2,
                "GDN convolution weight");
   requireBytes(decay, uint64_t{shape.valueHeads} * sizeof(float), "GDN decay weight");
   requireBytes(timeBias, uint64_t{shape.valueHeads} * 2, "GDN time bias");
@@ -127,13 +127,13 @@ uint64_t stateBytes(const GdnShape &shape, GdnStateStrides strides, uint32_t lay
 }
 
 // The state rows of a threadgroup of the scan in blocks: two simdgroups of
-// SPLASH_GDN_BLOCK_SCAN_STATE_ROWS (16) on the accelerators, four of
-// SPLASH_GDN_BLOCK_SCAN_ALU_STATE_ROWS (8) on the ALUs. There one of 16 takes
+// PLOUF_GDN_BLOCK_SCAN_STATE_ROWS (16) on the accelerators, four of
+// PLOUF_GDN_BLOCK_SCAN_ALU_STATE_ROWS (8) on the ALUs. There one of 16 takes
 // 2-4% longer over 2048 rows on a 12-core M6, a 16-core M5 Pro and a 32-core
 // M5 Max, and four as long as two within 1.2%.
 constexpr uint32_t kBlockStateRows = 32;
-static_assert(kBlockStateRows % SPLASH_GDN_BLOCK_SCAN_STATE_ROWS == 0 &&
-                  kBlockStateRows % SPLASH_GDN_BLOCK_SCAN_ALU_STATE_ROWS == 0,
+static_assert(kBlockStateRows % PLOUF_GDN_BLOCK_SCAN_STATE_ROWS == 0 &&
+                  kBlockStateRows % PLOUF_GDN_BLOCK_SCAN_ALU_STATE_ROWS == 0,
               "a threadgroup of the scan in blocks is whole simdgroups");
 
 // The blocks of a run of `rows` rows scanned in blocks, and where they go: the
@@ -145,9 +145,9 @@ struct BlockLayout final {
   uint64_t keyBytes, solutionBytes, scratchBytes;
 
   BlockLayout(const GdnShape &shape, uint32_t rows, bool accelerators)
-      : count((rows + SPLASH_GDN_BLOCK_ROWS - 1) / SPLASH_GDN_BLOCK_ROWS),
-        padded(accelerators && rows % SPLASH_GDN_BLOCK_ROWS != 0),
-        keyBytes(uint64_t{shape.keyHeads} * SPLASH_GDN_KEY_BLOCK_BYTES),
+      : count((rows + PLOUF_GDN_BLOCK_ROWS - 1) / PLOUF_GDN_BLOCK_ROWS),
+        padded(accelerators && rows % PLOUF_GDN_BLOCK_ROWS != 0),
+        keyBytes(uint64_t{shape.keyHeads} * PLOUF_GDN_KEY_BLOCK_BYTES),
         solutionBytes(uint64_t{count} * shape.valueHeads *
                       (accelerators ? sizeof(GDNBlockSolution) : sizeof(GDNBlockSolutionAlu))),
         scratchBytes(rows * valueWidth(shape) * 2) {}
@@ -259,14 +259,14 @@ void GDN::addPrefill(metal::CommandGraph &graph, const metal::MetalBackend &back
       graph.add(solve, {queries, keys, decay, beta, solutions}, params, {shape.keyHeads, blocks.count, 1},
                 {32 * (shape.valueHeads / shape.keyHeads), 1, 1});
       const uint32_t simdgroupRows =
-          plan.accelerators ? SPLASH_GDN_BLOCK_SCAN_STATE_ROWS : SPLASH_GDN_BLOCK_SCAN_ALU_STATE_ROWS;
+          plan.accelerators ? PLOUF_GDN_BLOCK_SCAN_STATE_ROWS : PLOUF_GDN_BLOCK_SCAN_ALU_STATE_ROWS;
       graph.add(scanBlocks, {queries, keys, values, solutions, recurrent, recurrentOut, recurrentRows}, params,
                 {uint64_t{shape.valueHeads} * shape.headDimension / kBlockStateRows, 1, 1},
                 {32 * kBlockStateRows / simdgroupRows, 1, 1});
     } else {
       graph.add(scan, {queries, keys, values, decay, beta, recurrent, recurrentOut, recurrentRows}, params,
-                {uint64_t{shape.valueHeads} * shape.headDimension / SPLASH_GDN_SCAN_STATE_ROWS, 1, 1},
-                {SPLASH_GDN_SCAN_THREADS, 1, 1});
+                {uint64_t{shape.valueHeads} * shape.headDimension / PLOUF_GDN_SCAN_STATE_ROWS, 1, 1},
+                {PLOUF_GDN_SCAN_THREADS, 1, 1});
     }
     if (index < captures.size() && captures[index].tokens == end) {
       if (codes)
@@ -289,9 +289,9 @@ PreparedInput GDN::addDecode(metal::CommandGraph &graph, GdnDecodeBuffers buffer
                              uint32_t simdgroups) {
   const uint32_t lanes = static_cast<uint32_t>(buffers.pendingPaths.size());
   // Each lane holds 1 to laneCap of the step's rows.
-  if (!lanes || lanes > SPLASH_MAXIMUM_BATCH_WIDTH || !state.valid() || !buffers.laneCap ||
-      buffers.laneCap > SPLASH_TARGET_VERIFY_ROWS || buffers.rows < lanes ||
-      (simdgroups != SPLASH_GDN_DECODE_SIMDGROUPS && simdgroups != 16))
+  if (!lanes || lanes > PLOUF_MAXIMUM_BATCH_WIDTH || !state.valid() || !buffers.laneCap ||
+      buffers.laneCap > PLOUF_TARGET_VERIFY_ROWS || buffers.rows < lanes ||
+      (simdgroups != PLOUF_GDN_DECODE_SIMDGROUPS && simdgroups != 16))
     throw std::invalid_argument("invalid GDN decode geometry");
   const CompiledGdn &kernel = compiledGdn(shape);
   GDNDecodeBatchParams params{headFlags(shape, order),
@@ -304,14 +304,14 @@ PreparedInput GDN::addDecode(metal::CommandGraph &graph, GdnDecodeBuffers buffer
   requireBytes(buffers.packed, packedBytes(shape, rows), "GDN packed");
   requireMixerWeights(shape, buffers.convolutionWeights, buffers.decayWeights, buffers.timeBias);
   requireBytes(buffers.hidden, uint64_t{rows} * valueWidth(shape) * 2, "GDN hidden");
-  requireBytes(buffers.tree, uint64_t{rows} * sizeof(SplashTreeRow), "GDN tree rows");
-  requireBytes(buffers.laneRows, uint64_t{lanes} * sizeof(SplashLaneRows), "GDN lane rows");
+  requireBytes(buffers.tree, uint64_t{rows} * sizeof(PloufTreeRow), "GDN tree rows");
+  requireBytes(buffers.laneRows, uint64_t{lanes} * sizeof(PloufLaneRows), "GDN lane rows");
   // A kernel holds every row of a lane's block and of its pending path.
   uint32_t most = buffers.laneCap;
   for (uint32_t lane = 0; lane < lanes; ++lane) {
     const uint32_t path = buffers.pendingPaths[lane];
     // A pending path holds rows of a step, its anchor's first.
-    if ((path && !(path & 1)) || path >> SPLASH_TARGET_VERIFY_ROWS)
+    if ((path && !(path & 1)) || path >> PLOUF_TARGET_VERIFY_ROWS)
       throw std::invalid_argument("invalid GDN decode tape");
     most = std::max(most, static_cast<uint32_t>(std::popcount(path)));
     params.pending_path[lane] = path;
@@ -335,7 +335,7 @@ PreparedInput GDN::addDecode(metal::CommandGraph &graph, GdnDecodeBuffers buffer
   const std::string name = std::string("verify_gdn_fused") + tableSuffix(input) + std::string(kernel.suffix);
   graph.add(stateKernel(normKernel(name, buffers.mixerNorm, shape.headDimension) + (simdgroups == 16 ? "_sg16" : ""),
                         state.format) +
-                (most > SPLASH_GDN_NARROW_ROWS ? "_r16" : ""),
+                (most > PLOUF_GDN_NARROW_ROWS ? "_r16" : ""),
             std::move(bindings), params, {shape.valueHeads, lanes, 1}, {32 * simdgroups, 1, 1});
   graph.addresses(buffers.states, true);
   if (!prepare) return {};
@@ -344,7 +344,7 @@ PreparedInput GDN::addDecode(metal::CommandGraph &graph, GdnDecodeBuffers buffer
 
 uint32_t GDN::decodeSimdgroups(const GdnShape &shape, uint32_t lanes, uint32_t cores,
                                uint32_t ownCoreSimdgroups) noexcept {
-  return uint64_t{shape.valueHeads} * lanes <= cores ? ownCoreSimdgroups : SPLASH_GDN_DECODE_SIMDGROUPS;
+  return uint64_t{shape.valueHeads} * lanes <= cores ? ownCoreSimdgroups : PLOUF_GDN_DECODE_SIMDGROUPS;
 }
 
 void GDN::addFold(metal::CommandGraph &graph, GdnFoldBuffers buffers, GdnShape shape,
@@ -353,7 +353,7 @@ void GDN::addFold(metal::CommandGraph &graph, GdnFoldBuffers buffers, GdnShape s
   const uint64_t codes = codesFolded
                              ? state_codec_layer_bytes(shape.valueHeads * shape.headDimension, shape.headDimension)
                              : state.recurrentLayerBytes;
-  if (!layers || !rows || rows > SPLASH_TARGET_VERIFY_ROWS || !state.valid() || codesLayerBytes < codes)
+  if (!layers || !rows || rows > PLOUF_TARGET_VERIFY_ROWS || !state.valid() || codesLayerBytes < codes)
     throw std::invalid_argument("invalid GDN fold geometry");
   const CompiledGdn &kernel = compiledGdn(shape);
   requireBytes(buffers.tape, uint64_t{layers} * gdnTapeLayerBytes(shape), "GDN tape");
@@ -371,7 +371,7 @@ void GDN::addFold(metal::CommandGraph &graph, GdnFoldBuffers buffers, GdnShape s
                         state.format),
             {std::move(buffers.state), std::move(buffers.fold), std::move(buffers.tape),
              std::move(buffers.retainedRows)},
-            params, {shape.valueHeads, layers, 1}, {32 * SPLASH_GDN_DECODE_SIMDGROUPS, 1, 1});
+            params, {shape.valueHeads, layers, 1}, {32 * PLOUF_GDN_DECODE_SIMDGROUPS, 1, 1});
 }
 
 uint64_t gdnTapeLayerBytes(const GdnShape &shape) noexcept {
@@ -380,4 +380,4 @@ uint64_t gdnTapeLayerBytes(const GdnShape &shape) noexcept {
                               shape.valueHeads);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

@@ -20,22 +20,22 @@
 #include <string>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::answeredStatus;
-using splash::test::Executor;
-using splash::test::hostMemory;
-using splash::test::idle;
-using splash::test::LoopFixture;
-using splash::test::rejects;
-using splash::test::releaseAnswer;
-using splash::test::request;
-using splash::test::require;
-using splash::test::runUntilIdle;
-using splash::test::Weights;
+using plouf::test::answeredStatus;
+using plouf::test::Executor;
+using plouf::test::hostMemory;
+using plouf::test::idle;
+using plouf::test::LoopFixture;
+using plouf::test::rejects;
+using plouf::test::releaseAnswer;
+using plouf::test::request;
+using plouf::test::require;
+using plouf::test::runUntilIdle;
+using plouf::test::Weights;
 
 // The error event the loop wrote for request `id`, if any.
 std::optional<protocol::ErrorEvent> errorOf(const LoopFixture &fixture, uint64_t id) {

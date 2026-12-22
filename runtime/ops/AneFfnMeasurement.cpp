@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::ops::ane_ffn {
+namespace plouf::ops::ane_ffn {
 namespace {
 
 // The layers time() and chunks() spread over the model; each of their
@@ -175,4 +175,4 @@ ChunkTimings Measurement::chunks(AneFfn::Shares shares) {
   return timings;
 }
 
-} // namespace splash::ops::ane_ffn
+} // namespace plouf::ops::ane_ffn

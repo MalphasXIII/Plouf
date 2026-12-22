@@ -638,7 +638,7 @@ class LoopAdapterTest(unittest.TestCase):
         self.assertIsNone(hub.loop_adapter_folder(None))
 
     def test_a_hub_loop_adapter_whose_download_fails_is_refused_by_its_kind(self):
-        """`splash serve --loop-adapter` fetches the adapter itself, as
+        """`plouf serve --loop-adapter` fetches the adapter itself, as
         `install/models.py prepare` does: a connection that drops mid-download
         is the same refusal on both, worded and classed by its kind, not an
         internal error with a traceback."""

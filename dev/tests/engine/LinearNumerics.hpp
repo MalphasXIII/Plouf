@@ -6,7 +6,7 @@
 #include <cstdint>
 
 // bf16 arithmetic shared by the kernel tests' CPU references.
-namespace splash::test {
+namespace plouf::test {
 
 inline float bf16ToFloat(uint16_t value) noexcept {
   return std::bit_cast<float>(uint32_t{value} << 16);
@@ -47,4 +47,4 @@ inline int int8Code(float x, const Int8Block &block) noexcept {
   return int(std::clamp(std::rint(x * block.inverse), -127.0f, 127.0f));
 }
 
-} // namespace splash::test
+} // namespace plouf::test

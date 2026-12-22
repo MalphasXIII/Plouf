@@ -29,7 +29,7 @@
 // rows per lane with its queries, and the production attention graph over
 // them, which writes the out-projection's rows; and the move of a block from
 // a page to a block cache that an attention reads through its locations.
-namespace splash::test {
+namespace plouf::test {
 
 // The target attention layer a fixture holds: its query and KV heads and
 // their width, its cache format, its value order (kv::Layout::
@@ -68,10 +68,10 @@ struct AttentionFixtureGeometry final {
 // the pool that holds their pages, and the one 16 KiB-aligned shared
 // allocation that holds the pool's extents and, after them, the tensors.
 struct AttentionFixturePlan final {
-  static constexpr uint32_t kMaximumLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
+  static constexpr uint32_t kMaximumLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
   static constexpr uint64_t kAlignment = 16 * 1024;
   // Sinks: an F32 per query head, which a geometry with learned sinks adds.
-  // Layout: each lane's rows of the command (SplashLaneRows,
+  // Layout: each lane's rows of the command (PloufLaneRows,
   // ops::AttentionRows), and Splits a decode step's splits as the device lists
   // them. Table0 is lane 0's page table; every other lane's follows it.
   enum class Tensor : uint32_t {
@@ -151,11 +151,11 @@ struct AttentionFixturePlan final {
     if (!pool.valid() ||
         geometry.layer >= geometry.poolLayers || !geometry.extentPages ||
         geometry.extentPages % pool.extentAlignmentPages() ||
-        geometry.extentPages > SPLASH_KV_PAGE_INDEX_MASK)
+        geometry.extentPages > PLOUF_KV_PAGE_INDEX_MASK)
       throw std::invalid_argument("attention fixture geometry is invalid");
     plan.stride = (rows + kv::kPageTokens - 1) / kv::kPageTokens * kv::kPageTokens;
     for (uint32_t lane = 0; lane < lanes; ++lane)
-      plan.size(table(lane), uint64_t{plan.pages[lane]} * sizeof(SplashKvPage));
+      plan.size(table(lane), uint64_t{plan.pages[lane]} * sizeof(PloufKvPage));
     plan.extents = (plan.poolPages + geometry.extentPages - 1) / geometry.extentPages;
     plan.poolBytes =
         uint64_t{plan.extents} * HostKvExtents::extentStride(pool, geometry.extentPages);
@@ -172,8 +172,8 @@ struct AttentionFixturePlan final {
     plan.size(Tensor::Partials, scratch.partialsBytes);
     plan.size(Tensor::Statistics, scratch.statisticsBytes);
     plan.size(Tensor::Sinks, uint64_t{shape.queryHeads} * sizeof(float));
-    plan.size(Tensor::Layout, uint64_t{kMaximumLanes} * sizeof(SplashLaneRows));
-    plan.size(Tensor::Splits, sizeof(SplashAttentionSplits));
+    plan.size(Tensor::Layout, uint64_t{kMaximumLanes} * sizeof(PloufLaneRows));
+    plan.size(Tensor::Splits, sizeof(PloufAttentionSplits));
     plan.bytes = aligned(plan.poolBytes);
     for (uint64_t size : plan.sizes) {
       const uint64_t allocation = aligned(size);
@@ -251,7 +251,7 @@ public:
   // fill.
   bool fill(const std::function<bool()> &stop = {}) {
     std::memset(base_.contents(), 0, plan_.bytes);
-    auto *layout = data<SplashLaneRows>(Tensor::Layout);
+    auto *layout = data<PloufLaneRows>(Tensor::Layout);
     for (uint32_t lane = 0, first = 0; lane < plan_.lanes; first += plan_.laneRows[lane++])
       layout[lane] = {first, plan_.laneRows[lane]};
     auto *queries = data<uint16_t>(Tensor::Queries);
@@ -271,8 +271,8 @@ public:
           };
           switch (plan_.shape.format) {
           case kv::Format::Int8: {
-            *scale(lane, SPLASH_KV_KEY_SCALES, head, token) = 0.006f;
-            *scale(lane, SPLASH_KV_VALUE_SCALES, head, token) = 0.007f;
+            *scale(lane, PLOUF_KV_KEY_SCALES, head, token) = 0.006f;
+            *scale(lane, PLOUF_KV_VALUE_SCALES, head, token) = 0.007f;
             auto *keys = keyRow<int8_t>(lane, head, token);
             for (uint32_t d = 0; d < dimensions; ++d) {
               keys[d] = key(d);
@@ -297,8 +297,8 @@ public:
             const auto row = [&](uint32_t tensor) {
               return q4::row(pages_, plan_.geometry.layer, tensor, page(lane, token), head, token % kv::kPageTokens);
             };
-            q4::Encoded(keys).store(row(SPLASH_KV_KEYS));
-            q4::Encoded(values).store(row(SPLASH_KV_VALUES));
+            q4::Encoded(keys).store(row(PLOUF_KV_KEYS));
+            q4::Encoded(values).store(row(PLOUF_KV_VALUES));
             break;
           }
           case kv::Format::Nvfp4: {
@@ -312,8 +312,8 @@ public:
               return pages_.row<uint8_t>(plan_.geometry.layer, tensor, page(lane, token), head,
                                          token % kv::kPageTokens);
             };
-            nvfp4::storeRow(keys, row(SPLASH_KV_KEYS), row(SPLASH_KV_KEY_SCALES));
-            nvfp4::storeRow(values, row(SPLASH_KV_VALUES), row(SPLASH_KV_VALUE_SCALES));
+            nvfp4::storeRow(keys, row(PLOUF_KV_KEYS), row(PLOUF_KV_KEY_SCALES));
+            nvfp4::storeRow(values, row(PLOUF_KV_VALUES), row(PLOUF_KV_VALUE_SCALES));
             break;
           }
           }
@@ -368,7 +368,7 @@ public:
   [[nodiscard]] std::vector<uint32_t> laneSplits(const ops::AttentionPlan &attention) const {
     std::vector<uint32_t> splits;
     for (uint32_t lane = 0; lane < plan_.lanes; ++lane)
-      splits.push_back(attention.stepSplits() ? data<SplashAttentionSplits>(Tensor::Splits)->split_count[lane]
+      splits.push_back(attention.stepSplits() ? data<PloufAttentionSplits>(Tensor::Splits)->split_count[lane]
                                               : attention.sequences()[lane].splits);
     return splits;
   }
@@ -402,21 +402,21 @@ public:
 
   // A lane's token in its page: one KV head's row of keys, one of its values
   // in the layout's value order, and its scale of keys or values
-  // (SPLASH_KV_KEY_SCALES or SPLASH_KV_VALUE_SCALES), INT8 only.
+  // (PLOUF_KV_KEY_SCALES or PLOUF_KV_VALUE_SCALES), INT8 only.
   template <typename T>
   [[nodiscard]] T *keyRow(uint32_t lane, uint32_t head, uint32_t token) const {
-    return slab<T>(lane, SPLASH_KV_KEYS, token) +
-           splash_kv_key_element(head, token % kv::kPageTokens, 0, plan_.shape.headDimension);
+    return slab<T>(lane, PLOUF_KV_KEYS, token) +
+           plouf_kv_key_element(head, token % kv::kPageTokens, 0, plan_.shape.headDimension);
   }
   template <typename T>
   [[nodiscard]] T *valueOf(uint32_t lane, uint32_t head, uint32_t token, uint32_t dimension) const {
-    return slab<T>(lane, SPLASH_KV_VALUES, token) +
+    return slab<T>(lane, PLOUF_KV_VALUES, token) +
            pages_.valueElement(head, token % kv::kPageTokens, dimension);
   }
   [[nodiscard]] float *scale(uint32_t lane, uint32_t tensor, uint32_t head,
                              uint32_t token) const {
     return slab<float>(lane, tensor, token) +
-           splash_kv_scale_element(head, token % kv::kPageTokens);
+           plouf_kv_scale_element(head, token % kv::kPageTokens);
   }
   // The pool's extents, and the page of a lane's token in them.
   [[nodiscard]] const HostKvExtents &pool() const noexcept { return pages_; }
@@ -439,13 +439,13 @@ private:
   AttentionFixturePlan plan_;
   metal::MetalBuffer base_;
   HostKvExtents pages_;
-  SplashKvLayer layer_;
+  PloufKvLayer layer_;
   std::array<metal::MetalBuffer, static_cast<size_t>(Tensor::Count)> buffers_{};
   std::array<std::vector<uint32_t>, AttentionFixturePlan::kMaximumLanes> pageIds_;
   ops::LaneTable tables_;
 };
 
-// Moves one block of SPLASH_ATTENTION_BLOCK_TOKENS tokens of layer `layer`,
+// Moves one block of PLOUF_ATTENTION_BLOCK_TOKENS tokens of layer `layer`,
 // every KV head's keys, values and their scales, where its format has them, from place
 // fromPlace of page fromPage of `from` to place toPlace of page toPage of
 // `to`: extents of `layout`, whose values are token-major, so that a head's
@@ -457,11 +457,11 @@ inline void moveBlock(kv::Layout layout, uint32_t layer, const HostKvExtents &fr
                       uint32_t fromPlace, const HostKvExtents &to, uint32_t toPage, uint32_t toPlace) {
   if (!layout.valuesTokenMajor)
     throw std::invalid_argument("a block of values in dimension order is not one run");
-  constexpr uint32_t tokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+  constexpr uint32_t tokens = PLOUF_ATTENTION_BLOCK_TOKENS;
   // A block's tokens are a run of their rows in every tensor
   // (HostKvExtents::row).
   for (uint32_t head = 0; head < layout.kvHeads; ++head)
-    for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor) {
+    for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor) {
       const uint64_t bytes = uint64_t{tokens} * (tensor % 2 ? layout.scaleBytesPerTokenHead() : layout.dataBytesPerTokenHead());
       if (!bytes) continue;
       std::byte *moved = from.row<std::byte>(layer, tensor, fromPage, head, fromPlace * tokens);
@@ -470,4 +470,4 @@ inline void moveBlock(kv::Layout layout, uint32_t layer, const HostKvExtents &fr
     }
 }
 
-} // namespace splash::test
+} // namespace plouf::test

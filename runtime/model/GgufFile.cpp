@@ -8,7 +8,7 @@
 #include <cstring>
 #include <limits>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 enum ValueType : uint32_t {
@@ -409,4 +409,4 @@ void OpenGguf::checkUnchanged() const {
   for (const WeightSource &source : sources_) source.checkUnchanged();
 }
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -8,7 +8,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::kv {
+namespace plouf::kv {
 
 PageStorage::PageStorage(metal::MetalBackend &backend,
     metal::AllocationAdmission admitAllocation, Layout layout,
@@ -23,10 +23,10 @@ PageStorage::PageStorage(metal::MetalBackend &backend,
         throw std::invalid_argument("KV page storage layout is invalid");
     }
     // Page entries carry the index in an extent in their low bits, and
-    // SplashKvLayer places a layer's region with a 32-bit offset, so an
+    // PloufKvLayer places a layer's region with a 32-bit offset, so an
     // extent stays below 4 GiB.
     if (!extentPages_ || extentPages_ % layout_.extentAlignmentPages() ||
-        extentPages_ > SPLASH_KV_PAGE_INDEX_MASK ||
+        extentPages_ > PLOUF_KV_PAGE_INDEX_MASK ||
         extentBytes() > std::numeric_limits<uint32_t>::max() ||
         extentBytes() > backend_.capabilities().maxBufferLengthBytes) {
         throw std::invalid_argument("KV extent geometry is invalid");
@@ -35,12 +35,12 @@ PageStorage::PageStorage(metal::MetalBackend &backend,
         throw std::invalid_argument(
             "KV page pool is not a whole number of extents");
     }
-    // splash_kv_offset places an extent's slot regions one after another;
+    // plouf_kv_offset places an extent's slot regions one after another;
     // a layer's is its slot on the page of its block that holds it.
     regionLayers_.resize(layout_.attentionLayers);
     for (uint32_t layer = 0; layer < layout_.attentionLayers; ++layer) {
         const Layout physical = layout_.forLayer(layer);
-        layers_.push_back(splash_kv_layer(layerExtentPages(), static_cast<uint32_t>(physical.dataBytesPerLayerPage()),
+        layers_.push_back(plouf_kv_layer(layerExtentPages(), static_cast<uint32_t>(physical.dataBytesPerLayerPage()),
                                           static_cast<uint32_t>(physical.scaleBytesPerLayerPage()), layout_.slot(layer)));
         regionLayers_[layout_.region(layer)] = layer;
     }
@@ -93,7 +93,7 @@ metal::AllocationResult PageStorage::allocateExtent(uint32_t extent, PageForm fo
         metal::MetalBuffer allocated = backend_.allocateBuffer(
             bytes, metal::BufferStorage::Shared,
             label + std::to_string(extent * extentPages_), metal::BufferReach::Addressed);
-        if (allocated.gpuAddress() & SPLASH_KV_PAGE_INDEX_MASK) {
+        if (allocated.gpuAddress() & PLOUF_KV_PAGE_INDEX_MASK) {
             throw std::logic_error(
                 "KV extent address leaves no room for the page index");
         }
@@ -173,8 +173,8 @@ PageForm PageStorage::form(uint32_t page) const { return allocatedExtent(page).f
 template <class Entry>
 void PageStorage::writeTable(std::span<const uint32_t> pages, uint32_t first,
                              const metal::MetalBuffer &table, Entry entry) const {
-    auto *entries = static_cast<SplashKvPage *>(table.contents());
-    if (!entries || table.sizeBytes() / sizeof(SplashKvPage) < pages.size()) {
+    auto *entries = static_cast<PloufKvPage *>(table.contents());
+    if (!entries || table.sizeBytes() / sizeof(PloufKvPage) < pages.size()) {
         throw std::logic_error(
             "KV page table is not CPU-visible or too small for its entries");
     }
@@ -188,12 +188,12 @@ void PageStorage::writeTable(std::span<const uint32_t> pages, uint32_t first,
     for (size_t index = 0; index < pages.size(); ++index) {
         const uint32_t page = pages[index];
         if (page == kAbsentPage) {
-            if (index >= first) entries[index] = SPLASH_KV_PAGE_ABSENT;
+            if (index >= first) entries[index] = PLOUF_KV_PAGE_ABSENT;
             continue;
         }
         const Extent &extent = allocatedExtent(page);
         if (index >= first) entries[index] = entry(extent, page % extentPages_);
-        if (entries[index] == SPLASH_KV_PAGE_ABSENT) continue;
+        if (entries[index] == PLOUF_KV_PAGE_ABSENT) continue;
         if (reachedExtents.empty() || reachedExtents.back() != page / extentPages_)
             reachedExtents.push_back(page / extentPages_);
     }
@@ -211,8 +211,8 @@ void PageStorage::writeEntries(std::span<const uint32_t> pages,
                                const metal::MetalBuffer &table) const {
     writeTable(pages, first, table, [this](const Extent &extent, uint32_t index) {
         if (layout_.mixed()) return extent.address + index * layout_.bytesPerModelPage();
-        return extent.form == PageForm::Index ? SPLASH_KV_PAGE_ABSENT
-                                              : splash_kv_page_entry(extent.address, index);
+        return extent.form == PageForm::Index ? PLOUF_KV_PAGE_ABSENT
+                                              : plouf_kv_page_entry(extent.address, index);
     });
 }
 
@@ -222,7 +222,7 @@ void PageStorage::writeIndexEntries(std::span<const uint32_t> pages,
     if (!layout_.indexDimension)
         throw std::logic_error("KV pages of a layout without an index have no index entries");
     writeTable(pages, first, table, [this](const Extent &extent, uint32_t index) {
-        return splash_kv_page_entry(extent.address + indexPlaneOffset(extent.form), index);
+        return plouf_kv_page_entry(extent.address + indexPlaneOffset(extent.form), index);
     });
 }
 
@@ -282,9 +282,9 @@ std::array<std::span<std::byte>, 4> PageStorage::slotSpans(uint32_t page, uint32
         index = 0;
     }
     std::array<std::span<std::byte>, 4> result;
-    for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor) {
-        result[tensor] = {contents + splash_kv_offset(layerExtentPages(), data, scale, slot, tensor, index),
-                          splash_kv_page_bytes(data, scale, tensor)};
+    for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor) {
+        result[tensor] = {contents + plouf_kv_offset(layerExtentPages(), data, scale, slot, tensor, index),
+                          plouf_kv_page_bytes(data, scale, tensor)};
     }
     return result;
 }
@@ -302,4 +302,4 @@ std::vector<std::span<std::byte>> PageStorage::indexSpans(uint32_t page) const {
     return result;
 }
 
-}  // namespace splash::kv
+}  // namespace plouf::kv

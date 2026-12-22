@@ -18,7 +18,7 @@
 #include <string>
 #include <string_view>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // The instance of kernel `name` that writes `destination`: a plain decode
 // kernel's fp32 instance is "<name>_f32".
@@ -710,4 +710,4 @@ private:
   std::shared_ptr<Int8PathsTaken> taken_;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

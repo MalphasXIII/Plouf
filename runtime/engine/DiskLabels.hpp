@@ -12,12 +12,12 @@
 #include <type_traits>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // What a persistent tier's record keeps with a slot, so that the next
 // process can put the slot back where it was: a KV block with its key and
 // parent, or a state with its block. Both carry the recency of their copy.
-// Labels are stored as this host lays them out; Splash runs on
+// Labels are stored as this host lays them out; Plouf runs on
 // little-endian arm64 only.
 struct KvBlockLabel final {
   uint64_t id = 0;
@@ -90,4 +90,4 @@ struct KvSlotLabel final {
   return label;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

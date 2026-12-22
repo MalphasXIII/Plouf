@@ -22,7 +22,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 using Element = ane::Surface::Element;
@@ -1022,4 +1022,4 @@ double AneFfn::verify(std::span<const SwiGluProjections> layers, const PrefillFf
   return worst;
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

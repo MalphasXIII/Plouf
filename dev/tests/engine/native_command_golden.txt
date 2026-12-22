@@ -1,5 +1,5 @@
 # serve-native command lines both sides must agree on, as
-# "<name> | <splash serve options> | <arguments after MODEL_DIRECTORY>" lines.
+# "<name> | <plouf serve options> | <arguments after MODEL_DIRECTORY>" lines.
 # A line whose name starts with relaunch is a relaunch's, after a first engine
 # that served 61433 tokens of context; one whose name starts with video is a
 # family's whose server takes video, Muse Glimmer's.

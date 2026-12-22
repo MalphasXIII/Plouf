@@ -27,7 +27,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace splash::model {
+namespace plouf::model {
 
 // The share of its slots a streamed size's floor holds where the model's
 // plan sets no other (ExpertStoreOptions::floorShare).
@@ -150,4 +150,4 @@ struct ExpertSlotGroup final {
   return {slots, slots, slots, 1, 1};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

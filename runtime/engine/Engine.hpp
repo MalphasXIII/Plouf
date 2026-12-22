@@ -22,7 +22,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // Prefill checkpoints sit at multiples of this many tokens
 // (plannedCheckpoints) by default: two draft windows balance recovery
@@ -1523,4 +1523,4 @@ private:
   EngineVictims victims_{*this};
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

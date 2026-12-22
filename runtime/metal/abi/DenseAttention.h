@@ -12,14 +12,14 @@
 // (four simdgroups whose softmax gives each row four lanes; a static_assert
 // in shared/dense_attention.metal ties the two together), and the keys of
 // one key tile, which a threadgroup reads whole.
-#define SPLASH_DENSE_ATTENTION_ROWS 32u
-#define SPLASH_DENSE_ATTENTION_THREADS 128u
-#define SPLASH_DENSE_ATTENTION_KEYS 128u
+#define PLOUF_DENSE_ATTENTION_ROWS 32u
+#define PLOUF_DENSE_ATTENTION_THREADS 128u
+#define PLOUF_DENSE_ATTENTION_KEYS 128u
 
 // Queries and keys hold each head's dimensions padded with zeros to a
 // multiple of 16, the K extent a matmul takes; the zeros add nothing to the
 // dot products. Values and the output hold the dimensions alone.
-inline constexpr uint32_t splash_dense_attention_padded(uint32_t dimensions) {
+inline constexpr uint32_t plouf_dense_attention_padded(uint32_t dimensions) {
   return (dimensions + 15u) / 16u * 16u;
 }
 

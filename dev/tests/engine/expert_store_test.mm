@@ -106,28 +106,28 @@ extern "C" ssize_t pread(int descriptor, void *buffer, size_t bytes, off_t offse
 
 namespace {
 
-using splash::metal::AllocationFailure;
-using splash::metal::AllocationResult;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBackendError;
-using splash::metal::MetalBuffer;
-using splash::model::ExpertStore;
-using splash::model::ExpertStoreOptions;
-using splash::model::ExpertStoreStats;
-using splash::model::StreamedBlocks;
-using splash::ops::BlockExpertProjection;
-using splash::ops::BlockMoeWeights;
-using splash::ops::MoE;
-using splash::ops::MoeConfig;
-using splash::ops::MoeExpertTile;
-using splash::ops::MoeLoadPart;
-using splash::ops::MoePlan;
-using splash::ops::MoeScratch;
-using splash::ops::MoeShape;
-using splash::ops::QuantizedSegment;
-using splash::test::MethodReplacement;
-using splash::test::require;
+using plouf::metal::AllocationFailure;
+using plouf::metal::AllocationResult;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBackendError;
+using plouf::metal::MetalBuffer;
+using plouf::model::ExpertStore;
+using plouf::model::ExpertStoreOptions;
+using plouf::model::ExpertStoreStats;
+using plouf::model::StreamedBlocks;
+using plouf::ops::BlockExpertProjection;
+using plouf::ops::BlockMoeWeights;
+using plouf::ops::MoE;
+using plouf::ops::MoeConfig;
+using plouf::ops::MoeExpertTile;
+using plouf::ops::MoeLoadPart;
+using plouf::ops::MoePlan;
+using plouf::ops::MoeScratch;
+using plouf::ops::MoeShape;
+using plouf::ops::QuantizedSegment;
+using plouf::test::MethodReplacement;
+using plouf::test::require;
 using namespace gguf_reference;
 using namespace moe_fixture;
 
@@ -143,7 +143,7 @@ constexpr MoeShape kShapes[] = {{1024, 16, 4, 512},
                                  .experts = 256,
                                  .expertsPerToken = 6,
                                  .expertIntermediateSize = 512,
-                                 .router = splash::ops::MoeRouter::SigmoidNormalized,
+                                 .router = plouf::ops::MoeRouter::SigmoidNormalized,
                                  .sharedSlices = 2,
                                  .sharedGate = false}};
 
@@ -160,7 +160,7 @@ constexpr MoeShape kFlashNextExperts{2560, 16, 4, 640};
 constexpr uint64_t kSpareBytes = 4096;
 
 // The rows of a decode lane's verify block.
-constexpr uint32_t kLaneRows = splash::model::ExecutionLimits::targetVerifyRows;
+constexpr uint32_t kLaneRows = plouf::model::ExecutionLimits::targetVerifyRows;
 
 // A step a block runs: the plan of its rows and, of a decode step, its
 // lanes, whose rows (ops::MoeBuffers::lanes), which alone route, make its
@@ -169,7 +169,7 @@ struct StepPlan final {
   MoePlan plan;
   uint32_t lanes = 0;
   // Each lane's rows of the step.
-  std::array<SplashLaneRows, splash::model::ExecutionLimits::maximumBatchWidth> blocks{};
+  std::array<PloufLaneRows, plouf::model::ExecutionLimits::maximumBatchWidth> blocks{};
 };
 
 // A decode step of `lanes` lanes of `laneRows` rows each, on 8-row tiles.
@@ -200,7 +200,7 @@ StepPlan prefillStep(const MoeShape &shape, uint32_t rows) {
 // it is.
 StepPlan streamedStep(const MetalBackend &backend, const Model &m, const StepPlan &step, uint8_t downColumnTiles) {
   if (step.lanes ||
-      splash::ops::KernelCalibration::of(backend.capabilities()).matmulLanes != splash::ops::MatmulLanes::Quads)
+      plouf::ops::KernelCalibration::of(backend.capabilities()).matmulLanes != plouf::ops::MatmulLanes::Quads)
     return step;
   return {MoE::plan(m.shape, step.plan.rows(),
                     {.expertTile = MoeExpertTile::M32, .matrixTile = true, .downColumnTiles = downColumnTiles})};
@@ -213,7 +213,7 @@ StepPlan residentStep(const MetalBackend &backend, const Model &m, const StepPla
 }
 // Block `block`'s down column tiles: one in the first's threadgroups, several
 // in the second's.
-constexpr uint8_t downColumnTiles(uint32_t block) { return block ? splash::ops::kMoeDownColumnTiles : uint8_t{1}; }
+constexpr uint8_t downColumnTiles(uint32_t block) { return block ? plouf::ops::kMoeDownColumnTiles : uint8_t{1}; }
 
 // A model's routed experts' native rows written to `file`, gate, up and down
 // back to back as a GGUF holds them, and the two blocks of them a store
@@ -285,13 +285,13 @@ struct ExpertFile {
         bytes.insert(bytes.end(), planes[p][plane].begin(), planes[p][plane].end());
       }
     }
-    splash::test::writeFile(path, bytes);
-    source = std::make_shared<splash::model::WeightSource>(path);
-    splash::model::gguf::StreamedExperts experts;
+    plouf::test::writeFile(path, bytes);
+    source = std::make_shared<plouf::model::WeightSource>(path);
+    plouf::model::gguf::StreamedExperts experts;
     for (size_t p = 0; p < 3; ++p) {
       const Tensor &t = m.routed[p];
       const Fmt f = m.formats[p];
-      splash::model::gguf::Repack &repack = experts.projections[p];
+      plouf::model::gguf::Repack &repack = experts.projections[p];
       repack.format = f;
       repack.rows = t.rows;
       repack.columns = t.columns;
@@ -323,8 +323,8 @@ struct ExpertFile {
   ExpertFile &operator=(const ExpertFile &) = delete;
 
   std::filesystem::path path;
-  std::shared_ptr<splash::model::WeightSource> source;
-  std::array<std::array<splash::model::SourceTensor, 3>, 3> tensors;
+  std::shared_ptr<plouf::model::WeightSource> source;
+  std::array<std::array<plouf::model::SourceTensor, 3>, 3> tensors;
   StreamedBlocks blocks;
 };
 
@@ -334,17 +334,17 @@ struct ExpertFile {
 uint64_t arenaBytes(const Model &m, uint64_t slots) {
   uint64_t bytes = 0;
   for (size_t p = 0; p < 3; ++p) {
-    const splash::model::GgufPlaneBytes planes = splash::model::ggufPlaneBytes(
+    const plouf::model::GgufPlaneBytes planes = plouf::model::ggufPlaneBytes(
         kQuantFormats[m.formats[p]], m.routed[p].rows / m.shape.experts, m.routed[p].columns);
     for (const uint64_t plane : {planes.plane0, planes.plane1, planes.meta})
-      bytes += splash::model::alignWeightOffset(slots * plane);
+      bytes += plouf::model::alignWeightOffset(slots * plane);
   }
   return bytes;
 }
 
 // The readers every store of the test reads on.
-const std::shared_ptr<splash::model::SsdReaders> &readers() {
-  static const auto shared = std::make_shared<splash::model::SsdReaders>(splash::model::kSsdReaders);
+const std::shared_ptr<plouf::model::SsdReaders> &readers() {
+  static const auto shared = std::make_shared<plouf::model::SsdReaders>(plouf::model::kSsdReaders);
   return shared;
 }
 
@@ -408,7 +408,7 @@ void splitFloorFileCache(MetalBackend &backend, const std::filesystem::path &dir
 // every slot start from it.
 void growToCap(ExpertStore &store) {
   while (store.stats().growUnitBytes)
-    require(static_cast<bool>(store.growTowardCap(splash::test::admitAll)), "a store's growth to its cap was refused");
+    require(static_cast<bool>(store.growTowardCap(plouf::test::admitAll)), "a store's growth to its cap was refused");
 }
 
 // Whether a load of `rows` rows is a long chunk's (ExpertStore.cpp's
@@ -445,7 +445,7 @@ void freshRows(MetalBackend &backend, Buffers &b, const MoeShape &shape, std::mt
 void verifyLanes(MetalBackend &backend, Buffers &b, const StepPlan &step) {
   b.moe.lanes = step.lanes;
   b.moe.laneRows =
-      step.lanes ? upload(backend, step.blocks.data(), step.blocks.size() * sizeof(SplashLaneRows), "lane-rows")
+      step.lanes ? upload(backend, step.blocks.data(), step.blocks.size() * sizeof(PloufLaneRows), "lane-rows")
                  : MetalBuffer{};
 }
 
@@ -458,7 +458,7 @@ std::vector<uint16_t> runWeights(MetalBackend &backend, const BlockMoeWeights &w
   std::memset(b.moe.output.contents(), 0, b.moe.output.sizeBytes());
   verifyLanes(backend, b, step);
   CommandGraph graph;
-  splash::test::addMoeStep(graph, b.moe, weights, plan);
+  plouf::test::addMoeStep(graph, b.moe, weights, plan);
   static_cast<void>(backend.submitCommandAsync(graph.command()).wait());
   const auto *output = static_cast<const uint16_t *>(b.moe.output.contents());
   return {output, output + uint64_t{plan.rows()} * plan.shape().hiddenSize};
@@ -467,7 +467,7 @@ std::vector<uint16_t> runWeights(MetalBackend &backend, const BlockMoeWeights &w
 // The chunk of `chunks` that holds `slot`, and the slot's place in it: the
 // floor chunk below floorSlots, an elastic chunk from it on
 // (metal/abi/MoE.h).
-std::pair<uint32_t, uint32_t> chunkOf(const splash::ops::ExpertChunks &chunks, uint32_t slot) {
+std::pair<uint32_t, uint32_t> chunkOf(const plouf::ops::ExpertChunks &chunks, uint32_t slot) {
   if (slot < chunks.floorSlots()) return {0, slot};
   const uint32_t elastic = slot - chunks.floorSlots();
   return {1 + elastic / chunks.chunkSlots(), elastic % chunks.chunkSlots()};
@@ -482,7 +482,7 @@ bool slotsHoldTheirExperts(const Model &m, const BlockMoeWeights &streamed, cons
   const auto *table = static_cast<const uint32_t *>(streamed.slotTable.contents());
   const std::vector<MetalBuffer> &chunks = *streamed.chunks.planes();
   const BlockExpertProjection *resident[] = {&m.weights.gate, &m.weights.up, &m.weights.down};
-  const auto *lanes = b.moe.lanes ? static_cast<const SplashLaneRows *>(b.moe.laneRows.contents()) : nullptr;
+  const auto *lanes = b.moe.lanes ? static_cast<const PloufLaneRows *>(b.moe.laneRows.contents()) : nullptr;
   const auto routed = [&](uint64_t row) {
     bool laid = !lanes;
     for (uint32_t lane = 0; lane < b.moe.lanes; ++lane)
@@ -496,8 +496,8 @@ bool slotsHoldTheirExperts(const Model &m, const BlockMoeWeights &streamed, cons
     for (size_t p = 0; p < 3; ++p) {
       const QuantizedSegment &experts = resident[p]->routed;
       const uint64_t rows = experts.outputSize / m.shape.experts;
-      const splash::model::GgufPlaneBytes planes =
-          splash::model::ggufPlaneBytes(kQuantFormats[experts.formatId], rows, experts.inputSize);
+      const plouf::model::GgufPlaneBytes planes =
+          plouf::model::ggufPlaneBytes(kQuantFormats[experts.formatId], rows, experts.inputSize);
       const MetalBuffer *want[] = {&experts.plane0, &experts.plane1, &experts.meta};
       const uint64_t bytes[] = {planes.plane0, planes.plane1, planes.meta};
       for (size_t plane = 0; plane < 3; ++plane) {
@@ -590,9 +590,9 @@ int streamedExperts(MetalBackend &backend, const MoeShape &shape, const std::fil
     // Every projection is read from the file as it stores it, an MLX
     // format's planes or native rows, none built on the CPU: the store reads
     // a projection as stored where one of these finds it so (ExpertStore.cpp).
-    for (const splash::model::gguf::StreamedExperts &experts : file.blocks.blocks)
-      for (const splash::model::gguf::Repack &repack : experts.projections)
-        if (!splash::model::storedPlanes(repack) && !splash::model::storedRepackRows(repack, 0, repack.rows)) {
+    for (const plouf::model::gguf::StreamedExperts &experts : file.blocks.blocks)
+      for (const plouf::model::gguf::Repack &repack : experts.projections)
+        if (!plouf::model::storedPlanes(repack) && !plouf::model::storedRepackRows(repack, 0, repack.rows)) {
           printf("  %s: a projection's experts are not read as the file stores them FAIL\n", formats.c_str());
           ++failures;
         }
@@ -889,7 +889,7 @@ int streamedLoneBlockSize(MetalBackend &backend, const MoeShape &shape, const st
   ExpertStoreOptions options =
       storeOptions(arenaBytes(trunk, trunkSlots) + arenaBytes(head, shape.experts) + kSpareBytes, blocks, shape);
   options.bufferBytes = arenaBytes(head, shape.experts) - 1;
-  splash::test::rejects([&] { ExpertStore refused(backend, blocks, shape, options); },
+  plouf::test::rejects([&] { ExpertStore refused(backend, blocks, shape, options); },
                         "more than the device's largest buffer",
                         "a size of one block larger than the largest buffer was taken");
   ++options.bufferBytes;
@@ -901,7 +901,7 @@ int streamedLoneBlockSize(MetalBackend &backend, const MoeShape &shape, const st
   for (uint32_t block = 0; block < 3; ++block) store.bind(block, streamed[block]);
   require(streamed[0].stream && streamed[1].stream && !streamed[2].stream,
           "a block of a size of one block streams, or a streamed block does not");
-  const splash::ops::ExpertChunks &lone = streamed[2].chunks;
+  const plouf::ops::ExpertChunks &lone = streamed[2].chunks;
   require(lone.planes()->size() == MOE_EXPERT_CHUNK_ADDRESSES && lone.floorSlots() == shape.experts,
           "a size of one block is not its floor chunk alone");
   const StepPlan chunk = prefillStep(shape, kRaggedChunkRows);
@@ -916,7 +916,7 @@ int streamedLoneBlockSize(MetalBackend &backend, const MoeShape &shape, const st
   for (const Step &step : steps) {
     if (step.restores) {
       store.release();
-      require(store.restore(splash::test::admitAll) && store.stats().resident == shape.experts,
+      require(store.restore(plouf::test::admitAll) && store.stats().resident == shape.experts,
               "a restored store does not hold every expert of a size of one block");
     }
     const Model &m = step.block == 2 ? head : trunk;
@@ -967,8 +967,8 @@ int streamedRounds(MetalBackend &backend, const MoeShape &shape, const std::file
   std::array<BlockMoeWeights, 2> streamed{m.weights, m.weights};
   for (uint32_t block = 0; block < 2; ++block) store.bind(block, streamed[block]);
   const StepPlan decode = decodeStep(shape, 1);
-  constexpr uint32_t kLanes = splash::model::ExecutionLimits::maximumBatchWidth;
-  const StepPlan wideDecode = decodeStep(shape, kLanes, splash::model::ExecutionLimits::stepRows(kLanes) / kLanes);
+  constexpr uint32_t kLanes = plouf::model::ExecutionLimits::maximumBatchWidth;
+  const StepPlan wideDecode = decodeStep(shape, kLanes, plouf::model::ExecutionLimits::stepRows(kLanes) / kLanes);
   const StepPlan chunk = prefillStep(shape, kRaggedChunkRows);
   int failures = 0;
   const struct Step {
@@ -983,7 +983,7 @@ int streamedRounds(MetalBackend &backend, const MoeShape &shape, const std::file
   for (const Step &step : steps) {
     if (step.releases) {
       store.release();
-      require(store.restore(splash::test::admitAll), "the store was not restored");
+      require(store.restore(plouf::test::admitAll), "the store was not restored");
     }
     const StepPlan &plan = step.plan;
     if (step.reads) {
@@ -1185,7 +1185,7 @@ int streamedChunks(MetalBackend &backend, const MoeShape &shape, const std::file
   growToCap(store);
   std::array<BlockMoeWeights, 2> streamed{m.weights, m.weights};
   for (uint32_t block = 0; block < 2; ++block) store.bind(block, streamed[block]);
-  const splash::ops::ExpertChunks &chunks = streamed[0].chunks;
+  const plouf::ops::ExpertChunks &chunks = streamed[0].chunks;
   const uint64_t count = chunks.planes()->size() / MOE_EXPERT_CHUNK_ADDRESSES;
   const uint64_t floorSlots = chunks.floorSlots(), chunkSlots = chunks.chunkSlots();
   const uint64_t elastic = slots > floorSlots ? slots - floorSlots : 0;
@@ -1212,9 +1212,9 @@ int streamedChunks(MetalBackend &backend, const MoeShape &shape, const std::file
     if (restored) {
       // The restore takes the floor chunk back; regrows take the rest.
       store.release();
-      require(store.restore(splash::test::admitAll), "the chunked store did not restore");
+      require(store.restore(plouf::test::admitAll), "the chunked store did not restore");
       while (store.stats().growUnitBytes)
-        require(static_cast<bool>(store.growTowardCap(splash::test::admitAll)), "a regrow after a restore was refused");
+        require(static_cast<bool>(store.growTowardCap(plouf::test::admitAll)), "a regrow after a restore was refused");
     }
     for (const StepPlan &plan : plans)
       for (uint32_t block = 0; block < 2; ++block) {
@@ -1279,7 +1279,7 @@ int streamedElastic(MetalBackend &backend, const MoeShape &shape, const std::fil
   growToCap(store);
   std::array<BlockMoeWeights, 2> streamed{m.weights, m.weights};
   for (uint32_t block = 0; block < 2; ++block) store.bind(block, streamed[block]);
-  const splash::ops::ExpertChunks &chunks = streamed[0].chunks;
+  const plouf::ops::ExpertChunks &chunks = streamed[0].chunks;
   const uint32_t capChunks = chunks.chunks();
   const uint64_t floorSlots = chunks.floorSlots(), chunkSlots = chunks.chunkSlots();
   // The slots the first `live` chunks hold.
@@ -1432,7 +1432,7 @@ int streamedElastic(MetalBackend &backend, const MoeShape &shape, const std::fil
          " admissions, not the floor and the staging alone after one, the next chunk to grow");
   requireLists(1, "after a restore");
   for (live = 1; live < capChunks && store.stats().growUnitBytes; ++live)
-    if (!store.growTowardCap(splash::test::admitAll) || store.stats().chunks != live + 1)
+    if (!store.growTowardCap(plouf::test::admitAll) || store.stats().chunks != live + 1)
       fail("a regrow after a restore did not take the next chunk");
   stats = store.stats();
   if (live != capChunks || stats.slots != slots || stats.arenaBytes + fixed != stats.capBytes)
@@ -1461,7 +1461,7 @@ int streamedElastic(MetalBackend &backend, const MoeShape &shape, const std::fil
   for (uint64_t bytes; live < capChunks && (bytes = store.stats().growUnitBytes) != 0;) {
     const ExpertStoreStats before = store.stats();
     const std::string when = "after a regrow to " + std::to_string(++live);
-    if (!store.growTowardCap(splash::test::admitAll)) fail(when + ": refused under an admission of all");
+    if (!store.growTowardCap(plouf::test::admitAll)) fail(when + ": refused under an admission of all");
     stats = store.stats();
     if (bytes != arenaBytes(m, slotsOf(live) - slotsOf(live - 1)) || stats.chunks != live ||
         stats.slots != slotsOf(live) || stats.arenaBytes != before.arenaBytes + bytes ||
@@ -1472,7 +1472,7 @@ int streamedElastic(MetalBackend &backend, const MoeShape &shape, const std::fil
     run(when);
   }
   stats = store.stats();
-  if (live != capChunks || store.stats().growUnitBytes || !store.growTowardCap(splash::test::admitAll) ||
+  if (live != capChunks || store.stats().growUnitBytes || !store.growTowardCap(plouf::test::admitAll) ||
       store.stats().regrows != stats.regrows)
     fail("at the cap: " + std::to_string(live) + " chunks, or a regrow took one more");
   // Critical pressure gives every chunk above the floor back at once.
@@ -1513,7 +1513,7 @@ int streamedPool(MetalBackend &backend, const MoeShape &shape, const std::filesy
   growToCap(store);
   std::array<BlockMoeWeights, 2> streamed{m.weights, m.weights};
   for (uint32_t block = 0; block < 2; ++block) store.bind(block, streamed[block]);
-  splash::model::ExpertStorePool pool(store);
+  plouf::model::ExpertStorePool pool(store);
   int failures = 0;
   const auto fail = [&](const std::string &what) {
     printf("  expert pool %s FAIL\n", what.c_str());
@@ -1522,7 +1522,7 @@ int streamedPool(MetalBackend &backend, const MoeShape &shape, const std::filesy
   // The state is the store's.
   const auto requireState = [&](const std::string &when) {
     const ExpertStoreStats stats = store.stats();
-    const splash::model::PoolState state = pool.state();
+    const plouf::model::PoolState state = pool.state();
     if (state.name != "experts" || state.currentBytes != stats.liveBytes || state.capBytes != stats.capBytes ||
         state.floorBytes != (stats.liveBytes ? stats.floorBytes : 0))
       fail(when + ": its state is not the store's");
@@ -1537,11 +1537,11 @@ int streamedPool(MetalBackend &backend, const MoeShape &shape, const std::filesy
   // shrinks below compact.
   load(prefillStep(shape, kRaggedChunkRows), 0);
   // Shrinks: one unit, then everything above the floor at once.
-  splash::model::PoolState state = requireState("at the cap");
+  plouf::model::PoolState state = requireState("at the cap");
   if (state.growUnitBytes || !state.releaseUnitBytes) fail("at the cap grows or has no unit to give back");
   ExpertStoreStats before = store.stats();
   uint64_t given = 0;
-  const std::string logged = splash::test::capturedStderr([&] { given = pool.release(1); });
+  const std::string logged = plouf::test::capturedStderr([&] { given = pool.release(1); });
   ExpertStoreStats after = store.stats();
   const size_t in = logged.find(" in "), ms = logged.find(" ms:");
   const double took = in != std::string::npos && ms != std::string::npos ? std::stod(logged.substr(in + 4)) : -1;
@@ -1563,7 +1563,7 @@ int streamedPool(MetalBackend &backend, const MoeShape &shape, const std::filesy
   };
   if (pool.grow(refuse).failure != AllocationFailure::EngineBudget || pool.state().currentBytes != state.currentBytes)
     fail("a refused grow changed the store");
-  if (!pool.grow(splash::test::admitAll) || pool.state().currentBytes != state.currentBytes + state.growUnitBytes)
+  if (!pool.grow(plouf::test::admitAll) || pool.state().currentBytes != state.currentBytes + state.growUnitBytes)
     fail("a granted grow did not take the unit it named");
   // Released, it holds nothing.
   store.release();
@@ -1576,10 +1576,10 @@ int streamedPool(MetalBackend &backend, const MoeShape &shape, const std::filesy
 
 // A size's slot planes as the store's chunk layout takes them
 // (model/ExpertChunkLayout.hpp), gate's, up's and down's.
-splash::model::ExpertSlotPlanes slotPlanes(const Model &m) {
-  splash::model::ExpertSlotPlanes planes{};
+plouf::model::ExpertSlotPlanes slotPlanes(const Model &m) {
+  plouf::model::ExpertSlotPlanes planes{};
   for (size_t p = 0; p < 3; ++p) {
-    const splash::model::GgufPlaneBytes bytes = splash::model::ggufPlaneBytes(
+    const plouf::model::GgufPlaneBytes bytes = plouf::model::ggufPlaneBytes(
         kQuantFormats[m.formats[p]], m.routed[p].rows / m.shape.experts, m.routed[p].columns);
     planes[p] = {bytes.plane0, bytes.plane1, bytes.meta};
   }
@@ -1603,9 +1603,9 @@ int streamedStartsAtItsFloor(MetalBackend &backend, const MoeShape &shape, const
   const uint64_t cap = 2 * shape.experts - shape.experts / 8, fixed = ExpertStore::fixedBytes(file.blocks, shape);
   ExpertStoreOptions options = storeOptions(arenaBytes(m, cap) + kSpareBytes, file.blocks, shape);
   options.elasticChunkBytes = arenaBytes(m, shape.experts / 8);
-  const splash::model::ExpertChunkLayout layout = splash::model::streamedExpertChunkLayout(
+  const plouf::model::ExpertChunkLayout layout = plouf::model::streamedExpertChunkLayout(
       slotPlanes(m), static_cast<uint32_t>(cap), 0, shape.experts, backend.capabilities().maxBufferLengthBytes,
-      options.elasticChunkBytes, splash::model::kExpertFloorShare);
+      options.elasticChunkBytes, plouf::model::kExpertFloorShare);
   const uint64_t floorSlots = layout.first(layout.floorChunks);
   int failures = 0;
   const auto fail = [&](const std::string &what) {
@@ -1643,7 +1643,7 @@ int streamedStartsAtItsFloor(MetalBackend &backend, const MoeShape &shape, const
   };
   run("as it starts");
   while (store.stats().growUnitBytes)
-    if (!store.growTowardCap(splash::test::admitAll)) fail("a regrow from the floor was refused");
+    if (!store.growTowardCap(plouf::test::admitAll)) fail("a regrow from the floor was refused");
   stats = store.stats();
   if (stats.chunks != layout.chunks || stats.slots != cap || stats.liveBytes != stats.capBytes ||
       stats.regrows != layout.chunks - layout.floorChunks)
@@ -1717,10 +1717,10 @@ int streamedFusedExperts(MetalBackend &backend, const MoeShape &shape, const std
           ++failures;
         }
       }
-    for (const splash::model::gguf::Repack &repack : file.blocks.blocks[0].projections) {
+    for (const plouf::model::gguf::Repack &repack : file.blocks.blocks[0].projections) {
       const uint64_t rows = repack.rows / shape.experts;
       for (uint64_t e = 0; e < shape.experts; ++e)
-        if (!splash::model::storedRepackRows(repack, e * rows, rows)) {
+        if (!plouf::model::storedRepackRows(repack, e * rows, rows)) {
           printf("  %s: expert %llu's rows are not read as the file stores them FAIL\n", formats.c_str(),
                  (unsigned long long)e);
           ++failures;
@@ -1811,7 +1811,7 @@ int streamedMlxLayouts(MetalBackend &backend, const MoeShape &shape, const std::
 
 int streamedElasticSizes(MetalBackend &backend, const MoeShape &shape, const std::filesystem::path &directory) {
   std::mt19937 rng(239);
-  using splash::model::ExpertChunkLayout;
+  using plouf::model::ExpertChunkLayout;
   const Model big = makeModel(backend, shape, Q80, true, rng), small = makeModel(backend, shape, Q5K, true, rng),
               lone = makeModel(backend, shape, IQ2S, true, rng);
   ExpertFile bigFile(big, directory / "big.bin"), smallFile(small, directory / "small.bin"),
@@ -1848,11 +1848,11 @@ int streamedElasticSizes(MetalBackend &backend, const MoeShape &shape, const std
   // Each streamed size's layout, as the store lays it out.
   std::array<ExpertChunkLayout, 2> layouts;
   for (size_t size = 0; size < 2; ++size) {
-    layouts[size] = splash::model::streamedExpertChunkLayout(slotPlanes(*sizes[size]), static_cast<uint32_t>(cap),
+    layouts[size] = plouf::model::streamedExpertChunkLayout(slotPlanes(*sizes[size]), static_cast<uint32_t>(cap),
                                                              static_cast<uint32_t>(floor), shape.experts,
                                                              options.bufferBytes, options.elasticChunkBytes,
-                                                             splash::model::kExpertFloorShare);
-    const splash::ops::ExpertChunks &chunks = streamed[firstBlock[size]].chunks;
+                                                             plouf::model::kExpertFloorShare);
+    const plouf::ops::ExpertChunks &chunks = streamed[firstBlock[size]].chunks;
     const ExpertChunkLayout &layout = layouts[size];
     if (streamed[firstBlock[size]].slots != cap || chunks.chunks() != layout.chunks ||
         chunks.floorSlots() != layout.floorSlots || chunks.chunkSlots() != layout.chunkSlots ||
@@ -1863,7 +1863,7 @@ int streamedElasticSizes(MetalBackend &backend, const MoeShape &shape, const std
            " chunks with its floor in " + std::to_string(layout.floorChunks) + ", at least two, and more above it");
   }
   if (failures) return failures;
-  const splash::ops::ExpertChunks &loneChunks = streamed[4].chunks;
+  const plouf::ops::ExpertChunks &loneChunks = streamed[4].chunks;
   const auto liveOf = [&](size_t size) { return streamed[firstBlock[size]].chunks.liveChunks(); };
   // A size's slots above its floor, as many as its live chunks hold.
   const auto aboveFloor = [&](size_t size) {
@@ -1905,7 +1905,7 @@ int streamedElasticSizes(MetalBackend &backend, const MoeShape &shape, const std
           fail(when + ": the size of one block read experts");
       }
     for (uint32_t block = 0; block < 5; ++block) {
-      const splash::ops::ExpertChunks &chunks = streamed[block].chunks;
+      const plouf::ops::ExpertChunks &chunks = streamed[block].chunks;
       const uint64_t live = block == 4 ? shape.experts : layouts[block / 2].first(chunks.liveChunks());
       const auto *table = static_cast<const uint32_t *>(streamed[block].slotTable.contents());
       for (uint32_t expert = 0; expert < shape.experts; ++expert)
@@ -1958,7 +1958,7 @@ int streamedElasticSizes(MetalBackend &backend, const MoeShape &shape, const std
   for (int size; (size = next(false)) >= 0;) {
     const std::array<uint32_t, 2> before{liveOf(0), liveOf(1)};
     const int other = 1 - size;
-    if (!store.growTowardCap(splash::test::admitAll) || liveOf(size) != before[size] + 1 ||
+    if (!store.growTowardCap(plouf::test::admitAll) || liveOf(size) != before[size] + 1 ||
         liveOf(other) != before[other] || loneChunks.liveChunks() != 1) {
       fail("a regrow took another chunk than size " + std::to_string(size) +
            "'s next, the smaller share above its floor");
@@ -1982,7 +1982,7 @@ int streamedElasticSizes(MetalBackend &backend, const MoeShape &shape, const std
     fail("a restore took " + std::to_string(needed) + " admissions, not one for the floors alone");
   run("after a restore at the floors");
   while (store.stats().growUnitBytes)
-    if (!store.growTowardCap(splash::test::admitAll)) {
+    if (!store.growTowardCap(plouf::test::admitAll)) {
       fail("a regrow after a restore at the floors was refused");
       break;
     }
@@ -2044,7 +2044,7 @@ int streamedSkippedLoadAfterShrink(const std::string &metallibPath, const MoeSha
   verifyLanes(backend, b, decode);
   CommandGraph graph;
   graph.host([] { throw std::runtime_error("test step before a load"); });
-  splash::test::addMoeStep(graph, b.moe, streamed[0], decode.plan);
+  plouf::test::addMoeStep(graph, b.moe, streamed[0], decode.plan);
   std::string error;
   try {
     static_cast<void>(backend.submitCommandAsync(graph.command()).wait());
@@ -2144,8 +2144,8 @@ int streamedSourceChanges(const std::string &metallibPath, const MoeShape &shape
 // one holds six of an expert's 655,360 native bytes and would split the
 // seventh.
 int integerExpertsReadOnce(MetalBackend &backend, const std::filesystem::path &directory) {
-  using splash::model::SourceTensor;
-  using splash::model::gguf::TensorRows;
+  using plouf::model::SourceTensor;
+  using plouf::model::gguf::TensorRows;
   const MoeShape shape{2048, 8, 2, 512};
   const uint32_t format = quant_zero_point_format_of(4, 128);
   const QuantFormat &q = kQuantFormats[format];
@@ -2177,12 +2177,12 @@ int integerExpertsReadOnce(MetalBackend &backend, const std::filesystem::path &d
       placed[z].push_back({codes, scales, append(groups * rows[z] / 8 * 4, false)});
     }
   const std::filesystem::path path = directory / "integer-experts.bin";
-  splash::test::writeFile(path, bytes);
-  const auto source = std::make_shared<splash::model::WeightSource>(path);
+  plouf::test::writeFile(path, bytes);
+  const auto source = std::make_shared<plouf::model::WeightSource>(path);
   std::deque<SourceTensor> tensors;
-  splash::model::gguf::StreamedExperts experts;
+  plouf::model::gguf::StreamedExperts experts;
   for (size_t z = 0; z < 3; ++z) {
-    splash::model::gguf::Repack &repack = experts.projections[z];
+    plouf::model::gguf::Repack &repack = experts.projections[z];
     repack.format = format;
     repack.rows = shape.experts * rows[z];
     repack.columns = columns[z];
@@ -2198,12 +2198,12 @@ int integerExpertsReadOnce(MetalBackend &backend, const std::filesystem::path &d
       expert.name = "experts." + std::to_string(z);
       expert.type = q.ggml_type;
       expert.rows = rows[z];
-      expert.rowBytes = splash::model::ggufRowBytes(q, columns[z]);
+      expert.rowBytes = plouf::model::ggufRowBytes(q, columns[z]);
       expert.file = source.get();
       expert.safetensors = {.codes = &codes,
                             .scales = &scales,
                             .zeros = &zeros,
-                            .layout = splash::model::gguf::IntegerLayout::Gptq,
+                            .layout = plouf::model::gguf::IntegerLayout::Gptq,
                             .group = 128};
       repack.sources.push_back(expert);
     }
@@ -2215,16 +2215,16 @@ int integerExpertsReadOnce(MetalBackend &backend, const std::filesystem::path &d
   gReadBytes = 0;
   gCountReads = true;
   for (size_t z = 0; z < 3; ++z) {
-    std::vector<uint8_t> native(rows[z] * splash::model::ggufRowBytes(q, columns[z]));
+    std::vector<uint8_t> native(rows[z] * plouf::model::ggufRowBytes(q, columns[z]));
     for (uint32_t e = 0; e < shape.experts; ++e)
-      splash::model::readRepackRows(experts.projections[z], e * rows[z], rows[z], native.data());
+      plouf::model::readRepackRows(experts.projections[z], e * rows[z], rows[z], native.data());
   }
   const uint64_t once = gReadBytes.exchange(0);
   uint64_t arena = 0;
   for (size_t z = 0; z < 3; ++z) {
-    const splash::model::GgufPlaneBytes planes = splash::model::ggufPlaneBytes(q, rows[z], columns[z]);
+    const plouf::model::GgufPlaneBytes planes = plouf::model::ggufPlaneBytes(q, rows[z], columns[z]);
     for (const uint64_t plane : {planes.plane0, planes.plane1, planes.meta})
-      arena += splash::model::alignWeightOffset(shape.experts * plane);
+      arena += plouf::model::alignWeightOffset(shape.experts * plane);
   }
   uint64_t resident = 0;
   {
@@ -2291,7 +2291,7 @@ int streamedLateReadAhead(MetalBackend &backend, const std::filesystem::path &di
   static_cast<void>(runWeights(backend, streamed[0], first, warm));
   allocate(backend, first, step.plan);
   verifyLanes(backend, first, step);
-  const splash::model::gguf::TensorRows &gate = file.blocks.blocks[0].projections[0].sources[0];
+  const plouf::model::gguf::TensorRows &gate = file.blocks.blocks[0].projections[0].sources[0];
   const auto gateOf = [&](uint32_t expert) {
     return gate.file->dataOffset() + gate.offset + uint64_t{expert} * shape.expertIntermediateSize * gate.rowBytes;
   };
@@ -2302,13 +2302,13 @@ int streamedLateReadAhead(MetalBackend &backend, const std::filesystem::path &di
   gHeldReads = 0;
   gHoldFile = written.st_ino;
   CommandGraph graph;
-  splash::test::addMoeStep(graph, first.moe, streamed[0], step.plan);
+  plouf::test::addMoeStep(graph, first.moe, streamed[0], step.plan);
   // The second block's load runs once a read ahead is held, or a second on.
   graph.host([] {
     for (int wait = 0; !gHeldReads && wait < 1000; ++wait) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     gHoldFile = 0;
   });
-  splash::test::addMoeStep(graph, second.moe, streamed[1], step.plan);
+  plouf::test::addMoeStep(graph, second.moe, streamed[1], step.plan);
   std::string error;
   try {
     static_cast<void>(backend.submitCommandAsync(graph.command()).wait());
@@ -2335,7 +2335,7 @@ int main(int argc, const char *argv[]) {
     }
     try {
       MetalBackend backend(argv[1]);
-      const splash::test::TemporaryDirectory directory("expert-store");
+      const plouf::test::TemporaryDirectory directory("expert-store");
       int failures = 0;
       splitFloorFileCache(backend, directory.path());
       checkStoreAllocation(backend, directory.path());

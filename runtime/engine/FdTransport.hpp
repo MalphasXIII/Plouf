@@ -12,7 +12,7 @@
 #include <memory>
 #include <string>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // The process's exit status for how its transport ended, from sysexits(3).
 enum class NativeProcessExit : int {
@@ -106,7 +106,7 @@ private:
 // process, so the normal destructors run. An inherited ignored SIGHUP
 // (nohup) stays ignored, as it does for the server. SIGPIPE is ignored: a
 // closed parent pipe surfaces as EPIPE, which ends the transport as a
-// shutdown. An engine a Splash server started (SPLASH_ENGINE_STOPPED_BY_PARENT
+// shutdown. An engine a Plouf server started (PLOUF_ENGINE_STOPPED_BY_PARENT
 // =1) stops on that server's own SIGTERM or SIGINT alone while it lives: one
 // sent to the whole process group, Ctrl+C at a terminal or the app's stop,
 // reaches the server too, which first lets the requests in flight finish
@@ -122,4 +122,4 @@ public:
   StopSignals &operator=(const StopSignals &) = delete;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

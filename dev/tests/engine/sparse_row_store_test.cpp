@@ -31,9 +31,9 @@
 #include <thread>
 #include <vector>
 
-using namespace splash::model;
-using splash::test::rejects;
-using splash::test::require;
+using namespace plouf::model;
+using plouf::test::rejects;
+using plouf::test::require;
 
 namespace {
 
@@ -423,7 +423,7 @@ void countsReadsThroughTheFileCache(const std::filesystem::path &directory) {
           "the stages and rows read through the file cache are miscounted");
 
   const auto path = directory / "kept.bin";
-  splash::test::writeFile(path, randomBytes(4 * 16384, 41));
+  plouf::test::writeFile(path, randomBytes(4 * 16384, 41));
   const WeightSource uncached(path);
   const std::shared_ptr<const WeightSource> source = reopenWeightSource(uncached, WeightReads::Cached);
   require(source != nullptr, "the kept fixture was not opened again");
@@ -484,7 +484,7 @@ void concurrentUse() {
 // its path is not.
 void keepsTheSourceIdentity(const std::filesystem::path &directory) {
   const auto path = directory / "handoff.bin";
-  splash::test::writeFile(path, randomBytes(kOffset + 8 * rowBytes, 31));
+  plouf::test::writeFile(path, randomBytes(kOffset + 8 * rowBytes, 31));
   const auto source = std::make_shared<WeightSource>(path);
   source->checkUnchanged();
   std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -495,10 +495,10 @@ void keepsTheSourceIdentity(const std::filesystem::path &directory) {
   rejects([&] { openRowReader(source)->checkUnchanged(); }, "written while",
           "a write after the source was opened was accepted");
   const auto original = directory / "handoff-original.bin";
-  splash::test::writeFile(original, randomBytes(kOffset + 8 * rowBytes, 32));
+  plouf::test::writeFile(original, randomBytes(kOffset + 8 * rowBytes, 32));
   const auto unchanged = std::make_shared<WeightSource>(original);
   const auto replacement = directory / "handoff-replacement.bin";
-  splash::test::writeFile(replacement, randomBytes(kOffset + 8 * rowBytes, 33));
+  plouf::test::writeFile(replacement, randomBytes(kOffset + 8 * rowBytes, 33));
   std::filesystem::rename(replacement, original);
   openRowReader(unchanged)->checkUnchanged();
 }
@@ -509,7 +509,7 @@ void readsAnOpenFile(const std::filesystem::path &directory) {
   const auto path = directory / "table.bin";
   const uint64_t rows = 4096;
   const std::vector<uint8_t> bytes = randomBytes(kOffset + rows * rowBytes, 5);
-  splash::test::writeFile(path, bytes);
+  plouf::test::writeFile(path, bytes);
   SparseRowStore store(tableOf(rows), openRowReader(std::make_shared<WeightSource>(path)),
                        optionsOf(bytesFor(1024, 64), 2, 64));
   const auto check = [&](const std::vector<uint32_t> &ids) {
@@ -525,14 +525,14 @@ void readsAnOpenFile(const std::filesystem::path &directory) {
   require(!store.stats().uses[1].cachedReadRows && !store.stats().fileCache,
           "an uncached file's rows were read through the file cache");
   const auto replacement = directory / "replacement.bin";
-  splash::test::writeFile(replacement, randomBytes(bytes.size(), 6));
+  plouf::test::writeFile(replacement, randomBytes(bytes.size(), 6));
   std::filesystem::rename(replacement, path);
   check({1, 4094, 3000}); // still the file that was opened
   // Writing the opened file: reopen the old inode through the store's
   // reader is not possible now that the path names another file, so write a
   // second fixture and its store.
   const auto second = directory / "second.bin";
-  splash::test::writeFile(second, bytes);
+  plouf::test::writeFile(second, bytes);
   SparseRowStore written(tableOf(rows), openRowReader(std::make_shared<WeightSource>(second)),
                          optionsOf(bytesFor(1024, 64), 2, 64));
   std::this_thread::sleep_for(std::chrono::milliseconds(10)); // a distinct modification time
@@ -547,7 +547,7 @@ void readsAnOpenFile(const std::filesystem::path &directory) {
           "a written file was read");
   // A file cut short after it was opened: its size shows the write.
   const auto third = directory / "third.bin";
-  splash::test::writeFile(third, bytes);
+  plouf::test::writeFile(third, bytes);
   SparseRowStore truncated(tableOf(rows), openRowReader(std::make_shared<WeightSource>(third)),
                            optionsOf(bytesFor(1024, 64), 2, 64));
   require(truncate(third.c_str(), off_t(kOffset + 10 * rowBytes)) == 0, "truncate the table fixture");
@@ -567,7 +567,7 @@ void readsThroughTheFileCache(const std::filesystem::path &directory) {
   const auto path = directory / "cached.bin";
   const uint64_t rows = 3 * 4096 / 64 + 5;
   const std::vector<uint8_t> bytes = randomBytes(kOffset + rows * rowBytes, 13);
-  splash::test::writeFile(path, bytes);
+  plouf::test::writeFile(path, bytes);
   for (const TableFileCache mode : {TableFileCache::On, TableFileCache::Auto}) {
     const std::unique_ptr<RowReader> reader =
         openRowReader(std::make_shared<WeightSource>(path), mode, tableOf(rows));
@@ -612,7 +612,7 @@ void readsRowsAcrossBlocks(const std::filesystem::path &directory) {
   const auto path = directory / "blocks.bin";
   const uint64_t rows = 3 * 4096 / 64 + 5; // past three 4 KiB blocks, ending inside a fourth
   const std::vector<uint8_t> bytes = randomBytes(kOffset + rows * rowBytes, 9);
-  splash::test::writeFile(path, bytes);
+  plouf::test::writeFile(path, bytes);
   const std::unique_ptr<RowReader> reader = openRowReader(std::make_shared<WeightSource>(path));
   std::atomic<uint64_t> wrong{0};
   std::vector<std::thread> threads;
@@ -638,7 +638,7 @@ int main() {
     commitTakesTheCacheMemory();
     for (const uint32_t width : {90u, 170u}) {
       rowBytes = width;
-      const splash::test::TemporaryDirectory directory("sparse-row-store");
+      const plouf::test::TemporaryDirectory directory("sparse-row-store");
       cacheBytesHoldTheirRows();
       stagesExactRowsOnce();
       evictsLeastRecentlyUsed();

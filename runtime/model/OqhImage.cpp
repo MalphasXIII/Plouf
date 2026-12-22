@@ -11,7 +11,7 @@
 #include <cstring>
 #include <span>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // oQh stripes the uint4 blocks across up to 32 neighbouring tiles. A stripe
@@ -102,4 +102,4 @@ void addOqhTasks(uint8_t *image, const OqhSection &part, std::vector<std::functi
   tasks.emplace_back([image, &part] { writeOqhMetadata(image, part); });
 }
 
-} // namespace splash::model
+} // namespace plouf::model

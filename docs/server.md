@@ -3,10 +3,10 @@
 ## Build and run
 
 ```sh
-git clone https://github.com/incoai/splash.git
-cd splash
+git clone -b plouf/0.5.0 https://github.com/MalphasXIII/Plouf.git plouf
+cd plouf
 make -j4
-./splash serve --model mlx-community/Qwen3.8-27B-4bit
+./plouf serve --model mlx-community/Qwen3.8-27B-4bit
 ```
 
 `--model` names an upstream Hugging Face model: an MLX repository
@@ -20,15 +20,15 @@ or compressed-tensors ([Integer targets](models.md#integer-targets)) such as
 `RedHatAI/Qwen3.8-27B-INT4` or `cyankiwi/Qwen3.8-27B-AWQ-INT4`, or a GGUF
 repository and variant, `OWNER/REPO:VARIANT`, such as
 `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M`.
-Splash identifies the model from its own metadata and pairs the DFlash2 draft
+Plouf identifies the model from its own metadata and pairs the DFlash2 draft
 trained for it. The first serve sets up Python dependencies and downloads the
 model and its draft; each start loads the weights into memory
 ([Weight loading](internals.md#weight-loading)), follows the model's revision
 ([Revisions](#revisions)) and warms up, the console counting the steps
 (`Warming up · 3 of 11 steps`): the first start after an update also prepares
 the GPU's programs then, which takes a couple of minutes
-([Warmup and pipelines](internals.md#warmup-and-pipelines)). Splash packages, the prebuilt format of earlier
-releases, are no longer loaded ([Splash packages](models.md#splash-packages)). Public
+([Warmup and pipelines](internals.md#warmup-and-pipelines)). Plouf packages, the prebuilt format of earlier
+releases, are no longer loaded ([Plouf packages](models.md#plouf-packages)). Public
 repositories need no login; private or gated ones need `HF_TOKEN` or `hf auth login`, and a gated
 one its terms accepted on its Hub page. A model's files download one at a time
 over Xet, Hugging Face's storage, which fetches each over many connections; a
@@ -42,11 +42,11 @@ upgrading.
 An engine that fails is restarted at once. If it fails again within 60 s of
 starting, the next restart waits 5 s, and each such failure in a row after it
 doubles the wait, up to 60 s (failed restarts count); 60 s of service starts
-the count anew. Splash stops restarting at once after a failure every restart
-would meet again: a setting the engine refuses, a Mac that cannot run Splash,
+the count anew. Plouf stops restarting at once after a failure every restart
+would meet again: a setting the engine refuses, a Mac that cannot run Plouf,
 model files it cannot serve (missing, moved or corrupt), a missing engine
 executable, or a start whose GPU commands another process's memory starved
-(another Splash server?), which a retry would take from that process; such a
+(another Plouf server?), which a retry would take from that process; such a
 start, the first one too, says so as one the Mac's free memory refused does
 (`not enough free memory to start (Metal command … failed: Insufficient
 Memory): close other applications …, or pass --max-memory …`). A
@@ -54,7 +54,7 @@ restart that failed for want of memory the Mac refused is retried, at most 60 s
 apart, for as long as it fails, and neither counts toward the six below nor
 starts them anew. For any other cause it stops after the sixth failure in a
 row, each within 60 s of starting. Once it stops, the server logs why
-(`Engine stopped · …`), naming the crash trace when `SPLASH_CRASH_TRACE=1`
+(`Engine stopped · …`), naming the crash trace when `PLOUF_CRASH_TRACE=1`
 recorded one ([crash traces](internals.md#failures-and-crash-traces)), and
 exits with status 69 (`EX_UNAVAILABLE`), where a stop exits 0, a failed start
 1, refused arguments 2 and a stop before the server runs 130 or 143; a stop
@@ -77,7 +77,7 @@ recovery is blocked, without naming the last failure.
 Waiting for that process to exit does not count as a failed start or use
 the replacement's startup timeout.
 
-Splash normally retries a request once if the failed engine produced no
+Plouf normally retries a request once if the failed engine produced no
 output. When recovery finds the old process still alive past both stop
 periods, it logs the delay and ends requests waiting for that retry.
 Those requests, requests that already produced output and failed retries
@@ -123,15 +123,15 @@ it, and only an engine that outlives its kill would keep the server past them,
 45 s in all.
 
 Timeouts and keep-alives count only time the Mac is awake: a request in flight
-when the Mac sleeps continues when it wakes. While requests run, Splash keeps
+when the Mac sleeps continues when it wakes. While requests run, Plouf keeps
 the Mac from sleeping automatically, as `caffeinate -i` does; the display may
 still sleep, and closing the lid or choosing Sleep still sleeps the Mac.
 `serve --allow-idle-sleep` lets it sleep automatically.
 
 ### Serve record
 
-`splash serve` writes what it is at to `serve-PORT.json` in the runtime
-directory ([files Splash writes](#files-splash-writes)), beside the lock it
+`plouf serve` writes what it is at to `serve-PORT.json` in the runtime
+directory ([files Plouf writes](#files-plouf-writes)), beside the lock it
 holds, `serve-PORT.lock`, in which it names its `pid`, `model`, `port` and
 `--host` as `host`. The record is one JSON object, replaced atomically,
 with the server's `pid` and its `phase`:
@@ -189,8 +189,8 @@ A Homebrew install links the completions into Homebrew's directories for them
 under `brew --prefix`: `share/zsh/site-functions`, `etc/bash_completion.d` and
 `share/fish/vendor_completions.d`, where a shell set up for Homebrew's
 completions finds them. In a source checkout, source
-`install/completions/splash.bash` for Bash, `install/completions/_splash` for
-Zsh after `compinit`, or `install/completions/splash.fish` for fish.
+`install/completions/plouf.bash` for Bash, `install/completions/_plouf` for
+Zsh after `compinit`, or `install/completions/plouf.fish` for fish.
 
 Completion suggests commands, the models in `install/suggested-models.tsv`
 (the list the desktop app offers too) and installed models, a GGUF's
@@ -202,24 +202,24 @@ paths for `--model-dir`, `--draft-model`, `--mmproj`, `--lora` and
 
 ### Server options
 
-`splash serve --help` lists every option with examples:
+`plouf serve --help` lists every option with examples:
 
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `--model` | Required | The upstream model, `OWNER/REPO`, or a GGUF's `OWNER/REPO:VARIANT`; with `--model-dir`, the name the API reports. See [upstream model loading](models.md#upstream-model-loading). |
 | `--model-dir` | None | Prepare a local GGUF file or GGUF/MLX model directory without the Hub. See [local model files](models.md#local-model-files). |
 | `--mmproj` | None | A local GGUF target's vision projector; requires `--model-dir`. |
-| `--lora` | None | A local PEFT LoRA adapter directory for a Hub or local model. Splash applies the adapter at runtime. See [LoRA adapters](models.md#lora-adapters). |
+| `--lora` | None | A local PEFT LoRA adapter directory for a Hub or local model. Plouf applies the adapter at runtime. See [LoRA adapters](models.md#lora-adapters). |
 | `--revision` | Default branch | Select an upstream target branch, tag, or commit. See [revisions](#revisions). |
 | `--draft-model` | The family's released DFlash2 draft | A repository or local directory with compatible DFlash2 weights. Muse Glimmer also accepts Meta's packed INT4 assistant. See [drafts](models.md#drafts). |
 | `--draft-revision` | The draft repository's default branch | A draft branch, tag or commit; a 40-hex commit pins the draft ([Revisions](#revisions)). |
 | `--language-only` | Off | Skip vision loading; image and PDF input is rejected. See [vision](models.md#vision). |
 | `--offline` | Off | Start the installed model without asking the Hub, as `HF_HUB_OFFLINE=1` does; a source checkout's build uses only installed packages and local wheel directories listed in `PIP_FIND_LINKS`. It ignores pip configuration files and other pip environment settings. See [revisions](#revisions). |
-| `--port` | `SPLASH_PORT` or `8000` | HTTP port. |
+| `--port` | `PLOUF_PORT` or `8050` | HTTP port. |
 | `--host` | `127.0.0.1` | HTTP bind address, or `unix:PATH` for a UNIX socket. See [network and authentication](#network-and-authentication). |
 | `--allowed-host` | No extra names | Additional HTTP Host name, e.g. `mymac.local`; repeatable. |
 | `--allowed-origin` | No other origin | Origin whose pages may call the API from a browser or webview, e.g. `tauri://localhost`; `'*'` for any; repeatable. |
-| `--api-key` | `SPLASH_API_KEY` or none | Require this key, as a bearer token or `x-api-key`, on every route but the chat page, `/health` and `/ready`. |
+| `--api-key` | `PLOUF_API_KEY` or none | Require this key, as a bearer token or `x-api-key`, on every route but the chat page, `/health` and `/ready`. |
 | `--no-webui` | Off | Disable the chat page. |
 | `--max-memory` | Auto | Set the ceiling on Metal allocations in place of the automatic one, e.g. `28G`, up to the GPU's recommended working set less a margin; not combined process RSS. See [memory and context](#memory-and-context). |
 | `--max-context` | Auto | Set the context limit, e.g. `100K` or `1M` (K = 1024 tokens, M = 1,000,000), up to the model's limit; past the 256K native window a model with YaRN turns it on. See [memory and context](#memory-and-context). |
@@ -237,15 +237,15 @@ paths for `--model-dir`, `--draft-model`, `--mmproj`, `--lora` and
 | `--max-cache-disk-writes` | `0` (no limit) | The most the SSD cache writes a day, e.g. `200G`. See [SSD cache](#ssd-cache). |
 | `--cache-history-spacing` | `8K` | How far apart, in tokens, the SSD cache writes the points of a conversation's earlier turns once it goes on, from `4K`. A turn regenerated or edited there recomputes from the nearest one: a smaller spacing recomputes less and writes more to the SSD. Needs the SSD cache. |
 | `--persistent-cache` | Off | Keep the SSD cache across restarts. See [persistent cache](#persistent-cache). |
-| `--cache-dir` | `~/Library/Caches/Splash/prefix-cache` | Where `--persistent-cache` keeps its files; needs `--persistent-cache`. |
+| `--cache-dir` | `~/Library/Caches/Plouf/prefix-cache` | Where `--persistent-cache` keeps its files; needs `--persistent-cache`. |
 | `--served-model-name` | None | Additional model name the API accepts; repeatable. See [API model aliases](#api-model-aliases). |
 | `--announce-served-name` | Off | Report the first `--served-model-name` in responses; needs `--served-model-name`. |
 | `--sampling-default` | None (the served family's published `temperature`, `top_p` and `top_k`; the neutral value for the rest) | Value of a sampling field that a request leaves out; repeatable, e.g. `temperature=0.6`. See [sampling](api.md#sampling). |
-| `--reasoning-effort` | `SPLASH_REASONING_EFFORT` or each request's own | Effort of every Chat, Responses and Messages request, whatever the request asks; `none` (or `off`) turns thinking off. See [default reasoning effort](#default-reasoning-effort). |
-| `--default-reasoning-effort` | `SPLASH_DEFAULT_REASONING_EFFORT` or the template's | Effort of Chat and Responses requests that set none. See [default reasoning effort](#default-reasoning-effort). The desktop app's Thinking menu offers the efforts the installed model's own chat template tells apart, with its default named, as its installation recorded them (`reasoning` in its `model.json`, what `/v1/models` reports). |
-| `--thinking-token-budget` | `SPLASH_THINKING_TOKEN_BUDGET` or none | Thinking tokens of a request that sets no budget. See [thinking token budget](#thinking-token-budget). |
-| `--thinking-end-text` | `SPLASH_THINKING_END_TEXT` or the template's close | Text that ends thinking where a budget runs out, `</think>` its last token, which stands for Inkling 2's `<|end_message|>` and Muse Glimmer's `<|eom|>`; unset, the close the chat template writes after a reasoning. See [thinking token budget](#thinking-token-budget). |
-| `--strict-thinking` | `SPLASH_STRICT_THINKING` or off | While a request's thinking is open, never end its output on a stop token: `auto`, only a request that offers tools, as an agent's turn does; `on` (the flag alone), every one; `off`, none. See [strict thinking](#strict-thinking). |
+| `--reasoning-effort` | `PLOUF_REASONING_EFFORT` or each request's own | Effort of every Chat, Responses and Messages request, whatever the request asks; `none` (or `off`) turns thinking off. See [default reasoning effort](#default-reasoning-effort). |
+| `--default-reasoning-effort` | `PLOUF_DEFAULT_REASONING_EFFORT` or the template's | Effort of Chat and Responses requests that set none. See [default reasoning effort](#default-reasoning-effort). The desktop app's Thinking menu offers the efforts the installed model's own chat template tells apart, with its default named, as its installation recorded them (`reasoning` in its `model.json`, what `/v1/models` reports). |
+| `--thinking-token-budget` | `PLOUF_THINKING_TOKEN_BUDGET` or none | Thinking tokens of a request that sets no budget. See [thinking token budget](#thinking-token-budget). |
+| `--thinking-end-text` | `PLOUF_THINKING_END_TEXT` or the template's close | Text that ends thinking where a budget runs out, `</think>` its last token, which stands for Inkling 2's `<|end_message|>` and Muse Glimmer's `<|eom|>`; unset, the close the chat template writes after a reasoning. See [thinking token budget](#thinking-token-budget). |
+| `--strict-thinking` | `PLOUF_STRICT_THINKING` or off | While a request's thinking is open, never end its output on a stop token: `auto`, only a request that offers tools, as an agent's turn does; `on` (the flag alone), every one; `off`, none. See [strict thinking](#strict-thinking). |
 | `--chat-template-file` | The model's own | A Jinja chat template to render every request with, in place of the model's. See [custom chat templates](models.md#custom-chat-templates). |
 | `--max-request-size` | `128M` | Largest HTTP request body. See [request limits](api.md#request-limits-and-timeouts). |
 | `--max-image-pixels` | `4194304` | Maximum resized pixels per image. An image's vision scratch grows with its patches (pixels / 256), to about 600 MiB at the default for Qwen's tower and about 500 MiB for Inkling 2's. For Inkling 2, which pads an image rather than resize it, pixels / 256 is the most 20-pixel patches an image keeps its size within: 16,384 at the default, which is 4,096 tokens or about 6.5 megapixels; for Muse Glimmer, pixels / 1,024 is the most 28-pixel tokens it resizes an image into, 4,096 at the default, and pixels / 4,096, at most 256, is the most 56-pixel tokens it resizes a video's frame into ([Vision](models.md#vision)). |
@@ -302,7 +302,7 @@ For 32 requests or more on a Mac whose memory limits them, add
 Qwen3.8-27B:
 
 ```sh
-splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M \
+plouf serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M \
   --max-concurrent-requests 64 --state-format bf16
 ```
 
@@ -321,10 +321,10 @@ end.
 
 ### Network and authentication
 
-The default listener is `127.0.0.1:8000`. To accept LAN connections:
+The default listener is `127.0.0.1:8050`. To accept LAN connections:
 
 ```sh
-splash serve --model mlx-community/Qwen3.8-27B-4bit --host 0.0.0.0 --api-key YOUR_KEY
+plouf serve --model mlx-community/Qwen3.8-27B-4bit --host 0.0.0.0 --api-key YOUR_KEY
 ```
 
 Connect to the server's LAN IP. Without an API key any device that reaches the
@@ -336,12 +336,12 @@ listener or allowlist client IPs. A request that names the server any other way
 gets 403 with the `--allowed-host` flag that would accept it; the check keeps out
 web pages that rebind a DNS name to this address. The chat page works over plain
 HTTP from another machine too, and behind a proxy that serves it under a path,
-such as `https://example.com/splash/`, and strips the path from what it
+such as `https://example.com/plouf/`, and strips the path from what it
 forwards: the page names its files and the API relative to its own address, so
 it is opened at the path with its trailing slash.
 
 From a phone on the same network, open the chat page at the server's LAN IP,
-such as `http://192.168.1.50:8000/`, since some Android networks do not resolve
+such as `http://192.168.1.50:8050/`, since some Android networks do not resolve
 the Mac's `.local` name; the page asks for the API key. Plain HTTP leaves the
 key and the prompts readable on the network, so use it only on a network you
 trust. The Mac may sleep between requests, and then answers nothing
@@ -361,7 +361,7 @@ the socket, from before it binds until it has removed the socket as it stops.
 A second server at the path is therefore refused, also while the first still
 loads its model. The lock file itself stays, unlocked, after a stop and after
 a start that was refused: one removed could still be held by a server beside
-a new file of its name. With the lock held, no Splash server is behind a
+a new file of its name. With the lock held, no Plouf server is behind a
 socket already at the path, and a start replaces one that refuses its
 connection, as the socket a killed server left behind does, and one its
 sandbox does not let it connect to. A socket that accepts a connection stays,
@@ -386,7 +386,7 @@ refusal names ([agent launchers](#agent-launchers)): forward a loopback TCP
 port to the socket and give them that port, whose `Host: 127.0.0.1:PORT` the
 relay passes on and the check accepts. The desktop app serves on TCP alone.
 
-Set `SPLASH_API_KEY` in the server and agent shells to require authentication;
+Set `PLOUF_API_KEY` in the server and agent shells to require authentication;
 `serve --api-key KEY` overrides the server's environment value. Every request
 then needs `Authorization: Bearer KEY` or `x-api-key: KEY` (one that sends both
 needs the key in both), `/status` and `/metrics` included; only the chat page,
@@ -412,11 +412,11 @@ refusal. Origins match exactly: a pattern such as `tauri://*` or
 origin. With `'*'` every page open in a browser that reaches the server can use
 it, so set `--api-key` too; the server warns at startup without one.
 
-Use `--port 8001` or set `SPLASH_PORT=8001` to select another port. The agent
-launchers take the same `--port`, as in `splash pi --port 8001`, or read the
-same `SPLASH_PORT`; `--port` overrides it. They pass every other argument,
+Use `--port 8001` or set `PLOUF_PORT=8001` to select another port. The agent
+launchers take the same `--port`, as in `plouf pi --port 8001`, or read the
+same `PLOUF_PORT`; `--port` overrides it. They pass every other argument,
 `--help` included, to the agent; to pass an agent's own `--port`, start its
-arguments with `--`, as in `splash opencode --port 8001 -- --port 4096`.
+arguments with `--`, as in `plouf opencode --port 8001 -- --port 4096`.
 Separate ports allow separate servers. Each plans its memory from the whole Mac,
 as if it ran alone, so give each a `--max-memory` that leaves room for the
 others. The packaged agent launchers connect to loopback, so use a listener
@@ -424,7 +424,7 @@ that includes loopback when launching agents locally.
 
 ### Memory and context
 
-Splash sizes memory and context when it starts. Its Metal budget is the GPU's
+Plouf sizes memory and context when it starts. Its Metal budget is the GPU's
 recommended working set less a small margin, and at most nine tenths of the
 Mac's memory: at their default wired limit, the 16 to 128 GB Macs measured
 leave 32 to 12% unwired, more than that tenth; larger Macs were not measured.
@@ -538,7 +538,7 @@ so that the stretched window is the context asked for, such as 2 for
 to stretch, so its native window is its most, and a longer `--max-context`
 stops its startup. Inkling 2 has no RoPE either; its own window is 1,048,576
 tokens, and it is served up to 1,010,000. Qwen4-35B-A3B's native window is
-1,048,576 tokens, the most Splash serves, so YaRN never applies to it, nor to
+1,048,576 tokens, the most Plouf serves, so YaRN never applies to it, nor to
 Muse Glimmer, whose window is the same and whose full layers have no RoPE,
 its sliding layers rotating within their 2,048 keys. Without
 `--max-context`, or at 256K or less, YaRN stays off, so
@@ -854,7 +854,7 @@ off` loads every expert, as a SIZE that holds them all does.
   expert reads within 3-12% of nine on a 48 GB M5 Pro and a 24 GB M6, so an
   MLX target streams at its experts' bytes, 3.1 MB an expert for
   `mlx-community/Qwen3.8-Flash-Next-4bit` against 1.4 MB for the Q2_0 GGUF.
-  That checkpoint serves by its Hub name (`splash serve --model
+  That checkpoint serves by its Hub name (`plouf serve --model
   mlx-community/Qwen3.8-Flash-Next-4bit`, its DFlash2 draft chosen as for the
   GGUF), its experts and PLE table streamed by default on a Mac that cannot
   hold its 104 GB.
@@ -972,7 +972,7 @@ off` loads every expert, as a SIZE that holds them all does.
 Select the target KV format when starting the server:
 
 ```bash
-splash serve --model mlx-community/Qwen3.8-27B-4bit --kv-format bf16
+plouf serve --model mlx-community/Qwen3.8-27B-4bit --kv-format bf16
 ```
 
 BF16 avoids target KV quantization, uses approximately twice the target KV
@@ -987,7 +987,7 @@ To use 4-bit KV with Muse Glimmer 1.5, from a GGUF or a
 `--kv-format q4_gs32_zpf16` when starting the server, here with its INT4 GGUF:
 
 ```bash
-splash serve --model meta-models/Muse-Glimmer-1.5-30B-GGUF:INT4-Q4_K --kv-format q4_gs32_zpf16
+plouf serve --model meta-models/Muse-Glimmer-1.5-30B-GGUF:INT4-Q4_K --kv-format q4_gs32_zpf16
 ```
 
 In the 13 full-attention layers, each group of 32 key or value dimensions
@@ -1041,7 +1041,7 @@ cache cold. Restart to switch.
 Select the running state's storage when starting the server:
 
 ```bash
-splash serve --model mlx-community/Qwen3.8-27B-4bit --state-format bf16
+plouf serve --model mlx-community/Qwen3.8-27B-4bit --state-format bf16
 ```
 
 BF16 halves the recurrent state each lane holds, and a decode step reads and
@@ -1268,7 +1268,7 @@ turned a pair up to 2^-4 rad otherwise near position 1M. It follows
 cache, so a start with `--persistent-cache` and `--max-cache-disk 0` is
 refused.
 
-Files live in `~/Library/Caches/Splash/prefix-cache/<namespace>/` (mode 0700;
+Files live in `~/Library/Caches/Plouf/prefix-cache/<namespace>/` (mode 0700;
 `--cache-dir` sets the root, which the engine keeps out of Time Machine when it
 creates it). The namespace digests the weights' manifest, the KV and state
 layouts, the YaRN factor (of a `--max-context` past 256K), `--activations bf16` and the
@@ -1565,10 +1565,10 @@ Qwen3.8-27B 4-bit examples, 24 GB for Qwen3.6-35B-A3B, and 37 GB for
 `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M`, the desktop app's recommended model
 from 24 GB, its 11.5 GB PLE table, vision projector and draft included. Other
 variants have different sizes. Downloads use the Hugging Face cache, and
-`brew upgrade splash` keeps the installed models. Splash keeps no other copy of
+`brew upgrade plouf` keeps the installed models. Plouf keeps no other copy of
 the weights on disk.
 Agents keep their sessions in their own homes
-([files Splash writes](#files-splash-writes)).
+([files Plouf writes](#files-plouf-writes)).
 
 ### Revisions
 
@@ -1591,7 +1591,7 @@ repository's default branch as it stands then; `--offline` (or
 request. The one exception is a text-only installation of a family that serves
 images, as Inkling-2-Mini's from 1.7.2: under a 40-hex `--revision` its start
 asks the Hub for that commit's listing, to take its tower in, until it has the
-tower or the listing has none Splash serves ([Vision](models.md#vision)).
+tower or the listing has none Plouf serves ([Vision](models.md#vision)).
 A 40-hex `--draft-revision` pins the draft as a 40-hex `--revision` pins the
 target: its first installation takes that commit, and no start asks for the
 draft again. Without `--draft-model`, the commit may be one of a draft the
@@ -1602,10 +1602,10 @@ its own, beside the model's without one; it cannot be combined with
 repository's commits.
 
 When the Hub does not answer, or a new commit cannot be installed, the
-installed model starts, with a line naming the reason. Without the Hub, Splash
+installed model starts, with a line naming the reason. Without the Hub, Plouf
 rebuilds a missing or damaged installation from the files it downloaded
 before, for the same revision. It pins the commits it installs in the Hugging
-Face cache (`refs/splash`), so pruning the cache keeps an installed model's
+Face cache (`refs/plouf`), so pruning the cache keeps an installed model's
 files, and records there the commit of a default branch, as `hf download`
 does (`refs/main`). Without the Hub, a new installation of a default branch
 takes that commit; where its snapshot lacks the GGUF a `:VARIANT` names or
@@ -1619,34 +1619,34 @@ looked at. [Installation](internals.md#installation) gives the mechanics.
 To download new models to another disk, set the cache location before serving:
 
 ```sh
-HF_HUB_CACHE=/Volumes/Models/huggingface splash serve --model mlx-community/Qwen3.8-27B-4bit
+HF_HUB_CACHE=/Volumes/Models/huggingface plouf serve --model mlx-community/Qwen3.8-27B-4bit
 ```
 
 `HF_HUB_CACHE` selects the Hugging Face download cache. Alternatively, set
 `HF_HOME` to relocate the Hugging Face home directory, including its default
-`hub` cache. Model links stay in Splash's data directory; existing downloads
+`hub` cache. Model links stay in Plouf's data directory; existing downloads
 are not moved, and an installed model keeps reading its files where they are,
-also when a new draft has Splash assemble it again.
+also when a new draft has Plouf assemble it again.
 
-### Files Splash writes
+### Files Plouf writes
 
 | Path | Holds |
 | --- | --- |
-| `~/Library/Application Support/Splash` | The data directory of a packaged install: `models/`, the installed models' links into the Hugging Face cache and the metadata derived from GGUFs; `runtime/`, the locks and [serve records](#serve-record) of running servers; and `thinking.key`, which encrypts the Messages reasoning a response hides. A source checkout keeps the first two in `install/models` and `build/runtime`. `pin-owners/` records whose each of Splash's pins in the Hugging Face cache is, a checkout's and every data directory's too, so that deleting or updating a model frees the files only the pins of a checkout or data directory deleted since kept. Deleting or updating a model keeps the Hugging Face cache files that a model of another data directory or checkout of this account links, with or without a pin, and frees none while one of those cannot be read, as on a disk that is not mounted: after a deletion the app then says that its files stayed ([installation](internals.md#installation)). `SPLASH_DATA_DIR` names another directory for `models/` and `thinking.key`, of a checkout too; `runtime/` and `pin-owners/` stay where they are. |
-| Hugging Face cache (`HF_HUB_CACHE`, by default `~/.cache/huggingface/hub`) | Model and draft downloads, with Splash's pins under `refs/splash` and the commit of a default branch as `refs/main` ([revisions](#revisions)). |
-| `~/Library/Caches/Splash/prefix-cache` (`--cache-dir`) | The [persistent cache](#persistent-cache), with `--persistent-cache` only, within the [SSD cache](#ssd-cache)'s limit. Every start removes the caches there that nobody used for 14 days. |
-| `$TMPDIR/splash-cache-*` | The [SSD cache](#ssd-cache)'s files, on by default, without `--persistent-cache`, or when another process holds the persistent cache's directory or it cannot be used: one of KV pages and one of states, together at most about the SSD cache's limit: under `auto` a quarter of the volume's free space beyond its floor, up to 32 GiB, or the size `--max-cache-disk` sets while the volume keeps its floor. Each is unlinked as it is created, so no directory lists it and macOS's storage settings count it as System Data, and its space returns when the engine exits, even after a crash. `--cache-dir` does not move them; they follow `TMPDIR`. |
-| `~/Library/Logs/Splash/crash` | [Crash traces](internals.md#failures-and-crash-traces), with `SPLASH_CRASH_TRACE=1` only. |
-| Pi's `models.json` (`~/.pi/agent`, or `PI_CODING_AGENT_DIR`) and the Hermes profile (`~/.hermes/profiles/splash`, or `splash-<port>`) | The settings `splash pi` and `splash hermes` write ([agent launchers](#agent-launchers)). Every agent keeps its sessions in its own home; `splash claude`, `codex` and `opencode` pass their settings at launch and write none. |
+| `~/Library/Application Support/Plouf` | The data directory of a packaged install: `models/`, the installed models' links into the Hugging Face cache and the metadata derived from GGUFs; `runtime/`, the locks and [serve records](#serve-record) of running servers; and `thinking.key`, which encrypts the Messages reasoning a response hides. A source checkout keeps the first two in `install/models` and `build/runtime`. `pin-owners/` records whose each of Plouf's pins in the Hugging Face cache is, a checkout's and every data directory's too, so that deleting or updating a model frees the files only the pins of a checkout or data directory deleted since kept. Deleting or updating a model keeps the Hugging Face cache files that a model of another data directory or checkout of this account links, with or without a pin, and frees none while one of those cannot be read, as on a disk that is not mounted: after a deletion the app then says that its files stayed ([installation](internals.md#installation)). `PLOUF_DATA_DIR` names another directory for `models/` and `thinking.key`, of a checkout too; `runtime/` and `pin-owners/` stay where they are. |
+| Hugging Face cache (`HF_HUB_CACHE`, by default `~/.cache/huggingface/hub`) | Model and draft downloads, with Plouf's pins under `refs/plouf` and the commit of a default branch as `refs/main` ([revisions](#revisions)). |
+| `~/Library/Caches/Plouf/prefix-cache` (`--cache-dir`) | The [persistent cache](#persistent-cache), with `--persistent-cache` only, within the [SSD cache](#ssd-cache)'s limit. Every start removes the caches there that nobody used for 14 days. |
+| `$TMPDIR/plouf-cache-*` | The [SSD cache](#ssd-cache)'s files, on by default, without `--persistent-cache`, or when another process holds the persistent cache's directory or it cannot be used: one of KV pages and one of states, together at most about the SSD cache's limit: under `auto` a quarter of the volume's free space beyond its floor, up to 32 GiB, or the size `--max-cache-disk` sets while the volume keeps its floor. Each is unlinked as it is created, so no directory lists it and macOS's storage settings count it as System Data, and its space returns when the engine exits, even after a crash. `--cache-dir` does not move them; they follow `TMPDIR`. |
+| `~/Library/Logs/Plouf/crash` | [Crash traces](internals.md#failures-and-crash-traces), with `PLOUF_CRASH_TRACE=1` only. |
+| Pi's `models.json` (`~/.pi/agent`, or `PI_CODING_AGENT_DIR`) and the Hermes profile (`~/.hermes/profiles/plouf`, or `plouf-<port>`) | The settings `plouf pi` and `plouf hermes` write ([agent launchers](#agent-launchers)). Every agent keeps its sessions in its own home; `plouf claude`, `codex` and `opencode` pass their settings at launch and write none. |
 
-`SPLASH_DATA_DIR` keeps the models and the thinking key apart, as for a second
+`PLOUF_DATA_DIR` keeps the models and the thinking key apart, as for a second
 installation beside the first: an absolute path, `~` and `~USER` expanded,
-which every `splash` command, the server, shell completion and the
+which every `plouf` command, the server, shell completion and the
 [desktop app](package.md#desktop-app) read. A relative one would move with each
 program's working directory: every command and the app refuse it, and
 completion offers no installed model. The locks and serve records stay in
 `runtime/` whatever it names, so that it divides none: a second server on a
-port still finds Splash serving there, the
+port still finds Plouf serving there, the
 [tester installer](package.md#private-test-releases) still sees every server,
 and a checkout's builds still wait for one another.
 
@@ -1663,11 +1663,11 @@ reject the real ID. For them, add `--announce-served-name`, which requires
 `--served-model-name`: responses then report the first alias, whichever
 accepted name the request used, and `/v1/models` lists that alias first and
 gives every other entry, the real ID included, that alias as its `root`, so
-`splash <client>` configures clients with it. `/status` keeps reporting the
+`plouf <client>` configures clients with it. `/status` keeps reporting the
 loaded model.
 
 ```sh
-splash serve --model mlx-community/Qwen3.8-27B-4bit --served-model-name local-qwen
+plouf serve --model mlx-community/Qwen3.8-27B-4bit --served-model-name local-qwen
 ```
 
 Aliases cannot contain whitespace, control characters, `\`, `%`, `?`, `#`,
@@ -1675,7 +1675,7 @@ or empty, `.` or `..` path segments. This keeps model discovery URLs unambiguous
 
 ## Default reasoning effort
 
-`--default-reasoning-effort` (or `SPLASH_DEFAULT_REASONING_EFFORT`) sets the
+`--default-reasoning-effort` (or `PLOUF_DEFAULT_REASONING_EFFORT`) sets the
 fallback for Chat `reasoning_effort` and Responses `reasoning.effort` when absent
 or null. Accepted values: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`,
 `max`; `off` is the same as `none`, as Qwen4's template names it. An
@@ -1754,10 +1754,10 @@ reports `reasoning_switch` `false`, as for Inkling 2, the template's effort
 switching nothing.
 
 ```sh
-splash serve --model mlx-community/Qwen3.8-27B-4bit --default-reasoning-effort none
+plouf serve --model mlx-community/Qwen3.8-27B-4bit --default-reasoning-effort none
 ```
 
-`--reasoning-effort` (or `SPLASH_REASONING_EFFORT`) sets the effort of every
+`--reasoning-effort` (or `PLOUF_REASONING_EFFORT`) sets the effort of every
 request instead, with the same values: each Chat, Responses and Messages
 request, `/apply-template` and token count renders as though it had sent that
 effort and nothing else of reasoning. The effort replaces the request's
@@ -1770,7 +1770,7 @@ every turn thinks on every turn, whatever the default. A malformed field is
 refused with the 400 it gets without the option.
 
 ```sh
-splash serve --model mlx-community/Qwen3.8-27B-4bit --reasoning-effort none
+plouf serve --model mlx-community/Qwen3.8-27B-4bit --reasoning-effort none
 ```
 
 It leaves no request for a default effort to set, so the server refuses it
@@ -1830,7 +1830,7 @@ as variables and outrank the effort, and in Messages `thinking`, so
 at the template's default effort where the effort is `none`. `enable_thinking`
 must be a boolean; null leaves it to the effort. Chat also takes it at the top
 level, with the same effect; sent both ways, the two
-values must agree. They cannot set what Splash
+values must agree. They cannot set what Plouf
 passes itself, such as `tools` or `add_generation_prompt`.
 
 ## Thinking token budget
@@ -1853,9 +1853,9 @@ request thinks on until the character is complete, a token or a few, and its
   an integer of at least 1024, as in Anthropic's API; one at or above
   `max_tokens`, which Anthropic's API allows with interleaved thinking, sets no
   cap. Adaptive thinking takes the server's budget.
-- `--thinking-token-budget N` (or `SPLASH_THINKING_TOKEN_BUDGET`) is the
+- `--thinking-token-budget N` (or `PLOUF_THINKING_TOKEN_BUDGET`) is the
   server's budget; unset, thinking has no cap.
-- `--thinking-end-text TEXT` (or `SPLASH_THINKING_END_TEXT`) is the server's
+- `--thinking-end-text TEXT` (or `PLOUF_THINKING_END_TEXT`) is the server's
   thinking end: text without the template's special tokens, then `</think>` as
   its own token, at most 64 tokens in all. For Inkling 2 and Muse Glimmer,
   whose `<|end_message|>` and `<|eom|>` close their thinking, the `</think>`
@@ -1891,7 +1891,7 @@ line sets it apart from the cut thought, and the model writes the one after
 `</think>` itself.
 
 ```sh
-splash serve --model mlx-community/Qwen3.8-27B-4bit --thinking-token-budget 12000 \
+plouf serve --model mlx-community/Qwen3.8-27B-4bit --thinking-token-budget 12000 \
   --thinking-end-text $'\n\nConsidering the limited time, I have to give the solution based on the thinking directly now.\n</think>'
 ```
 
@@ -1944,7 +1944,7 @@ thinking holds, one that starts in a thinking block, selects no stop token
 until its thinking closes, at `</think>` or, where the output may call a tool,
 at a call's opening: in its place it selects the token the model ranks or draws
 next, so the model goes on thinking and closes the block itself.
-`--strict-thinking` (or `SPLASH_STRICT_THINKING`) says which requests it holds:
+`--strict-thinking` (or `PLOUF_STRICT_THINKING`) says which requests it holds:
 
 - `off` (`0` or `false` in the variable), the default: none, so every
   request ends as the model ends it.
@@ -1978,16 +1978,16 @@ open at length`. The server does not count suppressed stop tokens.
 
 ## Agent launchers
 
-Agents must already be installed; `splash claude|opencode|codex|hermes|pi`
+Agents must already be installed; `plouf claude|opencode|codex|hermes|pi`
 connects to the running server. Arguments pass through, for example
-`splash codex resume --last` or `splash hermes chat -q "Hello"`. `splash`
+`plouf codex resume --last` or `plouf hermes chat -q "Hello"`. `plouf`
 reaches the server on loopback without a proxy, over TCP at
 `http://127.0.0.1:PORT`, once it is ready. Where none answers there but a
-Splash server holds the port, one that listens on another address or a UNIX
+Plouf server holds the port, one that listens on another address or a UNIX
 socket or still starts, the refusal names that server as a second `serve` on
 the port does: its PID, model, port, `--host` and the phase of its [serve
 record](#serve-record), as in
-`(PID 4242, model ID, port 8000, host unix:/tmp/splash.sock, phase ready)`.
+`(PID 4242, model ID, port 8050, host unix:/tmp/plouf.sock, phase ready)`.
 Of a server that listens on loopback and whose record says `ready`, the
 refusal says only that it does not answer, as one that is stopping does not.
 Where the environment names a proxy (`http_proxy`, `https_proxy` or
@@ -1997,9 +1997,9 @@ keeping the hosts already there and leaving `*` as it is, so no proxy receives
 the server's key. A proxy set only in macOS system settings is left to that
 setting's own exceptions.
 
-`splash claude` starts Claude Code in its default permission mode, whatever the
-user's settings say; `splash claude --permission-mode auto` selects auto mode.
-Splash gives no verdict on a tool call, so the launcher sets
+`plouf claude` starts Claude Code in its default permission mode, whatever the
+user's settings say; `plouf claude --permission-mode auto` selects auto mode.
+Plouf gives no verdict on a tool call, so the launcher sets
 `CLAUDE_CODE_AUTO_MODE_SERVER=0`: Claude Code then reviews each action with
 classifier requests of its own, which the served model answers like any other
 (a prompt of about 30K tokens, prefilled once and cached; a request the client
@@ -2008,7 +2008,7 @@ mode works this way with Claude Code 2.1.278 and later, and with 2.1.236, which
 asks no server; 2.1.269 and 2.1.277 ask on every request, read no such variable
 and deny the calls.
 
-`splash pi` adds a `splash` provider to Pi's `models.json` (`splash-<port>` for
+`plouf pi` adds a `plouf` provider to Pi's `models.json` (`plouf-<port>` for
 a server on another port), preserving other providers, settings and sessions.
 It rewrites the file as plain JSON, so it refuses one with the `//` comments or
 trailing commas Pi accepts rather than drop them.
@@ -2021,45 +2021,45 @@ The provider maps each reasoning effort `/v1/models` lists to itself, so Pi
 offers `xhigh` and `max` where the server's template renders them.
 The chat page names no model, and the launchers configure each client with the
 model ID the running server reports, so a client need not list a model in its
-own catalog for Splash to serve it under its full repository ID.
-`splash opencode`, `pi` and `hermes` configure an output limit per response of
+own catalog for Plouf to serve it under its full repository ID.
+`plouf opencode`, `pi` and `hermes` configure an output limit per response of
 32K tokens (`CLIENT_RESPONSE_TOKENS` in `install/clients.py`); OpenCode and
 Hermes, which reserve it out of the context they compact at, get a quarter of a
 context under 128K instead. Hermes 2026.9.7 and later ignore it and, like Codex,
 leave the limit to the server; Claude Code keeps its own, which
 `CLAUDE_CODE_MAX_OUTPUT_TOKENS` raises.
 
-`splash hermes` runs Hermes in the `splash` profile (`splash-<port>`) of the
+`plouf hermes` runs Hermes in the `plouf` profile (`plouf-<port>`) of the
 user's Hermes root, `~/.hermes` or the root `HERMES_HOME` belongs to, and
 creates it with `hermes profile create` on first use. It changes only the
 profile's model settings, though its rewrite of the profile's `config.yaml`
 drops any comments there; Hermes's tools and the root's `config.yaml` remain
 the user's.
 
-With `SPLASH_API_KEY` set, Pi's `models.json` and the Hermes profile name the
+With `PLOUF_API_KEY` set, Pi's `models.json` and the Hermes profile name the
 variable instead of holding the key: Pi and Hermes read the key from their
-environment, so one started without `splash` needs the variable in its shell.
+environment, so one started without `plouf` needs the variable in its shell.
 A file these launchers rewrite keeps its mode, and one they create is private;
 through a symbolic link they rewrite the file the link names.
 
 ## Upgrading from earlier versions
 
-Before 1.2.0, Splash gave Hermes a home of its own: `hermes` in
-`~/Library/Application Support/Splash/runtime` in a release, or in a checkout's
+Before 1.2.0, Plouf gave Hermes a home of its own: `hermes` in
+`~/Library/Application Support/Plouf/runtime` in a release, or in a checkout's
 `install/agents` (earlier `install/profiles` or `build/runtime`), and
 `ports/<port>/hermes` there for a server on another port. Hermes took each home
 for its root, except `install/profiles/hermes`, whose root was the checkout's
 `install/`: a Hermes that manages its own runtime installed its tools in its
 root and pointed the `hermes` command at them. An upgrade leaves these homes and
-their sessions in place, and Splash no longer uses them. While one still exists,
+their sessions in place, and Plouf no longer uses them. While one still exists,
 run `hermes pm install` once in a normal shell; it installs Hermes's tools under
 `~/.hermes/tools` and points the `hermes` and `hermes-acp` launchers in
 `~/.hermes/hermes-agent/.hermes/bin` at them. Once those launchers name no old
 root, or do not exist, as with Hermes before its managed runtime, delete the old
-homes with the sessions Splash started there, and the files Hermes added to a
+homes with the sessions Plouf started there, and the files Hermes added to a
 checkout's `install/`, which `git status` lists as untracked.
 
-Splash 1.1 kept prepared copies of the weights in
-`~/Library/Caches/Splash/weights` (or the directory `SPLASH_WEIGHT_CACHE`
+Upstream 1.1 kept prepared copies of the weights in
+`~/Library/Caches/Plouf/weights` (or the directory `PLOUF_WEIGHT_CACHE`
 named), which nothing reads now and which can be deleted. While the default
 directory remains, the native runtime says so when it starts, with its size.

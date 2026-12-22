@@ -9,7 +9,7 @@
 // block's largest magnitude, and a non-finite block's 0x7F.
 kernel void test_nvfp4_scale(device const ushort *values [[buffer(0)]], device uchar *scales [[buffer(1)]],
                              uint index [[thread_position_in_grid]]) {
-  const SplashNvfp4Lane lane = splash_nvfp4_quantize_lane(as_type<bfloat>(values[index / 16]));
+  const PloufNvfp4Lane lane = plouf_nvfp4_quantize_lane(as_type<bfloat>(values[index / 16]));
   if (index % 16 == 0)
     scales[index / 16] = uchar(lane.scale);
 }
@@ -18,14 +18,14 @@ kernel void test_nvfp4_scale(device const ushort *values [[buffer(0)]], device u
 // codes[y * 65536 + x].
 kernel void test_nvfp4_code(device uchar *codes [[buffer(0)]], uint2 index [[thread_position_in_grid]]) {
   codes[ulong(index.y) * 65536 + index.x] =
-      uchar(splash_nvfp4_code(as_type<bfloat>(ushort(index.x)), splash_nvfp4_scaled_of(index.y + 1) / SplashNvfp4CodeScale));
+      uchar(plouf_nvfp4_code(as_type<bfloat>(ushort(index.x)), plouf_nvfp4_scaled_of(index.y + 1) / PloufNvfp4CodeScale));
 }
 
 // The 16 values of the codes 0 to 15, at scale byte i, as BF16 bits in
 // values[16 i ..].
 kernel void test_nvfp4_expand(device ushort *values [[buffer(0)]], uint index [[thread_position_in_grid]]) {
   uint4 low, high;
-  splash_nvfp4_expand(uint2(0x76543210u, 0xFEDCBA98u), index, low, high);
+  plouf_nvfp4_expand(uint2(0x76543210u, 0xFEDCBA98u), index, low, high);
   device uint4 *target = reinterpret_cast<device uint4 *>(values + 16 * index);
   target[0] = low;
   target[1] = high;

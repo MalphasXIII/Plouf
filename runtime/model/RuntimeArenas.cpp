@@ -5,7 +5,7 @@
 #include "ops/DraftSelector.hpp"
 #include "ops/Sampling.hpp"
 
-namespace splash::model {
+namespace plouf::model {
 
 std::array<uint64_t, targetTensorCount> targetTensorBytes(const QwenTargetGeometry &target, const TargetRows &shape) {
   std::array<uint64_t, targetTensorCount> result{};
@@ -42,8 +42,8 @@ std::array<uint64_t, targetTensorCount> targetTensorBytes(const QwenTargetGeomet
   put(TargetTensor::AttentionPartials, shape.attention.partialsBytes);
   put(TargetTensor::AttentionStatistics, shape.attention.statisticsBytes);
   if (shape.stepSplits) {
-    put(TargetTensor::AttentionSplits, sizeof(SplashAttentionSplits));
-    if (target.kvLayout.windowTokens) put(TargetTensor::WindowedAttentionSplits, sizeof(SplashAttentionSplits));
+    put(TargetTensor::AttentionSplits, sizeof(PloufAttentionSplits));
+    if (target.kvLayout.windowTokens) put(TargetTensor::WindowedAttentionSplits, sizeof(PloufAttentionSplits));
   }
   put(TargetTensor::AttentionHidden, bytesFor<uint16_t>(rows * target.attentionWidth));
   // The rows a mixer adds its output to, which the FFN adds to.
@@ -138,7 +138,7 @@ std::array<uint64_t, prefillTensorCount> prefillTensorBytes(const RuntimeGeometr
   put(PrefillTensor::TargetPositions,
       bytesFor<uint32_t>(uint64_t{rows} * 3));
   put(PrefillTensor::DraftPositions, bytesFor<uint32_t>(rows));
-  put(PrefillTensor::LaneLayout, bytesFor<SplashLaneRows>(geometry.target.lanes));
+  put(PrefillTensor::LaneLayout, bytesFor<PloufLaneRows>(geometry.target.lanes));
   put(PrefillTensor::TargetInverseFrequencies,
       bytesFor<float>(geometry.target.rotaryPairs));
   put(PrefillTensor::DraftInverseFrequencies,
@@ -313,17 +313,17 @@ decodeTensorBytes(const RuntimeGeometry &geometry,
   put(DecodeTensor::DraftTreeTokens, bytesFor<uint32_t>(v));
   put(DecodeTensor::DraftTrees, bytesFor<ops::TreeRow>(v));
   put(DecodeTensor::DraftTreeScores, bytesFor<float>(2 * v));
-  put(DecodeTensor::DraftTreeDraws, bytesFor<uint8_t>(v * SPLASH_TREE_CHILDREN));
-  put(DecodeTensor::DraftTreeNext, bytesFor<float>(v * SPLASH_DRAFT_CANDIDATES));
+  put(DecodeTensor::DraftTreeDraws, bytesFor<uint8_t>(v * PLOUF_TREE_CHILDREN));
+  put(DecodeTensor::DraftTreeNext, bytesFor<float>(v * PLOUF_DRAFT_CANDIDATES));
   put(DecodeTensor::DraftTreeCaps, bytesFor<float>(v));
   put(DecodeTensor::DraftTreeSizes, sizeof(uint32_t));
-  put(DecodeTensor::ChainTokens, bytesFor<uint32_t>(SPLASH_TREE_CHAIN_TOKENS));
-  put(DecodeTensor::ChainRates, bytesFor<float>(uint64_t{SPLASH_TREE_CHAIN_TOKENS} * SPLASH_TREE_AGREEMENTS));
+  put(DecodeTensor::ChainTokens, bytesFor<uint32_t>(PLOUF_TREE_CHAIN_TOKENS));
+  put(DecodeTensor::ChainRates, bytesFor<float>(uint64_t{PLOUF_TREE_CHAIN_TOKENS} * PLOUF_TREE_AGREEMENTS));
   put(DecodeTensor::CutoffTokens, bytesFor<uint32_t>(v));
   put(DecodeTensor::PageTable,
-      bytesFor<SplashKvPage>(uint64_t{kMaximumPageTableEntries} * geometry.target.kvLayout.blockPages()));
+      bytesFor<PloufKvPage>(uint64_t{kMaximumPageTableEntries} * geometry.target.kvLayout.blockPages()));
   if (geometry.target.kvLayout.indexDimension)
-    put(DecodeTensor::IndexTable, bytesFor<SplashKvPage>(kMaximumPageTableEntries));
+    put(DecodeTensor::IndexTable, bytesFor<PloufKvPage>(kMaximumPageTableEntries));
   // A location for every entry of a verify lane's lists: a list a part of
   // each tile of its rows (kv::attentionLists), each of
   // kv::attentionListStride entries.
@@ -432,7 +432,7 @@ uint64_t decodeArenaBytes(const RuntimeGeometry &geometry,
 }
 
 uint64_t decodePageTableBytes(const RuntimeGeometry &geometry, uint32_t pages) {
-  return alignUp(checkedMultiply(bytesFor<SplashKvPage>(uint64_t{kMaximumPageTableEntries} * pages),
+  return alignUp(checkedMultiply(bytesFor<PloufKvPage>(uint64_t{kMaximumPageTableEntries} * pages),
                                  geometry.target.lanes, "decode tensor"));
 }
 
@@ -443,4 +443,4 @@ uint64_t plannedDecodeBytes(const RuntimeGeometry &geometry,
                     "decode scratch");
 }
 
-} // namespace splash::model
+} // namespace plouf::model

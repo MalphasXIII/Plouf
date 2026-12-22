@@ -1,14 +1,14 @@
-# Splash documentation
+# Plouf documentation
 
-These documents run from using Splash to working on it:
+These documents run from using Plouf to working on it:
 
-- [Server](server.md): building and running Splash, its server's options, where
+- [Server](server.md): building and running Plouf, its server's options, where
   models are kept, API model aliases, reasoning and thinking settings, agent
   launchers, and upgrading.
 - [API](api.md): the endpoints, request fields and limits, sampling, streaming,
   tool calls, structured output, images and PDFs, status and errors.
-- [Models](models.md): the model formats Splash loads, drafts, vision, chat
-  templates, local model files and Splash packages.
+- [Models](models.md): the model formats Plouf loads, drafts, vision, chat
+  templates, local model files and Plouf packages.
 - [Internals](internals.md): the code's boundaries, installation, weight
   loading, kernels, sparse attention, Neural Engine prefill, host steps,
   residency, admission and eviction, sliding windows, the disk tier, the native

@@ -27,7 +27,7 @@ class TokenizerLoadingTests(unittest.TestCase):
         """A GGUF installation's tokenizer folder, as the installer derives
         it from a header of Qwen's vocabulary size: the tokenizer's files
         and the configuration, which states no transformers_version."""
-        cls.scratch = tempfile.TemporaryDirectory(prefix="splash-test-tokenizer-")
+        cls.scratch = tempfile.TemporaryDirectory(prefix="plouf-test-tokenizer-")
         cls.addClassCleanup(cls.scratch.cleanup)
         root = Path(cls.scratch.name)
         target = root / "target.gguf"

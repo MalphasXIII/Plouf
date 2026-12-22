@@ -2,7 +2,7 @@
 
 #include "model/QwenTargetLoader.hpp"
 
-namespace splash::model {
+namespace plouf::model {
 
 // A layer image holds its input norm, its attention (readQwenAttention), the
 // attention's sinks, the norm before its FFN and the FFN: a leading layer's
@@ -49,4 +49,4 @@ std::optional<ops::SwiGluProjections> denseFfn(const FlintLayerWeights &layer) n
   return std::nullopt;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

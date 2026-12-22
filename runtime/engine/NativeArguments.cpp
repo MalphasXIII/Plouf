@@ -9,7 +9,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 template <typename T>
@@ -275,4 +275,4 @@ NativeArguments parseNativeArguments(int argc, const char *const *argv) {
   return result;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

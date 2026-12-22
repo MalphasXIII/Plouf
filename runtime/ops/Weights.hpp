@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // How selection classes a weight unit's quantized segments together (a
 // projection or a gate/up pair; FormatClassifier):
@@ -434,4 +434,4 @@ private:
   StoredRows rows_;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

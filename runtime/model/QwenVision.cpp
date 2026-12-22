@@ -4,7 +4,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 ops::DenseWeights readAffine(WeightFile &file, uint32_t outputSize,
@@ -66,4 +66,4 @@ ops::VisionWeights readQwenVision(WeightFile &file, const ops::VisionLayout &lay
   return result;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

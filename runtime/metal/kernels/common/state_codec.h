@@ -43,7 +43,7 @@ inline char2 state_code(float2 value, float scale) {
 // is the lane's first value's. Every lane of the simdgroup takes part.
 template <class State>
 inline void state_code_pair(float2 value, device char *codes, device bfloat *scale, bool first) {
-  static_assert(SPLASH_STATE_CODEC_BLOCK == 16 * 2, "sixteen lanes of two values make a block");
+  static_assert(PLOUF_STATE_CODEC_BLOCK == 16 * 2, "sixteen lanes of two values make a block");
   const float2 stored = float2(vec<State, 2>(value));
   uint amax = max(state_codec_magnitude(stored.x), state_codec_magnitude(stored.y));
   for (ushort distance = 1; distance < 16; distance *= 2)

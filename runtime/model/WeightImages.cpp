@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <thread>
 
-namespace splash::model {
+namespace plouf::model {
 
 WeightFile WeightImages::load(ImagePlan image) {
   // A restore's writer holds its image in place (restore()).
@@ -162,4 +162,4 @@ void zeroUnwritten(std::span<uint8_t> image, std::vector<std::pair<uint64_t, uin
   std::memset(image.data() + written, 0, image.size() - written);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

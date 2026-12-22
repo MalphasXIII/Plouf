@@ -7,7 +7,7 @@ logits of the prompt's last row over the tokens, and the final norm's rows
 (output_norm of the final block mix, the rows the head reads and the draft
 captures at the id past the applications) at the sampled rows.
 
-    build/engine-tests/inkling2-target build/splash.metallib --write-fixture DIR
+    build/engine-tests/inkling2-target build/plouf.metallib --write-fixture DIR
     python -m dev.tools.inkling2_target_fixture DIR dev/tests/fixtures/inkling2-target
 
 DIR holds what the test writes: target/inkling2-fixture.gguf and prompt.u32,
@@ -32,7 +32,7 @@ from dev.tools.reference_common import rms_norm
 # first, either side of a page and of the window's and extent's edge, the last.
 ROWS = (0, 1, 2, 3, 511, 512, 1022, 1023, 1024, 1099)
 COMMANDS = (
-    "build/engine-tests/inkling2-target build/splash.metallib --write-fixture DIR",
+    "build/engine-tests/inkling2-target build/plouf.metallib --write-fixture DIR",
     "python -m dev.tools.inkling2_target_fixture DIR dev/tests/fixtures/inkling2-target",
 )
 

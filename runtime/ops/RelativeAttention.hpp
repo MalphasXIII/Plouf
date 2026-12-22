@@ -16,7 +16,7 @@
 #include <span>
 #include <string>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // Relative attention (metal/abi/RelativeAttention.h, kernels/shared/
 // relative_attention.metal): Inkling-2-Mini's attention, over the same KV
@@ -29,7 +29,7 @@ namespace splash::ops {
 // (stores), kWindowTokens keys before each row for a sliding layer.
 //
 // A KV head's fused rows, a row of each of its query heads after another, run
-// in parts of SPLASH_RELATIVE_ATTENTION_PART_ROWS, a decode lane's block of
+// in parts of PLOUF_RELATIVE_ATTENTION_PART_ROWS, a decode lane's block of
 // rows in one, each split of a part's history a threadgroup, which stages the
 // part's queries itself and of which the last to finish writes the part's rows
 // (kernels/common/relative_attention_part.h). One kernel so runs a layer's
@@ -47,7 +47,7 @@ struct RelativeAttentionVariant final {
 
 // A layer's rows, a row each of the command's packed rows: `projection`,
 // bf16 rows of every query head's queries, then their output gates, their
-// relative states (SPLASH_RELATIVE_ATTENTION_STATES a head) and their sinks
+// relative states (PLOUF_RELATIVE_ATTENTION_STATES a head) and their sinks
 // (one a head), each a block, kProjectionWidth columns of rows
 // kProjectionStride apart; `keys` and `values`, its convolved K and V rows,
 // bf16, KV heads x head dimension each.
@@ -123,7 +123,7 @@ public:
   [[nodiscard]] bool storesApart() const noexcept { return step == StepKind::Prefill || parts(sequences_.front()) > 1; }
   // A sequence's parts of a KV head, and its threadgroups.
   [[nodiscard]] static constexpr uint32_t parts(const Sequence &sequence) noexcept {
-    return SPLASH_RELATIVE_ATTENTION_PARTS(sequence.rows);
+    return PLOUF_RELATIVE_ATTENTION_PARTS(sequence.rows);
   }
   [[nodiscard]] uint32_t threadgroups(const Sequence &sequence) const noexcept {
     return layout.kvHeads * parts(sequence) * sequence.splits;
@@ -132,9 +132,9 @@ public:
 private:
   friend class RelativeAttention;
   RelativeAttentionPlan(kv::Layout layout, StepKind step) : layout(layout), step(step) {}
-  std::array<Sequence, SPLASH_MAXIMUM_BATCH_WIDTH> sequences_{};
+  std::array<Sequence, PLOUF_MAXIMUM_BATCH_WIDTH> sequences_{};
   uint32_t sequenceCount_ = 0;
-  std::array<Dispatch, SPLASH_MAXIMUM_BATCH_WIDTH> dispatches_{};
+  std::array<Dispatch, PLOUF_MAXIMUM_BATCH_WIDTH> dispatches_{};
   uint32_t dispatchCount_ = 0;
   uint32_t passPages_ = 0;
   std::string pipeline_, alternate_;
@@ -142,20 +142,20 @@ private:
 
 class RelativeAttention final {
 public:
-  static constexpr uint32_t kQueryHeads = SPLASH_RELATIVE_ATTENTION_QUERY_HEADS;
-  static constexpr uint32_t kKvHeads = SPLASH_RELATIVE_ATTENTION_KV_HEADS;
-  static constexpr uint32_t kHeadDimension = SPLASH_RELATIVE_ATTENTION_HEAD_DIM;
+  static constexpr uint32_t kQueryHeads = PLOUF_RELATIVE_ATTENTION_QUERY_HEADS;
+  static constexpr uint32_t kKvHeads = PLOUF_RELATIVE_ATTENTION_KV_HEADS;
+  static constexpr uint32_t kHeadDimension = PLOUF_RELATIVE_ATTENTION_HEAD_DIM;
   // A sliding layer's 1024 keys: the 1023 before a row and its own
   // (kv::Layout::windowTokens).
   static constexpr uint32_t kWindowTokens = 1023;
   // A projection row's columns, and the stride of its rows, whole tiles of the
   // projection's (metal/abi/RelativeAttention.h).
-  static constexpr uint64_t kProjectionWidth = SPLASH_RELATIVE_ATTENTION_PROJECTION_WIDTH;
-  static constexpr uint64_t kProjectionStride = SPLASH_RELATIVE_ATTENTION_PROJECTION_STRIDE;
+  static constexpr uint64_t kProjectionWidth = PLOUF_RELATIVE_ATTENTION_PROJECTION_WIDTH;
+  static constexpr uint64_t kProjectionStride = PLOUF_RELATIVE_ATTENTION_PROJECTION_STRIDE;
   // The most threadgroups of a dispatch, whose parameters name the sequence of
   // every kKvHeads of them, and its counters (RelativeAttentionWorkspace), one
   // each.
-  static constexpr uint32_t kDispatchSlots = SPLASH_ATTENTION_DISPATCH_TILES * kKvHeads;
+  static constexpr uint32_t kDispatchSlots = PLOUF_ATTENTION_DISPATCH_TILES * kKvHeads;
   static constexpr uint64_t kCountersBytes = uint64_t{kDispatchSlots} * sizeof(uint32_t);
 
   // Whether a layout's pages are those the kernels read and store: kKvHeads
@@ -167,7 +167,7 @@ public:
   // returns whether a value needs the second rows and refuses one that is not
   // finite.
   static constexpr uint64_t kBiasTableValues =
-      uint64_t{2} * SPLASH_RELATIVE_ATTENTION_TABLE_ROWS * SPLASH_RELATIVE_ATTENTION_STATES;
+      uint64_t{2} * PLOUF_RELATIVE_ATTENTION_TABLE_ROWS * PLOUF_RELATIVE_ATTENTION_STATES;
   static constexpr uint64_t kBiasTableBytes = kBiasTableValues * sizeof(uint16_t);
   static bool writeBiasTable(std::span<const float> bias, std::span<uint16_t> table);
 
@@ -201,7 +201,7 @@ public:
   // page table (`pageTables`, as PagedAttention::addProjection's), each head's
   // key clipped and value normalized, in one dispatch before the attention of
   // a plan that does not store them (RelativeAttentionPlan::storesApart).
-  static void addStore(metal::CommandGraph &graph, const RelativeAttentionRows &layerRows, SplashKvLayer layer,
+  static void addStore(metal::CommandGraph &graph, const RelativeAttentionRows &layerRows, PloufKvLayer layer,
                        const LaneTable &pageTables, std::span<const kv::ChunkedPrefillParams> sequences,
                        const AttentionRows &rows, kv::Layout layout);
   // The plan's dispatches into the out-projection's input rows (`output`, as
@@ -220,11 +220,11 @@ public:
                                     const AttentionOutputRows &output);
 
   // The commit of each lane's accepted path after a decode step, as
-  // PagedAttention::addPathCommit's (SplashKvPathCommitParams), of the pages
+  // PagedAttention::addPathCommit's (PloufKvPathCommitParams), of the pages
   // relative attention stores.
   static void addPathCommit(metal::CommandGraph &graph, kv::Layout layout, uint32_t regions, uint32_t extentPages,
                             const LaneTable &pageTables, std::span<const uint32_t> committed, uint32_t laneRows,
                             const metal::MetalBuffer &paths);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

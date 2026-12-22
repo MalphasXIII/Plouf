@@ -77,10 +77,10 @@ class _Server:
 
     @property
     def name(self):
-        """splash for the default port and splash-<port> for another, so a
+        """plouf for the default port and plouf-<port> for another, so a
         client's session keeps the server it was started for."""
         port = urllib.parse.urlsplit(self.base_url).port
-        return "splash" if port == serve_options.DEFAULT_PORT else f"splash-{port}"
+        return "plouf" if port == serve_options.DEFAULT_PORT else f"plouf-{port}"
 
 
 def find_executable(name):
@@ -154,7 +154,7 @@ def command(
     ):
         raise ClientError(
             "The server did not report its input modalities; it predates this "
-            "launcher, so restart it with this version of Splash"
+            "launcher, so restart it with this version of Plouf"
         )
     environment = dict(os.environ if environment is None else environment)
     server = _Server(
@@ -162,7 +162,7 @@ def command(
         model,
         context,
         input_modalities,
-        environment.get("SPLASH_API_KEY") or "local",
+        environment.get("PLOUF_API_KEY") or "local",
         later_system,
         reasoning,
     )
@@ -235,7 +235,7 @@ def _claude(path, server, environment, arguments):
         CLAUDE_CODE_USE_VERTEX="0",
         CLAUDE_CODE_USE_FOUNDRY="0",
     )
-    # Splash gives no verdict on a tool call, so auto mode's review stays with
+    # Plouf gives no verdict on a tool call, so auto mode's review stays with
     # the client: its own classifier requests, which the served model answers
     # (a prompt of about 30K tokens, prefilled once). Asked, a server that
     # returns none costs the first request; Claude Code 2.1.269 and 2.1.277,
@@ -262,7 +262,7 @@ def _opencode(path, server, environment, arguments, version):
         raise ClientError(OPENCODE_CONFIG_ERROR) from error
     if not isinstance(config, dict):
         raise ClientError(OPENCODE_CONFIG_ERROR)
-    served = f"splash/{server.model}"
+    served = f"plouf/{server.model}"
     config.update(model=served, small_model=served)
     # A user's global config may pin a model per agent, and an agent-level
     # model outranks the top-level one; point the built-in agents at the
@@ -272,11 +272,11 @@ def _opencode(path, server, environment, arguments, version):
         agents[agent] = {**_opencode_object(agents, agent), "model": served}
     provider = config["provider"] = _opencode_object(config, "provider")
     variants = {effort: {"reasoningEffort": effort} for effort in OPENCODE_EFFORTS}
-    variants |= _opencode_object(provider, "splash", "models", server.model, "variants")
+    variants |= _opencode_object(provider, "plouf", "models", server.model, "variants")
     output = server.response_tokens
-    provider["splash"] = {
+    provider["plouf"] = {
         "npm": "@ai-sdk/openai-compatible",
-        "name": "Splash",
+        "name": "Plouf",
         "options": {"baseURL": server.endpoint, "apiKey": server.api_key},
         "models": {
             server.model: {
@@ -336,14 +336,14 @@ def _selects_opencode_server(arguments):
 
 
 def _codex(path, server, environment, arguments):
-    environment["SPLASH_API_KEY"] = server.api_key
+    environment["PLOUF_API_KEY"] = server.api_key
     settings = {
         "model": json.dumps(server.model),
         "web_search": json.dumps("disabled"),
-        "model_provider": json.dumps("splash"),
-        "model_providers.splash": (
-            f'{{name="Splash",base_url={json.dumps(server.endpoint)},'
-            'env_key="SPLASH_API_KEY",wire_api="responses"}'
+        "model_provider": json.dumps("plouf"),
+        "model_providers.plouf": (
+            f'{{name="Plouf",base_url={json.dumps(server.endpoint)},'
+            'env_key="PLOUF_API_KEY",wire_api="responses"}'
         ),
         "model_context_window": str(server.context),
         # Override a possible threshold from the user's other model. The
@@ -469,7 +469,7 @@ def _write_hermes_profile(home, server, environment, created=False):
         base_url=server.endpoint,
         # Hermes expands the reference from its environment, which the
         # launch passes on; the server's key is never saved.
-        api_key="${SPLASH_API_KEY}" if environment.get("SPLASH_API_KEY") else "local",
+        api_key="${PLOUF_API_KEY}" if environment.get("PLOUF_API_KEY") else "local",
         api_mode="chat_completions",
         supports_vision="image" in server.input_modalities,
         context_length=server.context,
@@ -520,10 +520,10 @@ def _write_pi_provider(path, provider, server, environment):
             config = json.loads(path.read_text()) if path.exists() else {}
         except ValueError as error:
             raise ClientError(
-                f"Pi's models.json is not plain JSON: {path}: {error}. splash pi "
+                f"Pi's models.json is not plain JSON: {path}: {error}. plouf pi "
                 "rewrites the file as JSON, which would drop any comments or "
                 "trailing commas Pi accepts in it; make it plain JSON and run "
-                "splash pi again."
+                "plouf pi again."
             ) from error
         providers = config.get("providers", {}) if isinstance(config, dict) else None
         if not isinstance(providers, dict):
@@ -533,7 +533,7 @@ def _write_pi_provider(path, provider, server, environment):
         # Pi 0.79.4 and later only "$NAME"; every version runs a value that
         # begins with "!" in the shell and sends its output.
         api_key = (
-            "!printenv SPLASH_API_KEY" if environment.get("SPLASH_API_KEY") else "local"
+            "!printenv PLOUF_API_KEY" if environment.get("PLOUF_API_KEY") else "local"
         )
         # Pi accepts only text and image input; any other entry invalidates
         # the user's whole models.json.

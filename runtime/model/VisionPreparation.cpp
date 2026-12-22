@@ -18,7 +18,7 @@
 #include <span>
 #include <stdexcept>
 
-namespace splash::model::vision {
+namespace plouf::model::vision {
 namespace {
 
 // The values of a Q8_0 or Q4_1 block: one group of 32 of its planes.
@@ -465,4 +465,4 @@ void writeVision(std::span<uint8_t> destination, const Plan &plan) {
   parallelFor(tasks.size(), [&](size_t index, unsigned thread) { tasks[index](staging[thread]); });
 }
 
-} // namespace splash::model::vision
+} // namespace plouf::model::vision

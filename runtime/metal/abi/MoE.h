@@ -14,12 +14,12 @@
 // The expert slots of the routing kernels (ops::MoE): a row's router scores
 // take this many floats, the block's experts first, and the select and
 // grouping kernels run one thread per slot. A MoE block of at most
-// SPLASH_MOE_EXPERT_SLOTS experts routes on their instances of that many
+// PLOUF_MOE_EXPERT_SLOTS experts routes on their instances of that many
 // slots, one of more on the softmax routing's wide instances (_e512)
 // (ops::kCompiledMoeRoutings), so a block routes at most
-// SPLASH_MOE_WIDE_EXPERT_SLOTS experts.
-#define SPLASH_MOE_EXPERT_SLOTS 256u
-#define SPLASH_MOE_WIDE_EXPERT_SLOTS 512u
+// PLOUF_MOE_WIDE_EXPERT_SLOTS experts.
+#define PLOUF_MOE_EXPERT_SLOTS 256u
+#define PLOUF_MOE_WIDE_EXPERT_SLOTS 512u
 
 struct MoeRouteParams {
   uint32_t rows;

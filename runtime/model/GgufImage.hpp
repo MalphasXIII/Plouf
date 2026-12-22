@@ -24,7 +24,7 @@
 #include "model/OqhImage.hpp"
 #include "model/QwenHybridLayout.hpp"
 
-namespace splash::model::gguf {
+namespace plouf::model::gguf {
 
 // `rows` rows and the zero rows that pad them to whole plane tiles.
 [[nodiscard]] constexpr uint64_t tiledRows(uint64_t rows) noexcept {
@@ -34,7 +34,7 @@ namespace splash::model::gguf {
 // The order of a tensor's rows in the image. Rows below `from` keep their
 // order; from there on, blocks of headRows rows are value heads, which
 // llama.cpp stores tiled (value head of its key head * keyHeads + key head)
-// and splash groups by key head (key head * valueHeadsPerKey + value head).
+// and plouf groups by key head (key head * valueHeadsPerKey + value head).
 // Or, `reversed`, the rows last first (Inkling 2's static convolution taps,
 // which its release stores in the order llama.cpp's converter flips). Or,
 // with `pairedHeadRows`, the rows are heads of that many, which the source
@@ -292,7 +292,7 @@ struct Image {
   std::optional<StreamedRows> streamedRows;
 };
 
-// How the BF16 and F16 matrices the projection kernels read load (splash
+// How the BF16 and F16 matrices the projection kernels read load (plouf
 // serve --weights), from a GGUF or a safetensors checkpoint alike: as the
 // Q8_0 the reference GGUF quantization makes of their values
 // (quantize_row_q8_0_ref), as 1.7.3 loaded them, which --weights auto asks
@@ -606,4 +606,4 @@ struct Section final {
 // GGUF.
 [[nodiscard]] StreamedRows tableRows(const GgufFile &file, const std::string &name, uint64_t columns);
 
-} // namespace splash::model::gguf
+} // namespace plouf::model::gguf

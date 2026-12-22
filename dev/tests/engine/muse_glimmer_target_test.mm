@@ -81,8 +81,8 @@
 #include <variant>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
@@ -672,7 +672,7 @@ int main(int argc, char **argv) {
       }
       // Shader validation compiles the kernels apart, which can move a value
       // by its last bit (qwen4_kernels_test.mm).
-      if (bitwise && splash::test::shaderValidation())
+      if (bitwise && plouf::test::shaderValidation())
         throw std::runtime_error("bitwise runs without shader validation");
       Loaded loaded(argv[1], argv[2]);
       const int failures = bitwise ? runBitwise(loaded) : runComparisons(loaded);

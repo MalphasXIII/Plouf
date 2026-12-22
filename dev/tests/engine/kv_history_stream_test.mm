@@ -44,7 +44,7 @@
 
 namespace {
 
-using namespace splash;
+using namespace plouf;
 using metal::MetalBackend;
 using metal::MetalBuffer;
 using model::KvHistoryStream;
@@ -122,7 +122,7 @@ private:
 struct Sequence final {
   Sequence(MetalBackend &backend, kv::Layout layout)
       : layout(layout), pool(backend, test::admitAll, layout, 2 * kExtentPages, kExtentPages),
-        table(test::sharedBuffer(backend, kPages * sizeof(SplashKvPage))) {
+        table(test::sharedBuffer(backend, kPages * sizeof(PloufKvPage))) {
     std::mt19937 random(11);
     for (uint32_t extent = 0; extent < 2; ++extent)
       require(static_cast<bool>(pool.allocateExtent(extent)), "the pool's extents were refused");
@@ -147,7 +147,7 @@ struct Sequence final {
       for (uint32_t layer = 0; layer < layout.attentionLayers; ++layer)
         for (const std::span<std::byte> tensor : pool.layerSpans(pages[page], layer))
           std::ranges::fill(tensor, std::byte{0x5a});
-      static_cast<SplashKvPage *>(table.contents())[page] = SPLASH_KV_PAGE_ABSENT;
+      static_cast<PloufKvPage *>(table.contents())[page] = PLOUF_KV_PAGE_ABSENT;
     }
     this->sources = sourcesOf(sources);
   }
@@ -210,7 +210,7 @@ KvStreamResult prefill(MetalBackend &backend, KvHistoryStream &stream, const Seq
 struct Readback final {
   Readback(MetalBackend &backend, kv::Layout layout)
       : storage(backend, test::admitAll, withoutIndex(layout), kExtentPages, kExtentPages),
-        table(test::sharedBuffer(backend, kPages * sizeof(SplashKvPage))) {
+        table(test::sharedBuffer(backend, kPages * sizeof(PloufKvPage))) {
     require(static_cast<bool>(storage.allocateExtent(0)), "the readback extent was refused");
     std::vector<uint32_t> pages(kPages);
     std::iota(pages.begin(), pages.end(), 0u);
@@ -246,7 +246,7 @@ void stagesListedPages(MetalBackend &backend, kv::Format format, uint32_t buffer
     for (uint32_t layer = 0; layer < kLayers; ++layer) {
       graph.host([lists, layer] {
         const auto entry = [](uint32_t page, uint32_t offset) {
-          return ((page << SPLASH_ATTENTION_LOCATION_BLOCK_BITS | offset) << SPLASH_ATTENTION_BLOCK_ROW_BITS) | 1u;
+          return ((page << PLOUF_ATTENTION_LOCATION_BLOCK_BITS | offset) << PLOUF_ATTENTION_BLOCK_ROW_BITS) | 1u;
         };
         const uint32_t page = 7 + 3 * layer;
         auto *blocks = static_cast<uint32_t *>(lists.lists.contents());
@@ -304,7 +304,7 @@ void streams(MetalBackend &backend, kv::Format format, uint32_t buffers) {
   readbackLayout.indexDimension = 0;
   kv::PageStorage readback(backend, test::admitAll, readbackLayout, kExtentPages, kExtentPages);
   require(static_cast<bool>(readback.allocateExtent(0)), "the readback extent was refused");
-  const MetalBuffer readbackTable = test::sharedBuffer(backend, kPages * sizeof(SplashKvPage));
+  const MetalBuffer readbackTable = test::sharedBuffer(backend, kPages * sizeof(PloufKvPage));
   std::vector<uint32_t> readbackPages(kPages);
   std::iota(readbackPages.begin(), readbackPages.end(), 0u);
   readback.writeEntries(readbackPages, 0, readbackTable);

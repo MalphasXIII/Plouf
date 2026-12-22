@@ -26,7 +26,7 @@ from install import launcher
 from server import serve_options, serve_record
 from server import server as api
 
-MODEL_ID = "community/custom-splash"
+MODEL_ID = "community/custom-plouf"
 
 
 def with_stop_held(command, number):
@@ -53,19 +53,19 @@ def selection(models_root, **options):
 MODEL_IDS = (
     "mlx-community/Qwen3.8-27B-4bit",
     "mlx-community/Qwen3.6-35B-A3B-4bit",
-    "community/custom-splash",
+    "community/custom-plouf",
 )
 
 
 class LauncherTests(unittest.TestCase):
     def setUp(self):
-        # The launcher's defaults ignore the caller's Splash settings.
+        # The launcher's defaults ignore the caller's Plouf settings.
         self.enterContext(mock.patch.dict(os.environ))
         for name in (
-            "SPLASH_PORT",
-            "SPLASH_API_KEY",
-            "SPLASH_REASONING_EFFORT",
-            "SPLASH_DEFAULT_REASONING_EFFORT",
+            "PLOUF_PORT",
+            "PLOUF_API_KEY",
+            "PLOUF_REASONING_EFFORT",
+            "PLOUF_DEFAULT_REASONING_EFFORT",
         ):
             os.environ.pop(name, None)
         keep_stop_signals(self)
@@ -190,7 +190,7 @@ class LauncherTests(unittest.TestCase):
     def test_foreground_exec_preserves_terminal_and_holds_lock(self):
         with tempfile.TemporaryDirectory() as temporary:
             runtime = Path(temporary)
-            lock_path = runtime / "serve-8000.lock"
+            lock_path = runtime / "serve-8050.lock"
             lock_path.write_text(
                 json.dumps(
                     {"pid": os.getpid(), "model": "stale-model" * 100, "port": 65535}
@@ -236,7 +236,7 @@ class LauncherTests(unittest.TestCase):
                     with self.assertRaises(BlockingIOError):
                         fcntl.flock(upgrade, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     fcntl.flock(upgrade, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                with (runtime / "serve-8000.lock").open("a+") as other:
+                with (runtime / "serve-8050.lock").open("a+") as other:
                     with self.assertRaises(BlockingIOError):
                         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
@@ -275,21 +275,21 @@ class LauncherTests(unittest.TestCase):
             execute.assert_called_once()
             self.assertEqual(
                 {p.name for p in runtime.iterdir()},
-                {"serve.lock", "serve-8000.lock", "serve-8000.json"},
+                {"serve.lock", "serve-8050.lock", "serve-8050.json"},
             )
             # The start's record, which the server, keeping the pid, ends.
             self.assertEqual(
-                json.loads((runtime / "serve-8000.json").read_text()),
+                json.loads((runtime / "serve-8050.json").read_text()),
                 {"pid": os.getpid(), "phase": "starting"},
             )
-            with (runtime / "serve-8000.lock").open("a+") as released:
+            with (runtime / "serve-8050.lock").open("a+") as released:
                 fcntl.flock(released, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_upgrade_lock_blocks_every_port_before_model_work(self):
         with tempfile.TemporaryDirectory() as temporary:
             runtime = Path(temporary)
             with (runtime / "serve.lock").open("a+") as installation:
-                installation.write('{"pid":123,"model":"stale/model","port":8000}')
+                installation.write('{"pid":123,"model":"stale/model","port":8050}')
                 installation.flush()
                 fcntl.flock(installation, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 with (
@@ -298,7 +298,7 @@ class LauncherTests(unittest.TestCase):
                     mock.patch.object(launcher.os, "execve") as execute,
                     mock.patch("sys.stderr", io.StringIO()) as error,
                 ):
-                    for port in (8000, 9123):
+                    for port in (8050, 9123):
                         self.assertEqual(
                             launcher.main(
                                 ["serve", "--model", MODEL_ID, "--port", str(port)]
@@ -307,7 +307,7 @@ class LauncherTests(unittest.TestCase):
                         )
                 console_written()
                 self.assertIn(
-                    "Splash is being upgraded; wait for the upgrade to finish",
+                    "Plouf is being upgraded; wait for the upgrade to finish",
                     error.getvalue(),
                 )
                 self.assertNotIn("stale/model", error.getvalue())
@@ -317,14 +317,14 @@ class LauncherTests(unittest.TestCase):
     def test_duplicate_serve_reports_existing_owner_without_model_work(self):
         with tempfile.TemporaryDirectory() as temporary:
             runtime = Path(temporary)
-            lock_path = runtime / "serve-8000.lock"
+            lock_path = runtime / "serve-8050.lock"
             owner = {
                 "pid": os.getpid(),
                 "model": "mlx-community/Qwen3.8-27B-4bit",
-                "port": 8000,
-                "host": "unix:/tmp/splash.sock",
+                "port": 8050,
+                "host": "unix:/tmp/plouf.sock",
             }
-            (runtime / "serve-8000.json").write_text(
+            (runtime / "serve-8050.json").write_text(
                 json.dumps({"pid": os.getpid(), "phase": "loading"})
             )
             with lock_path.open("w+") as held:
@@ -342,8 +342,8 @@ class LauncherTests(unittest.TestCase):
                 console_written()
                 self.assertIn(f"PID {os.getpid()}", error.getvalue())
                 self.assertIn("model mlx-community/Qwen3.8-27B-4bit", error.getvalue())
-                self.assertIn("port 8000", error.getvalue())
-                self.assertIn("host unix:/tmp/splash.sock", error.getvalue())
+                self.assertIn("port 8050", error.getvalue())
+                self.assertIn("host unix:/tmp/plouf.sock", error.getvalue())
                 self.assertIn("phase loading", error.getvalue())
                 self.assertEqual(json.loads(lock_path.read_text()), owner)
                 probe.assert_not_called()
@@ -359,8 +359,8 @@ class LauncherTests(unittest.TestCase):
             b"null",
             b"\xff",
             b'{"pid": 123}',
-            b'{"pid": true, "model": "old", "port": 8000}',
-            b'{"pid": 123, "model": "old", "port": "8000"}',
+            b'{"pid": true, "model": "old", "port": 8050}',
+            b'{"pid": 123, "model": "old", "port": "8050"}',
             b'{"pid": 123, "model": "old", "port": 0}',
         ):
             with (
@@ -368,7 +368,7 @@ class LauncherTests(unittest.TestCase):
                 tempfile.TemporaryDirectory() as temporary,
             ):
                 runtime = Path(temporary)
-                lock_path = runtime / "serve-8000.lock"
+                lock_path = runtime / "serve-8050.lock"
                 lock_path.write_bytes(content)
                 with lock_path.open("a+") as held:
                     fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -383,7 +383,7 @@ class LauncherTests(unittest.TestCase):
                     console_written()
                     self.assertEqual(
                         error.getvalue(),
-                        "error: Splash is already serving; stop it with Ctrl+C "
+                        "error: Plouf is already serving; stop it with Ctrl+C "
                         "first, or serve on another --port\n",
                     )
                     self.assertEqual(lock_path.read_bytes(), content)
@@ -401,7 +401,7 @@ class LauncherTests(unittest.TestCase):
                     "busy"
                 )
                 self.assertEqual(launcher.main(["serve", "--model", MODEL_ID]), 1)
-                with (Path(temporary) / "serve-8000.lock").open("a+") as held:
+                with (Path(temporary) / "serve-8050.lock").open("a+") as held:
                     fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     self.assertEqual(launcher.main(["serve", "--model", MODEL_ID]), 1)
                 install.assert_not_called()
@@ -432,7 +432,7 @@ class LauncherTests(unittest.TestCase):
                         self.assertEqual(client.recv(1), b"")
                     listener.close()
                 # Exercise the production probe against a real ephemeral port,
-                # without interfering with a user's server on port 8000.
+                # without interfering with a user's server on port 8050.
                 with (
                     mock.patch.object(launcher, "RUNTIME_DIR", Path(temporary)),
                     mock.patch.object(launcher, "_ensure_installed") as install,
@@ -468,7 +468,7 @@ class LauncherTests(unittest.TestCase):
         server's."""
         with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
             runtime = Path(temporary) / "runtime"
-            path = Path(temporary) / "splash.sock"
+            path = Path(temporary) / "plouf.sock"
             arguments = ["serve", "--model", MODEL_ID, "--port", "9123"]
             arguments += ["--host", f"unix:{path}"]
             for leftover in (False, True):
@@ -549,7 +549,7 @@ class LauncherTests(unittest.TestCase):
                 execute.assert_not_called()
 
     def test_port_selection_validates_environment_and_explicit_override(self):
-        with mock.patch.dict(os.environ, {"SPLASH_PORT": "8123"}):
+        with mock.patch.dict(os.environ, {"PLOUF_PORT": "8123"}):
             self.assertEqual(
                 launcher.parse_args(["serve", "--model", MODEL_ID]).port, 8123
             )
@@ -567,7 +567,7 @@ class LauncherTests(unittest.TestCase):
         for value in ("", "0", "-1", "65536", "invalid", "1.5"):
             with (
                 self.subTest(value=value),
-                mock.patch.dict(os.environ, {"SPLASH_PORT": value}),
+                mock.patch.dict(os.environ, {"PLOUF_PORT": value}),
             ):
                 for arguments in (
                     ["serve", "--model", MODEL_ID],
@@ -578,7 +578,7 @@ class LauncherTests(unittest.TestCase):
                         self.assertRaises(SystemExit),
                     ):
                         launcher.parse_args(arguments)
-                    self.assertIn("SPLASH_PORT: ", error.getvalue())
+                    self.assertIn("PLOUF_PORT: ", error.getvalue())
                     self.assertEqual(
                         launcher.parse_args([*arguments, "--port", "9123"]).port,
                         9123,
@@ -614,8 +614,8 @@ class LauncherTests(unittest.TestCase):
             (["--port", "2268", "--help"], 2268, ["--help"]),
             (["--port=2268", "--version"], 2268, ["--version"]),
             (["resume", "--last", "--port", "2268"], 2268, ["resume", "--last"]),
-            (["--por", "2268"], 8000, ["--por", "2268"]),
-            (["--", "--port", "7777"], 8000, ["--port", "7777"]),
+            (["--por", "2268"], 8050, ["--por", "2268"]),
+            (["--", "--port", "7777"], 8050, ["--port", "7777"]),
             (
                 ["--port", "2268", "--", "--port=7777", "--help"],
                 2268,
@@ -648,13 +648,13 @@ class LauncherTests(unittest.TestCase):
             mock.patch.object(serve_options, "DEFAULT_PORT", 8123),
             mock.patch("sys.stdout", io.StringIO()) as output,
         ):
-            os.environ.pop("SPLASH_PORT", None)
+            os.environ.pop("PLOUF_PORT", None)
             with self.assertRaises(SystemExit):
                 launcher.parse_args(["serve", "--help"])
-        self.assertIn("SPLASH_PORT or 8123", " ".join(output.getvalue().split()))
+        self.assertIn("PLOUF_PORT or 8123", " ".join(output.getvalue().split()))
 
     def test_the_apps_launch_options_are_the_serve_options(self):
-        # The desktop app offers every option of splash serve but those of one
+        # The desktop app offers every option of plouf serve but those of one
         # model, those it sets itself and the effort of every request.
         # Check the app's table (LaunchOption.all, docs/package.md) both ways.
         # A removed flag would fail every start, and a new one would never show.
@@ -678,7 +678,7 @@ class LauncherTests(unittest.TestCase):
         }
         self.assertIn("--max-memory", flags)
         table = Path(launcher.__file__).resolve().parents[1] / (
-            "app/Sources/Splash/Preferences.swift"
+            "app/Sources/Plouf/Preferences.swift"
         )
         options = set(re.findall(r'flag: "(--[a-z0-9-]+)"', table.read_text()))
         self.assertEqual(options, flags)
@@ -808,7 +808,7 @@ class LauncherTests(unittest.TestCase):
                     "data": [
                         {
                             "id": MODEL_ID,
-                            "owned_by": "splash",
+                            "owned_by": "plouf",
                             "context_length": 102400,
                             "input_modalities": ["text", "image", "pdf"],
                             "reasoning": reasoning,
@@ -836,8 +836,8 @@ class LauncherTests(unittest.TestCase):
                     mock.patch.dict(
                         os.environ,
                         {
-                            "SPLASH_PORT": str(port),
-                            "SPLASH_API_KEY": "test-key",
+                            "PLOUF_PORT": str(port),
+                            "PLOUF_API_KEY": "test-key",
                             "PI_CODING_AGENT_DIR": str(Path(temporary) / "pi"),
                             # Hermes's root.
                             "HOME": temporary,
@@ -858,7 +858,7 @@ class LauncherTests(unittest.TestCase):
                             with self.subTest(name=name, arguments=arguments):
                                 # An explicit port must override the environment
                                 # for both discovery and the agent's connection.
-                                os.environ["SPLASH_PORT"] = (
+                                os.environ["PLOUF_PORT"] = (
                                     "invalid" if arguments else str(port)
                                 )
                                 launcher.main([name, *arguments])
@@ -903,7 +903,7 @@ class LauncherTests(unittest.TestCase):
         ):
             for environment, arguments, mentioned in (
                 ({}, [], False),
-                ({"SPLASH_PORT": "2268"}, [], False),
+                ({"PLOUF_PORT": "2268"}, [], False),
                 ({}, ["--port", "4096"], True),
             ):
                 with (
@@ -913,7 +913,7 @@ class LauncherTests(unittest.TestCase):
                 ):
                     self.assertEqual(launcher.main(["opencode", *arguments]), 1)
                     console_written()
-                    self.assertIn("No ready Splash server", error.getvalue())
+                    self.assertIn("No ready Plouf server", error.getvalue())
                     self.assertEqual(
                         "If --port was meant for opencode itself, put it after --."
                         in error.getvalue(),
@@ -937,7 +937,7 @@ class LauncherTests(unittest.TestCase):
             unused.bind(("127.0.0.1", 0))
             port = unused.getsockname()[1]
             unused.close()
-            os.environ["SPLASH_PORT"] = str(port)
+            os.environ["PLOUF_PORT"] = str(port)
             record = launcher.RUNTIME_DIR / f"serve-{port}.json"
             refusals = {}
 
@@ -957,7 +957,7 @@ class LauncherTests(unittest.TestCase):
                     refusals[phase] = error.getvalue()
 
             for host in (
-                f"unix:{temporary}/splash.sock",
+                f"unix:{temporary}/plouf.sock",
                 "192.0.2.1",
                 "127.0.0.1",
                 "0.0.0.0",
@@ -990,11 +990,11 @@ class LauncherTests(unittest.TestCase):
                         asked = host in ("127.0.0.1", "0.0.0.0") and phase == "ready"
                         self.assertEqual(
                             said,
-                            f"error: Splash is serving {named} but does not "
+                            f"error: Plouf is serving {named} but does not "
                             f"answer at {url}: it may be stopping.\n"
                             if asked
-                            else f"error: No ready Splash server at {url}, but "
-                            f"Splash is serving {named}. Agent commands connect "
+                            else f"error: No ready Plouf server at {url}, but "
+                            f"Plouf is serving {named}. Agent commands connect "
                             "over TCP on loopback to a server that is ready.\n",
                         )
 
@@ -1007,7 +1007,7 @@ class LauncherTests(unittest.TestCase):
         with socket.socket() as unused:
             unused.bind(("127.0.0.1", 0))
             port = unused.getsockname()[1]
-        os.environ["SPLASH_PORT"] = str(port)
+        os.environ["PLOUF_PORT"] = str(port)
         lock = launcher.RUNTIME_DIR / f"serve-{port}.lock"
         lock.write_text(
             json.dumps(
@@ -1035,13 +1035,13 @@ class LauncherTests(unittest.TestCase):
                     console_written()
                     self.assertEqual(
                         error.getvalue(),
-                        f"error: No ready Splash server at http://127.0.0.1:{port}"
+                        f"error: No ready Plouf server at http://127.0.0.1:{port}"
                         + (
-                            f", but Splash is serving (PID 4242, model {MODEL_ID}, "
+                            f", but Plouf is serving (PID 4242, model {MODEL_ID}, "
                             f"port {port}, host 192.0.2.1). Agent commands connect "
                             "over TCP on loopback to a server that is ready.\n"
                             if held
-                            else ". Run 'splash serve --model <HF_REPO_ID>' in "
+                            else ". Run 'plouf serve --model <HF_REPO_ID>' in "
                             "another terminal first.\n"
                         ),
                     )
@@ -1056,7 +1056,7 @@ class LauncherTests(unittest.TestCase):
         with socket.socket() as unused:
             unused.bind(("127.0.0.1", 0))
             port = unused.getsockname()[1]
-        os.environ["SPLASH_PORT"] = str(port)
+        os.environ["PLOUF_PORT"] = str(port)
         lock = launcher.RUNTIME_DIR / f"serve-{port}.lock"
         lock.write_text(json.dumps({"pid": 4242, "model": MODEL_ID, "port": port}))
         (launcher.RUNTIME_DIR / f"serve-{port}.json").write_text(
@@ -1075,7 +1075,7 @@ class LauncherTests(unittest.TestCase):
             console_written()
         self.assertEqual(
             error.getvalue(),
-            f"error: Splash is serving (PID 4242, model {MODEL_ID}, port {port}, "
+            f"error: Plouf is serving (PID 4242, model {MODEL_ID}, port {port}, "
             f"phase ready) but does not answer at http://127.0.0.1:{port}: it may "
             "be stopping, or listen on another address.\n",
         )
@@ -1116,7 +1116,7 @@ class LauncherTests(unittest.TestCase):
                         "data": [
                             {
                                 "id": MODEL_ID,
-                                "owned_by": "splash",
+                                "owned_by": "plouf",
                                 "context_length": 4096,
                                 "input_modalities": ["text"],
                             }
@@ -1137,7 +1137,7 @@ class LauncherTests(unittest.TestCase):
             try:
                 with (
                     mock.patch.dict(
-                        os.environ, {"SPLASH_PORT": str(server.server_port)}
+                        os.environ, {"PLOUF_PORT": str(server.server_port)}
                     ),
                     mock.patch.object(
                         launcher.clients, "find_executable", return_value="/bin/echo"
@@ -1185,7 +1185,7 @@ class LauncherTests(unittest.TestCase):
         with (
             ThreadingHTTPServer(("127.0.0.1", 0), Redirecting) as server,
             ThreadingHTTPServer(("127.0.0.1", 0), Redirecting) as elsewhere,
-            mock.patch.dict(os.environ, {"SPLASH_API_KEY": "test-key"}),
+            mock.patch.dict(os.environ, {"PLOUF_API_KEY": "test-key"}),
         ):
             workers = [
                 threading.Thread(target=listener.serve_forever)
@@ -1255,7 +1255,7 @@ class LauncherTests(unittest.TestCase):
                     ],
                     cwd=Path(launcher.__file__).resolve().parents[1],
                     env={
-                        "SPLASH_API_KEY": "test-key",
+                        "PLOUF_API_KEY": "test-key",
                         "http_proxy": f"http://127.0.0.1:{proxy.server_port}",
                     },
                     capture_output=True,
@@ -1280,21 +1280,21 @@ class LauncherTests(unittest.TestCase):
             )
             (checkout / ".venv/bin").mkdir(parents=True)
             (checkout / ".venv/bin/python").symlink_to(sys.executable)
-            script = checkout / "splash"
-            script.write_bytes((launcher.ROOT / "splash").read_bytes())
+            script = checkout / "plouf"
+            script.write_bytes((launcher.ROOT / "plouf").read_bytes())
             script.chmod(0o755)
             # A relative link into the checkout, reached through an absolute one.
             (root / "bin").mkdir()
-            (root / "bin/splash").symlink_to("../checkout/splash")
+            (root / "bin/plouf").symlink_to("../checkout/plouf")
             (root / "path").mkdir()
-            (root / "path/splash").symlink_to(root / "bin/splash")
+            (root / "path/plouf").symlink_to(root / "bin/plouf")
             # The relative link through a linked directory: its .. is physical.
             (root / "path/linked").symlink_to("../bin")
             for command in (
                 script,
-                root / "bin/splash",
-                root / "path/splash",
-                root / "path/linked/splash",
+                root / "bin/plouf",
+                root / "path/plouf",
+                root / "path/linked/plouf",
             ):
                 with self.subTest(command=command):
                     result = subprocess.run(
@@ -1425,7 +1425,7 @@ class LauncherTests(unittest.TestCase):
                     launcher._ensure_installed(selection(runtime))
             console_written()
             self.assertEqual(
-                output.getvalue(), "Another Splash build is running; waiting...\n"
+                output.getvalue(), "Another Plouf build is running; waiting...\n"
             )
             self.assertEqual(run.call_args_list[0].args[0][0], "make")
 
@@ -1700,7 +1700,7 @@ class LauncherTests(unittest.TestCase):
                         "install",
                         "--dry-run",
                         "--only-binary=:all:",
-                        "splash-absent-test-package==0",
+                        "plouf-absent-test-package==0",
                     ],
                     capture_output=True,
                     text=True,
@@ -2052,13 +2052,13 @@ class LauncherTests(unittest.TestCase):
 
     def test_unsupported_mac_is_refused_before_any_download(self):
         reason = (
-            "Splash needs Apple GPU family 9 or newer (M3 or later) on macOS 26.4 "
+            "Plouf needs Apple GPU family 9 or newer (M3 or later) on macOS 26.4 "
             "or newer; this Mac has Apple M2 Max (Apple GPU family 8) on macOS "
             "26.4.1 (apple_gpu_family_9_required)"
         )
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            binary, python, prepared = root / "splash", root / "python", root / "ran"
+            binary, python, prepared = root / "plouf", root / "python", root / "ran"
             python.write_text(f"#!/bin/sh\ntouch '{prepared}'\n")
             python.chmod(0o755)
             # The binary's own line is the error, without its error: prefix;
@@ -2110,7 +2110,7 @@ class LauncherTests(unittest.TestCase):
             mock.patch("sys.stderr", io.StringIO()),
         ):
             self.assertEqual(launcher.main(["serve", "--model", MODEL_ID]), 1)
-            with (Path(temporary) / "serve-8000.lock").open("a+") as released:
+            with (Path(temporary) / "serve-8050.lock").open("a+") as released:
                 fcntl.flock(released, fcntl.LOCK_EX | fcntl.LOCK_NB)
         execute.assert_not_called()
 
@@ -2141,7 +2141,7 @@ class LauncherTests(unittest.TestCase):
             program.chmod(0o755)
             return mock.patch.object(launcher.paths, "PYTHON", program)
 
-        unsupported = "Splash needs Apple GPU family 9 or newer (M3 or later)"
+        unsupported = "Plouf needs Apple GPU family 9 or newer (M3 or later)"
         for case, setup, arguments, failure, said, output in (
             (
                 "upgrade",
@@ -2149,9 +2149,9 @@ class LauncherTests(unittest.TestCase):
                 [],
                 {
                     "kind": "upgrade",
-                    "message": "Splash is being upgraded; wait for the upgrade to finish",
+                    "message": "Plouf is being upgraded; wait for the upgrade to finish",
                 },
-                "error: Splash is being upgraded; wait for the upgrade to finish\n",
+                "error: Plouf is being upgraded; wait for the upgrade to finish\n",
                 "",
             ),
             (
@@ -2166,9 +2166,9 @@ class LauncherTests(unittest.TestCase):
                 [],
                 {
                     "kind": "port",
-                    "message": "cannot bind 127.0.0.1:8000: [Errno 48] Address already in use",
+                    "message": "cannot bind 127.0.0.1:8050: [Errno 48] Address already in use",
                 },
-                "error: cannot bind 127.0.0.1:8000: [Errno 48] Address already in use\n",
+                "error: cannot bind 127.0.0.1:8050: [Errno 48] Address already in use\n",
                 "",
             ),
             (
@@ -2260,7 +2260,7 @@ class LauncherTests(unittest.TestCase):
                     launcher.main(["serve", "--model", MODEL_ID, *arguments]), 1
                 )
                 self.assertEqual(
-                    json.loads((runtime / "serve-8000.json").read_text()),
+                    json.loads((runtime / "serve-8050.json").read_text()),
                     {"pid": os.getpid(), "phase": "failed", "failure": failure},
                 )
                 console_written()
@@ -2323,9 +2323,9 @@ class LauncherTests(unittest.TestCase):
     def test_a_start_refused_the_lock_leaves_the_servers_record(self):
         with tempfile.TemporaryDirectory() as temporary:
             runtime = Path(temporary)
-            record = runtime / "serve-8000.json"
+            record = runtime / "serve-8050.json"
             record.write_text('{"pid":123,"phase":"starting"}')
-            with (runtime / "serve-8000.lock").open("a+") as held:
+            with (runtime / "serve-8050.lock").open("a+") as held:
                 fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 with (
                     mock.patch.object(launcher, "RUNTIME_DIR", runtime),
@@ -2333,7 +2333,7 @@ class LauncherTests(unittest.TestCase):
                 ):
                     self.assertEqual(launcher.main(["serve", "--model", MODEL_ID]), 1)
             console_written()
-            self.assertIn("Splash is already serving", error.getvalue())
+            self.assertIn("Plouf is already serving", error.getvalue())
             self.assertEqual(record.read_text(), '{"pid":123,"phase":"starting"}')
 
     def test_a_refused_serve_command_line_is_recorded_at_its_port(self):
@@ -2396,7 +2396,7 @@ class LauncherTests(unittest.TestCase):
                 ):
                     launcher.main(["serve", "--port", "9123"])
                 self.assertEqual(refused.exception.code, 2)
-                self.assertIn("splash serve: error: ", error.getvalue())
+                self.assertIn("plouf serve: error: ", error.getvalue())
 
     def test_a_start_whose_starting_record_cannot_be_written_fails_before_model_work(
         self,
@@ -2408,7 +2408,7 @@ class LauncherTests(unittest.TestCase):
         pid among them, would say how this start goes."""
         with tempfile.TemporaryDirectory() as temporary:
             runtime = Path(temporary)
-            record = runtime / "serve-8000.json"
+            record = runtime / "serve-8050.json"
             record.mkdir()
             with (
                 mock.patch.object(launcher, "RUNTIME_DIR", runtime),
@@ -2424,7 +2424,7 @@ class LauncherTests(unittest.TestCase):
                 error.getvalue(),
                 f"error: cannot write the serve record {record}: Is a directory\n",
             )
-            with (runtime / "serve-8000.lock").open("a+") as released:
+            with (runtime / "serve-8050.lock").open("a+") as released:
                 fcntl.flock(released, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_a_start_refused_whose_record_cannot_be_written_says_its_refusal(self):
@@ -2433,7 +2433,7 @@ class LauncherTests(unittest.TestCase):
         refusal, not the record's failure."""
         with tempfile.TemporaryDirectory() as temporary:
             runtime = Path(temporary)
-            record = runtime / "serve-8000.json"
+            record = runtime / "serve-8050.json"
             starting = launcher.serve_record.starting
 
             def started(path):
@@ -2455,7 +2455,7 @@ class LauncherTests(unittest.TestCase):
             written, refusal = error.getvalue().splitlines()
             self.assertEqual(
                 refusal,
-                "error: Splash is being upgraded; wait for the upgrade to finish",
+                "error: Plouf is being upgraded; wait for the upgrade to finish",
             )
             # The record of its refusal.
             self.assertTrue(
@@ -2477,7 +2477,7 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(launcher.main(["serve", "--model", MODEL_ID]), 1)
             console_written()
             self.assertIn("disk full", error.getvalue())
-            with (Path(temporary) / "serve-8000.lock").open("a+") as released:
+            with (Path(temporary) / "serve-8050.lock").open("a+") as released:
                 fcntl.flock(released, fcntl.LOCK_EX | fcntl.LOCK_NB)
         install.assert_not_called()
         execute.assert_not_called()

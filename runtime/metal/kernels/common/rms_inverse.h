@@ -3,21 +3,21 @@
 #include "metal/abi/KernelABI.h"
 
 // The epsilon of every RMS norm but those of a kernel compiled for another.
-constant constexpr float kRmsEpsilon = SPLASH_RMS_EPSILON;
+constant constexpr float kRmsEpsilon = PLOUF_RMS_EPSILON;
 
-// The epsilons a norm is compiled for (SPLASH_RMS_EPSILONS,
+// The epsilons a norm is compiled for (PLOUF_RMS_EPSILONS,
 // metal/abi/ExecutionGeometry.h), each a type that a template which computes
 // a norm takes as its Epsilon: a value of the kernel, as a head dimension
 // is, and not an argument, which a function that is not inlined would be
 // handed at run time. RmsEpsilon is every kernel's but those named for
 // another (_e5, _e8): the templates' default, which an entry of another
 // epsilon names after its other values.
-#define SPLASH_RMS_EPSILON_TYPE(epsilon, Type, suffix)                         \
+#define PLOUF_RMS_EPSILON_TYPE(epsilon, Type, suffix)                         \
   struct Type {                                                                \
     static constexpr constant float value = epsilon;                           \
   };
-SPLASH_RMS_EPSILONS(SPLASH_RMS_EPSILON_TYPE)
-#undef SPLASH_RMS_EPSILON_TYPE
+PLOUF_RMS_EPSILONS(PLOUF_RMS_EPSILON_TYPE)
+#undef PLOUF_RMS_EPSILON_TYPE
 
 // The inverse RMS of `width` values from each thread's sum of squares,
 // reduced per simdgroup and then over the first Simdgroups simdgroups, in

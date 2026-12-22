@@ -620,7 +620,7 @@ void checkRotary(const std::filesystem::path &directory) {
   const model::QwenTargetDimensions &g = target.geometry;
   const auto path = directory / "rotary.gguf";
   const auto planned = [&](const std::vector<test_gguf::Key> &keys) {
-    splash::test::writeFile(path, test_gguf::file(keys, target.tensors));
+    plouf::test::writeFile(path, test_gguf::file(keys, target.tensors));
     return plan(path, g);
   };
   const std::string scaling = architecture(g) + ".rope.scaling.type";
@@ -641,12 +641,12 @@ void checkRotary(const std::filesystem::path &directory) {
         "planner names another rotated width, RoPE base and RMS epsilon");
 
   other = g;
-  other.rmsEpsilon = SPLASH_RMS_EPSILON_E5;
-  splash::test::writeFile(path, test_gguf::file(metadata(other), target.tensors));
+  other.rmsEpsilon = PLOUF_RMS_EPSILON_E5;
+  plouf::test::writeFile(path, test_gguf::file(metadata(other), target.tensors));
   const Plan stated = plan(path, other);
   check(!stated.error, "planner plans a geometry of another RMS epsilon from a GGUF that states it" +
                            (stated.error ? ": " + *stated.error : ""));
-  splash::test::writeFile(path, test_gguf::file(metadata(g), target.tensors));
+  plouf::test::writeFile(path, test_gguf::file(metadata(g), target.tensors));
   check(names(plan(path, other), {"attention.layer_norm_rms_epsilon 1e-06 (expected 1e-05)"}),
         "planner names an RMS epsilon that is not its geometry's");
 
@@ -724,7 +724,7 @@ void checkRotation(const std::filesystem::path &directory) {
       else *same = change;
     }
     keys.insert(keys.end(), rotation.begin(), rotation.end());
-    splash::test::writeFile(path, test_gguf::file(keys, tensors));
+    plouf::test::writeFile(path, test_gguf::file(keys, tensors));
     return plan(path, t);
   };
   const auto alphaBeta = [](uint32_t type) {
@@ -777,7 +777,7 @@ void checkPleTableRows(const std::filesystem::path &directory) {
     const auto path = directory / "ple.gguf";
     // A tensor before the table, so that it starts past the data's start.
     test_gguf::Bytes before(4 * 90);
-    splash::test::writeFile(path,
+    plouf::test::writeFile(path,
                             test_gguf::file({}, {{"token_embd.weight", {columns, 4}, kIQ4_NL, before},
                                                  {"per_layer_token_embd.weight", {tableColumns, rows}, type, table}}));
     model::WeightSource source(path);
@@ -865,7 +865,7 @@ void checkHyperConnections(const std::filesystem::path &directory) {
       if (tensor.type == model::ggml::kBF16 || tensor.type == model::ggml::kF16)
         for (float value : q8_0Values(count, ++seed)) {
           const uint16_t bits =
-              tensor.type == model::ggml::kF16 ? gguf_reference::f2h(value) : splash::test::floatToBf16(value);
+              tensor.type == model::ggml::kF16 ? gguf_reference::f2h(value) : plouf::test::floatToBf16(value);
           tensor.data.insert(tensor.data.end(), {uint8_t(bits), uint8_t(bits >> 8)});
         }
       else if (format == GGUF_FMT_COUNT) tensor.data = floatValues(count, ++seed, readAsBfloat16(tensor));
@@ -1004,7 +1004,7 @@ void checkPleTable(const std::filesystem::path &directory) {
   }
   model::QwenTargetDimensions other = g;
   other.pleLayer = 1;
-  splash::test::writeFile(path, test_gguf::file(metadata(other), tensors));
+  plouf::test::writeFile(path, test_gguf::file(metadata(other), tensors));
   check(names(plan(path, g), {"ple.layers"}), "planner refuses a GGUF that declares another PLE layer");
 }
 
@@ -1031,10 +1031,10 @@ void checkSplit(const std::filesystem::path &directory) {
     std::vector<test_gguf::Key> keys = number ? std::vector<test_gguf::Key>{} : metadata(g);
     for (test_gguf::Key &key : test_gguf::splitKeys(number, 2, int32_t(target.tensors.size())))
       keys.push_back(std::move(key));
-    splash::test::writeFile(parts[number], test_gguf::file(keys, held[number]));
+    plouf::test::writeFile(parts[number], test_gguf::file(keys, held[number]));
     for (const Tensor &tensor : held[number]) partOf[tensor.name] = number;
   }
-  splash::test::writeFile(split / "target-00002-of-00002.gguf.incomplete", "a download in progress");
+  plouf::test::writeFile(split / "target-00002-of-00002.gguf.incomplete", "a download in progress");
   check(model::findTargetGgufs(split) == parts, "findTargetGgufs takes a split GGUF's parts in split order");
   const auto refused = [&] {
     try {
@@ -1142,7 +1142,7 @@ void checkSplitUnread(const std::filesystem::path &directory) {
       expected += (number == 1 && !index ? "" : ", ") + tensors.back().name + " (unused)";
     }
     parts.push_back(split / ("part-" + std::to_string(number) + ".gguf"));
-    splash::test::writeFile(parts.back(), test_gguf::file(keys, tensors));
+    plouf::test::writeFile(parts.back(), test_gguf::file(keys, tensors));
   }
   const model::OpenGguf gguf(parts, model::SourceContents::Headers);
   std::string refusal;
@@ -1154,7 +1154,7 @@ void checkSplitUnread(const std::filesystem::path &directory) {
   }
   const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
   check(refusal == expected, "planner names each tensor no block reads in a split GGUF's parts once, in their order");
-  check(ms < splash::test::timeBound(500),
+  check(ms < plouf::test::timeBound(500),
         "planner refuses " + std::to_string((kParts - 1) * kUnread) + " tensors no block reads in " +
             std::to_string(ms) + " ms");
 }
@@ -1186,7 +1186,7 @@ model::QwenTargetDimensions flintGeometry() {
   g.experts = 4;
   g.expertsPerToken = 2;
   g.expertIntermediateSize = 256;
-  g.moeRouter = splash::ops::MoeRouter::SigmoidNormalized;
+  g.moeRouter = plouf::ops::MoeRouter::SigmoidNormalized;
   g.sharedExpertSlices = 2;
   g.sharedExpertGate = false;
   g.leadingDenseLayers = 2;
@@ -1214,7 +1214,7 @@ void checkFlint(const std::filesystem::path &directory) {
   const auto path = directory / "flint.gguf";
   const auto planned = [&](const std::vector<test_gguf::Key> &keys, const std::vector<Tensor> &written,
                            model::gguf::PlanOptions options = {}) {
-    splash::test::writeFile(path, test_gguf::file(keys, written));
+    plouf::test::writeFile(path, test_gguf::file(keys, written));
     return plan(path, g, options);
   };
   const Plan flint = planned(metadata(g), tensors);
@@ -1323,7 +1323,7 @@ void checkFlint(const std::filesystem::path &directory) {
                {"ffn_down_exps.weight", kQ8_0}, {"ffn_gate_shexp.weight", kQ8_0}, {"ffn_up_shexp.weight", kQ8_0},
                {"ffn_down_shexp.weight", model::ggml::kBF16}, {"output.weight", kQ8_0}, {"token_embd.weight", kQ8_0}});
   randomize(slicedTensors, 1101);
-  splash::test::writeFile(path, test_gguf::file(metadata(sliced), slicedTensors));
+  plouf::test::writeFile(path, test_gguf::file(metadata(sliced), slicedTensors));
   for (const auto [weights, format] : {std::pair{model::gguf::Float16Weights::Published, GGUF_FMT_BF1664},
                                        std::pair{model::gguf::Float16Weights::Q8_0, GGUF_FMT_Q80}}) {
     const Plan slices = plan(path, sliced, {.weights = weights});
@@ -1363,7 +1363,7 @@ void checkMuseGlimmer(const std::filesystem::path &directory) {
   std::unique_ptr<model::WeightSource> source;
   const auto planned = [&](const std::vector<test_gguf::Key> &keys, const std::vector<Tensor> &written) -> Plan {
     source.reset();
-    splash::test::writeFile(path, test_gguf::file(keys, written));
+    plouf::test::writeFile(path, test_gguf::file(keys, written));
     try {
       source = std::make_unique<model::WeightSource>(path);
       const model::GgufFile gguf(*source);
@@ -1535,7 +1535,7 @@ void checkMuseGlimmer(const std::filesystem::path &directory) {
     const bool q8 = weights == model::gguf::Float16Weights::Q8_0;
     const std::string mode = q8 ? " under q8" : " as published";
     source.reset();
-    splash::test::writeFile(path, test_gguf::file(museGlimmerMetadata(g), mixed));
+    plouf::test::writeFile(path, test_gguf::file(museGlimmerMetadata(g), mixed));
     std::vector<model::gguf::Image> images;
     try {
       source = std::make_unique<model::WeightSource>(path);
@@ -1613,13 +1613,13 @@ void checkMuseGlimmerCheckpoints(const std::filesystem::path &directory) {
   const uint64_t head = g.attentionHeadDimension;
   const model::SafetensorsTargetPlan plan = model::safetensorsTargetPlan(g, {});
   // A checkpoint of `tensors` written as headers alone.
-  const auto headers = [&](const std::string &name, const std::vector<splash::test::SyntheticTensor> &tensors) {
-    splash::test::writeSyntheticHeader(directory / name / "model.safetensors", tensors);
+  const auto headers = [&](const std::string &name, const std::vector<plouf::test::SyntheticTensor> &tensors) {
+    plouf::test::writeSyntheticHeader(directory / name / "model.safetensors", tensors);
     return model::SafetensorsCheckpoint(directory / name, model::SourceContents::Headers);
   };
   for (const MuseGlimmerForm form : kMuseGlimmerForms) {
     const std::string kind = weightsName(form), name = "muse-glimmer-" + kind;
-    std::vector<splash::test::SyntheticTensor> tensors = museGlimmerCheckpoint(g, form);
+    std::vector<plouf::test::SyntheticTensor> tensors = museGlimmerCheckpoint(g, form);
     seedCheckpoint(tensors, 1301 + uint32_t(form));
     const auto path = directory / (name + ".gguf");
     writeMuseGlimmerGguf(path, museGlimmerConverted(g, tensors, form), g);
@@ -1699,7 +1699,7 @@ void checkMuseGlimmerCheckpoints(const std::filesystem::path &directory) {
   }
 
   // Refused by name, as a start refuses each.
-  const auto refuses = [&](const std::string &tensor, std::vector<splash::test::SyntheticTensor> tensors,
+  const auto refuses = [&](const std::string &tensor, std::vector<plouf::test::SyntheticTensor> tensors,
                            const std::string &error, const std::string &what) {
     std::string refusal;
     try {
@@ -1714,7 +1714,7 @@ void checkMuseGlimmerCheckpoints(const std::filesystem::path &directory) {
   // its images those of the same tensors by transformers' names, section by
   // section, each layer's queries its q_proj's rows, then its gate_proj's,
   // the same under either --weights.
-  const std::vector<splash::test::SyntheticTensor> mlx = museGlimmerCheckpoint(g, MuseGlimmerForm::Mlx);
+  const std::vector<plouf::test::SyntheticTensor> mlx = museGlimmerCheckpoint(g, MuseGlimmerForm::Mlx);
   const model::SafetensorsCheckpoint mlxCheckpoint = headers("muse-glimmer-MLX", mlx);
   const std::vector<model::gguf::Image> mlxImages = plan.images(mlxCheckpoint, {}).images;
   const std::vector<model::gguf::Image> named =
@@ -1759,9 +1759,9 @@ void checkMuseGlimmerCheckpoints(const std::filesystem::path &directory) {
   // An MLX conversion of 8-bit queries beside a 4-bit gate in a layer (as
   // avi0n's and VisualInference's give a layer's attention more bits): its
   // queries and its gate two tensors of the image, each of its own format.
-  std::vector<splash::test::SyntheticTensor> mixed = mlx;
+  std::vector<plouf::test::SyntheticTensor> mixed = mlx;
   const std::string mixedQueries = "language_model.model.layers.1.self_attn.q_proj";
-  for (splash::test::SyntheticTensor &tensor : mixed)
+  for (plouf::test::SyntheticTensor &tensor : mixed)
     if (tensor.name == mixedQueries + ".weight") tensor.shape = {g.attentionWidth, g.hiddenSize / 4};
   const std::vector<model::gguf::Image> mixedImages = plan.images(headers("muse-glimmer-MLX-mixed", mixed), {}).images;
   const auto *mixedQueryRows = repackOf(mixedImages[1], mixedQueries);
@@ -1773,12 +1773,12 @@ void checkMuseGlimmerCheckpoints(const std::filesystem::path &directory) {
         "planner lays out an MLX conversion's 8-bit queries and 4-bit gate as two tensors of their own formats");
 
   const std::string layer1 = "model.language_model.layers.1.", layer2 = "model.language_model.layers.2.";
-  std::vector<splash::test::SyntheticTensor> unnormed = museGlimmerCheckpoint(g, MuseGlimmerForm::Bf16);
+  std::vector<plouf::test::SyntheticTensor> unnormed = museGlimmerCheckpoint(g, MuseGlimmerForm::Bf16);
   std::erase_if(unnormed,
                 [&](const auto &tensor) { return tensor.name == layer2 + "post_feedforward_layernorm.weight"; });
   refuses(layer2 + "post_feedforward_layernorm.weight", unnormed, "missing source tensor: ", "without a post norm");
-  std::vector<splash::test::SyntheticTensor> reshaped = museGlimmerCheckpoint(g, MuseGlimmerForm::Bf16);
-  for (splash::test::SyntheticTensor &tensor : reshaped)
+  std::vector<plouf::test::SyntheticTensor> reshaped = museGlimmerCheckpoint(g, MuseGlimmerForm::Bf16);
+  for (plouf::test::SyntheticTensor &tensor : reshaped)
     if (tensor.name == layer1 + "input_layernorm.weight") tensor.shape = {g.hiddenSize / 2};
     else if (tensor.name == layer2 + "self_attn.q_proj.weight") tensor.shape = {g.attentionWidth / 2, g.hiddenSize};
   refuses(layer1 + "input_layernorm.weight", reshaped, "source tensor type or shape does not match: ",
@@ -1957,7 +1957,7 @@ void checkInkling2(const std::filesystem::path &directory) {
   const auto path = directory / "inkling2.gguf";
   const auto planned = [&](const std::vector<test_gguf::Key> &keys, const std::vector<Tensor> &written,
                            model::gguf::PlanOptions options = {}) -> Plan {
-    splash::test::writeFile(path, test_gguf::file(keys, written));
+    plouf::test::writeFile(path, test_gguf::file(keys, written));
     try {
       model::WeightSource source(path);
       const model::GgufFile gguf(source);
@@ -2024,7 +2024,7 @@ void checkInkling2(const std::filesystem::path &directory) {
   {
     model::Inkling2LoopLayout wide = g;
     wide.expertIntermediateSize = 320;
-    splash::test::writeFile(path, test_gguf::file(inkling2Metadata(wide), inkling2Tensors(wide, 1300)));
+    plouf::test::writeFile(path, test_gguf::file(inkling2Metadata(wide), inkling2Tensors(wide, 1300)));
     model::WeightSource source(path);
     const model::GgufFile gguf(source);
     const std::vector<model::gguf::Image> images = model::ggufTargetPlan(wide).images(gguf, {});
@@ -2117,8 +2117,8 @@ void checkInkling2(const std::filesystem::path &directory) {
   {
     const std::vector<Tensor> unslothTensors = unslothInkling2Tensors(g, tensors);
     const auto unslothPath = directory / "inkling2-unsloth.gguf";
-    splash::test::writeFile(path, test_gguf::file(inkling2Metadata(g), tensors));
-    splash::test::writeFile(unslothPath, test_gguf::file(inkling2Metadata(g, true), unslothTensors));
+    plouf::test::writeFile(path, test_gguf::file(inkling2Metadata(g), tensors));
+    plouf::test::writeFile(unslothPath, test_gguf::file(inkling2Metadata(g, true), unslothTensors));
     model::WeightSource converterSource(path), unslothSource(unslothPath);
     const model::GgufFile converter(converterSource), unsloth(unslothSource);
     for (const bool stream : {false, true})
@@ -2165,7 +2165,7 @@ void checkGatheredValues(const std::filesystem::path &directory) {
   using Kind = model::gguf::Section::Kind;
   // Layer l's rows: shared_a's row l + 1, shared_b's rows 0 and 1, shared_a's row l.
   const auto gathered = [&](const std::vector<Tensor> &written, uint64_t first) -> Plan {
-    splash::test::writeFile(path, test_gguf::file({test_gguf::stringKey("general.architecture", "test")}, written));
+    plouf::test::writeFile(path, test_gguf::file({test_gguf::stringKey("general.architecture", "test")}, written));
     try {
       model::WeightSource source(path);
       const model::GgufFile gguf(source);
@@ -2257,11 +2257,11 @@ void checkSafetensorsFloat16Widths(const std::filesystem::path &directory) {
   const auto planned = [&](const model::FlintLayout &g, const std::string &dtype,
                            std::initializer_list<std::string> modules,
                            model::gguf::Float16Weights weights) -> Plan {
-    std::vector<splash::test::SyntheticTensor> tensors;
+    std::vector<plouf::test::SyntheticTensor> tensors;
     std::mt19937 rng(1700);
     std::normal_distribution<float> draw(0.0f, 0.05f);
     values.clear();
-    for (splash::test::SyntheticTensor &tensor : splash::test::mlxTargetTensors(g, bitsAndGroup)) {
+    for (plouf::test::SyntheticTensor &tensor : plouf::test::mlxTargetTensors(g, bitsAndGroup)) {
       const auto module = std::find_if(modules.begin(), modules.end(), [&](const std::string &name) {
         return tensor.name.starts_with(name + ".");
       });
@@ -2277,13 +2277,13 @@ void checkSafetensorsFloat16Widths(const std::filesystem::path &directory) {
       std::vector<uint16_t> &bits = values[*module];
       bits.resize(count);
       for (uint16_t &value : bits)
-        value = dtype == "F16" ? gguf_reference::f2h(draw(rng)) : splash::test::floatToBf16(draw(rng));
+        value = dtype == "F16" ? gguf_reference::f2h(draw(rng)) : plouf::test::floatToBf16(draw(rng));
       std::vector<uint8_t> data(count * 2);
       std::memcpy(data.data(), bits.data(), data.size());
       tensors.push_back({tensor.name, dtype, std::move(shape), std::move(data)});
     }
     checkpoint.reset();
-    splash::test::writeSyntheticShard(root / "model.safetensors", tensors);
+    plouf::test::writeSyntheticShard(root / "model.safetensors", tensors);
     try {
       checkpoint = std::make_unique<model::SafetensorsCheckpoint>(root);
       return {model::safetensors::planImages(*checkpoint, g, model::safetensors::normStorage(*checkpoint, g),
@@ -2412,8 +2412,8 @@ void checkSafetensorsAffineGroups128(const std::filesystem::path &directory) {
     std::normal_distribution<float> draw(0.0f, 0.02f);
     std::uniform_int_distribution<uint32_t> byte(0, 255);
     stored.clear();
-    std::vector<splash::test::SyntheticTensor> tensors = splash::test::mlxTargetTensors(g, bitsAndGroup);
-    for (splash::test::SyntheticTensor &tensor : tensors) {
+    std::vector<plouf::test::SyntheticTensor> tensors = plouf::test::mlxTargetTensors(g, bitsAndGroup);
+    for (plouf::test::SyntheticTensor &tensor : tensors) {
       const std::string module = tensor.name.substr(0, tensor.name.rfind('.'));
       if (module != dense && module != shared) continue;
       uint64_t count = 1;
@@ -2425,13 +2425,13 @@ void checkSafetensorsAffineGroups128(const std::filesystem::path &directory) {
         continue;
       }
       for (uint64_t at = 0; at < count; ++at) {
-        const uint16_t value = splash::test::floatToBf16(draw(rng));
+        const uint16_t value = plouf::test::floatToBf16(draw(rng));
         std::memcpy(tensor.data.data() + 2 * at, &value, 2);
       }
       (tensor.name.ends_with(".scales") ? stored[module].scales : stored[module].biases) = tensor.data;
     }
     checkpoint.reset();
-    splash::test::writeSyntheticShard(root / "model.safetensors", tensors);
+    plouf::test::writeSyntheticShard(root / "model.safetensors", tensors);
     try {
       checkpoint = std::make_unique<model::SafetensorsCheckpoint>(root);
       return {model::safetensors::planImages(*checkpoint, g, model::safetensors::normStorage(*checkpoint, g)),
@@ -2471,7 +2471,7 @@ void checkSafetensorsAffineGroups128(const std::filesystem::path &directory) {
         std::memcpy(&sb, s.scales.data() + 2 * (r * (K / 128) + group), 2);
         std::memcpy(&zb, s.biases.data() + 2 * (r * (K / 128) + group), 2);
         const uint32_t code = gguf_reference::affineCode(s.weight.data() + r * (K * bits / 8), bits, uint32_t(column));
-        const float mlx = std::fma(float(code), splash::test::bf16ToFloat(sb), splash::test::bf16ToFloat(zb));
+        const float mlx = std::fma(float(code), plouf::test::bf16ToFloat(sb), plouf::test::bf16ToFloat(zb));
         if (std::memcmp(&mlx, &values[row * width + k], 4)) return false;
       }
     return true;
@@ -2504,7 +2504,7 @@ void checkScaleOverflow(const std::filesystem::path &directory) {
   wide[0] = 0x60;
   wide[64] = 0x70;
   wide[1] = wide[65] = 0x7f;
-  splash::test::writeSyntheticShard(root / "model.safetensors",
+  plouf::test::writeSyntheticShard(root / "model.safetensors",
                                     {{"codes", "I32", {1, 4}, std::vector<uint8_t>(16, 0x88)},
                                      {"scale", "BF16", {1, 1}, {0, 0x7e}}, // 2^125
                                      {"fp8", "F8_E4M3", {1, 128}},
@@ -2583,7 +2583,7 @@ void checkScaleOverflow(const std::filesystem::path &directory) {
 // compressed-tensors' MXFP4 and MXFP8 and Model Optimizer's MXFP8 load as the
 // same native rows as MLX's mxfp4 and mxfp8 of the same codes and exponents.
 void checkSafetensorsIntegers(const std::filesystem::path &directory) {
-  using splash::test::SyntheticTensor;
+  using plouf::test::SyntheticTensor;
   enum class Method { CompressedTensors, Gptq, Awq };
   struct Case {
     Method method;
@@ -2612,7 +2612,7 @@ void checkSafetensorsIntegers(const std::filesystem::path &directory) {
   const auto scaleAt = [](const std::vector<uint8_t> &data, uint64_t index, bool bfloat16) {
     uint16_t value;
     std::memcpy(&value, data.data() + 2 * index, 2);
-    return bfloat16 ? splash::test::bf16ToFloat(value) : gguf_reference::h2f(value);
+    return bfloat16 ? plouf::test::bf16ToFloat(value) : gguf_reference::h2f(value);
   };
   // The method's value of weight (row, column) of module `name` of rows x columns.
   const auto methodValue = [&](const Case &c, const std::string &name, uint64_t rows, uint64_t columns, uint64_t row,
@@ -2653,7 +2653,7 @@ void checkSafetensorsIntegers(const std::filesystem::path &directory) {
     std::uniform_real_distribution<float> scale(0.002F, 0.02F);
     stored.clear();
     std::vector<SyntheticTensor> tensors;
-    for (SyntheticTensor &tensor : splash::test::mlxTargetTensors(g, [](const std::string &) {
+    for (SyntheticTensor &tensor : plouf::test::mlxTargetTensors(g, [](const std::string &) {
            return std::pair{4u, 64u};
          })) {
       const std::string module = tensor.name.substr(0, tensor.name.rfind('.'));
@@ -2676,7 +2676,7 @@ void checkSafetensorsIntegers(const std::filesystem::path &directory) {
           }
         } else {
           for (uint64_t at = 0; at < count; at += 2) {
-            const uint16_t value = c.bfloat16 ? splash::test::floatToBf16(scale(rng)) : gguf_reference::f2h(scale(rng));
+            const uint16_t value = c.bfloat16 ? plouf::test::floatToBf16(scale(rng)) : gguf_reference::f2h(scale(rng));
             std::memcpy(data.data() + at, &value, 2);
           }
         }
@@ -2719,7 +2719,7 @@ void checkSafetensorsIntegers(const std::filesystem::path &directory) {
       }
     }
     checkpoint.reset();
-    splash::test::writeSyntheticShard(root / "model.safetensors", tensors);
+    plouf::test::writeSyntheticShard(root / "model.safetensors", tensors);
     try {
       checkpoint = std::make_unique<model::SafetensorsCheckpoint>(root);
       using model::gguf::IntegerLayout;
@@ -2878,7 +2878,7 @@ void checkSafetensorsIntegers(const std::filesystem::path &directory) {
     for (uint8_t &byte : exponents) byte = uint8_t(110 + rng() % 20);
     const auto nativeRows = [&](bool mlx) -> std::optional<std::pair<uint32_t, std::vector<uint8_t>>> {
       std::vector<SyntheticTensor> tensors;
-      for (SyntheticTensor &tensor : splash::test::mlxTargetTensors(g, [](const std::string &) {
+      for (SyntheticTensor &tensor : plouf::test::mlxTargetTensors(g, [](const std::string &) {
              return std::pair{4u, 64u};
            }))
         if (tensor.name.substr(0, tensor.name.rfind('.')) != name) tensors.push_back(std::move(tensor));
@@ -2891,7 +2891,7 @@ void checkSafetensorsIntegers(const std::filesystem::path &directory) {
         tensors.push_back({name + ".weight_scale", "U8", {rows, columns / 32}, exponents});
       }
       checkpoint.reset();
-      splash::test::writeSyntheticShard(root / "model.safetensors", tensors);
+      plouf::test::writeSyntheticShard(root / "model.safetensors", tensors);
       try {
         checkpoint = std::make_unique<model::SafetensorsCheckpoint>(root);
         const Plan result{model::safetensors::planImages(*checkpoint, g, model::safetensors::normStorage(*checkpoint, g)),
@@ -2934,7 +2934,7 @@ void checkFloat16Weights(const std::filesystem::path &directory) {
     test_gguf::Bytes bytes;
     for (uint64_t i = 0; i < count; ++i) {
       const float value = mxfp8 ? float(int((i * 7 + seed) % 5) - 2) * 0.5F : drawn[i];
-      const uint16_t h = type == model::ggml::kF16 ? gguf_reference::f2h(value) : splash::test::floatToBf16(value);
+      const uint16_t h = type == model::ggml::kF16 ? gguf_reference::f2h(value) : plouf::test::floatToBf16(value);
       bytes.insert(bytes.end(), {uint8_t(h), uint8_t(h >> 8)});
     }
     return bytes;
@@ -3076,8 +3076,8 @@ void checkFloat16Weights(const std::filesystem::path &directory) {
                                             {"model.layers.2.mlp.switch_mlp.up_proj", false},
                                             {"model.layers.2.mlp.shared_expert_gate", false}};
   std::map<std::string, test_gguf::Bytes> bits;
-  std::vector<splash::test::SyntheticTensor> shard;
-  for (splash::test::SyntheticTensor &tensor : splash::test::mlxTargetTensors(flint, bitsAndGroup)) {
+  std::vector<plouf::test::SyntheticTensor> shard;
+  for (plouf::test::SyntheticTensor &tensor : plouf::test::mlxTargetTensors(flint, bitsAndGroup)) {
     const std::string module = tensor.name.substr(0, tensor.name.rfind('.'));
     const auto found = modules.find(module);
     if (found == modules.end()) {
@@ -3094,7 +3094,7 @@ void checkFloat16Weights(const std::filesystem::path &directory) {
   }
   const std::filesystem::path root = directory / "sixteen-bit-mlx";
   std::filesystem::create_directories(root);
-  splash::test::writeSyntheticShard(root / "model.safetensors", shard);
+  plouf::test::writeSyntheticShard(root / "model.safetensors", shard);
   const model::SafetensorsCheckpoint checkpoint(root);
   const auto checkpointPlan = [&](model::gguf::PlanOptions options) {
     options.exactlyMxfp8 = model::exactlyMxfp8;
@@ -3111,8 +3111,8 @@ void checkFloat16Weights(const std::filesystem::path &directory) {
         "a checkpoint with BF16 projections was found to load alike under --weights auto");
   const std::filesystem::path quantizedRoot = directory / "quantized-mlx";
   std::filesystem::create_directories(quantizedRoot);
-  splash::test::writeSyntheticShard(quantizedRoot / "model.safetensors",
-                                    splash::test::mlxTargetTensors(flint, bitsAndGroup));
+  plouf::test::writeSyntheticShard(quantizedRoot / "model.safetensors",
+                                    plouf::test::mlxTargetTensors(flint, bitsAndGroup));
   check(!model::weightModes(model::safetensorsTargetPlan(flint), model::SafetensorsCheckpoint(quantizedRoot)).differ,
         "a checkpoint of quantized modules was found to load otherwise under --weights auto");
   for (const bool isQ8 : {true, false}) {
@@ -3147,9 +3147,9 @@ void checkFloat16Weights(const std::filesystem::path &directory) {
   // its own, as Model Optimizer and compressed-tensors store them: every
   // expert's module of MXFP8's values loads as MXFP8, as the stack of them
   // does, and of other values as Q8_0 under q8.
-  std::vector<splash::test::SyntheticTensor> perExpert;
+  std::vector<plouf::test::SyntheticTensor> perExpert;
   const std::string stacked = ".mlp.switch_mlp.";
-  for (const splash::test::SyntheticTensor &tensor : shard) {
+  for (const plouf::test::SyntheticTensor &tensor : shard) {
     const std::string name =
         tensor.name.starts_with("model.") ? "model.language_model." + tensor.name.substr(6) : tensor.name;
     const size_t at = name.find(stacked);
@@ -3169,7 +3169,7 @@ void checkFloat16Weights(const std::filesystem::path &directory) {
   }
   const std::filesystem::path perExpertRoot = directory / "sixteen-bit-per-expert";
   std::filesystem::create_directories(perExpertRoot);
-  splash::test::writeSyntheticShard(perExpertRoot / "model.safetensors", perExpert);
+  plouf::test::writeSyntheticShard(perExpertRoot / "model.safetensors", perExpert);
   const model::SafetensorsCheckpoint expertModules(perExpertRoot);
   for (const auto &[weights, other] :
        {std::pair{Float16Weights::Q8_0, GGUF_FMT_Q80}, std::pair{Float16Weights::Published, GGUF_FMT_BF16}}) {
@@ -3201,13 +3201,13 @@ model::QwenTargetDimensions qwen4TransformersGeometry() {
   g.attentionNormMean = 1.49F;
   return g;
 }
-std::vector<splash::test::SyntheticTensor>
+std::vector<plouf::test::SyntheticTensor>
 qwen4TransformersTensors(const model::QwenTargetDimensions &g,
-                         const std::function<void(std::vector<splash::test::SyntheticTensor> &, const std::string &)>
+                         const std::function<void(std::vector<plouf::test::SyntheticTensor> &, const std::string &)>
                              &table,
                          bool float16 = false) {
   const uint64_t hidden = g.hiddenSize, streams = g.streamWidth();
-  std::vector<splash::test::SyntheticTensor> tensors;
+  std::vector<plouf::test::SyntheticTensor> tensors;
   const auto bfloat16 = [&](const std::string &name, std::vector<uint64_t> shape, std::vector<uint8_t> data = {}) {
     tensors.push_back({name, float16 ? "F16" : "BF16", std::move(shape), std::move(data)});
   };
@@ -3297,8 +3297,8 @@ void checkPleTableFormats(const std::filesystem::path &directory) {
     });
     for (auto contents : {model::SourceContents::Headers, model::SourceContents::Files}) {
       const auto path = directory / "model.safetensors";
-      if (contents == model::SourceContents::Headers) splash::test::writeSyntheticHeader(path, tensors);
-      else splash::test::writeSyntheticShard(path, tensors);
+      if (contents == model::SourceContents::Headers) plouf::test::writeSyntheticHeader(path, tensors);
+      else plouf::test::writeSyntheticShard(path, tensors);
       const model::SafetensorsCheckpoint checkpoint(directory, contents);
       for (bool stream : {false, true}) {
         std::string refused;
@@ -3365,8 +3365,8 @@ void checkQwen4Transformers(const std::filesystem::path &directory, uint32_t tab
     value = static_cast<uint8_t>(rng());
     if ((value & 0x7F) == 0x7F) value ^= 1;
   }
-  std::vector<splash::test::SyntheticTensor> tensors =
-      qwen4TransformersTensors(g, [&](std::vector<splash::test::SyntheticTensor> &out, const std::string &stem) {
+  std::vector<plouf::test::SyntheticTensor> tensors =
+      qwen4TransformersTensors(g, [&](std::vector<plouf::test::SyntheticTensor> &out, const std::string &stem) {
         for (uint64_t shard = 0; shard < kShards; ++shard) {
           const auto rows = table.begin() + shard * kShardRows * columns;
           out.push_back({stem + "shard_" + std::to_string(shard) + ".weight", "F8_E4M3", {kShardRows, columns},
@@ -3383,7 +3383,7 @@ void checkQwen4Transformers(const std::filesystem::path &directory, uint32_t tab
   }
   const std::filesystem::path root = directory / ("qwen4-transformers-" + std::to_string(tableWidth) +
                                                   (float16 ? "-f16" : "") + (mlxPleTaps ? "-mlx-ple" : ""));
-  splash::test::writeSyntheticShard(root / "model.safetensors", tensors);
+  plouf::test::writeSyntheticShard(root / "model.safetensors", tensors);
   const model::SafetensorsCheckpoint checkpoint(root);
   check(model::safetensors::normStorage(checkpoint, g) == model::safetensors::NormStorage::BelowMultipliers,
         "planner reads Qwen4's transformers norms as stored below their multipliers");
@@ -3458,7 +3458,7 @@ void checkQwen4Transformers(const std::filesystem::path &directory, uint32_t tab
     for (uint64_t value = 0; value < table.size(); ++value) {
       uint16_t bits = 0;
       std::memcpy(&bits, written.data() + 2 * value, 2);
-      differing += bits != splash::test::floatToBf16(gguf_reference::e4m3(table[value]) * kScale);
+      differing += bits != plouf::test::floatToBf16(gguf_reference::e4m3(table[value]) * kScale);
     }
     check(differing == 0, "planner's Qwen4 FP8 table rows are each value g e4m3 rounded once to bf16 (" +
                               std::to_string(differing) + " differ)" + mode);
@@ -3482,8 +3482,8 @@ void checkQwen4Transformers(const std::filesystem::path &directory, uint32_t tab
   // 8-bit rows in groups of 64 under the per-tensor scale of 1 an oQ
   // conversion keeps, which a start reads (unitScale), at a width of whole
   // groups.
-  std::vector<splash::test::SyntheticTensor> affineTable;
-  for (const splash::test::SyntheticTensor &tensor : tensors) {
+  std::vector<plouf::test::SyntheticTensor> affineTable;
+  for (const plouf::test::SyntheticTensor &tensor : tensors) {
     if (tensor.name.find(".ngram_embedding.") == std::string::npos) {
       affineTable.push_back(tensor);
     } else if (tensor.name.ends_with(".weight")) {
@@ -3500,7 +3500,7 @@ void checkQwen4Transformers(const std::filesystem::path &directory, uint32_t tab
   }
   struct Table final {
     std::string_view name, directory;
-    const std::vector<splash::test::SyntheticTensor> *tensors;
+    const std::vector<plouf::test::SyntheticTensor> *tensors;
   };
   std::vector<Table> tables{{"FP8", "fp8", &tensors}};
   if (blocks) tables.push_back({"8-bit MLX", "mlx8", &affineTable});
@@ -3509,8 +3509,8 @@ void checkQwen4Transformers(const std::filesystem::path &directory, uint32_t tab
         std::string(table.directory) + "-" + std::to_string(tableWidth) + (float16 ? "-f16" : "");
     const std::filesystem::path files = directory / ("qwen4-transformers-files-" + suffix),
                                 headers = directory / ("qwen4-transformers-headers-" + suffix);
-    splash::test::writeSyntheticShard(files / "model.safetensors", *table.tensors);
-    splash::test::writeSyntheticHeader(headers / "model.safetensors", *table.tensors);
+    plouf::test::writeSyntheticShard(files / "model.safetensors", *table.tensors);
+    plouf::test::writeSyntheticHeader(headers / "model.safetensors", *table.tensors);
     for (const bool stream : {false, true}) {
       const auto planned = [&](const model::SafetensorsCheckpoint &checkpoint) {
         std::vector<std::string> result;
@@ -3542,15 +3542,15 @@ void checkQwen4Transformers(const std::filesystem::path &directory, uint32_t tab
 // global_scale of each expert (2688, its 6 * 448 range: g 1) and its down
 // projection beside mlx-lm's weight_scale_2 (1), the values the plan reads as
 // the experts' scales (expertScaleValues).
-std::vector<splash::test::SyntheticTensor>
-withNvfp4Experts(const std::vector<splash::test::SyntheticTensor> &tensors) {
+std::vector<plouf::test::SyntheticTensor>
+withNvfp4Experts(const std::vector<plouf::test::SyntheticTensor> &tensors) {
   const auto floats = [](uint64_t count, float value) {
     std::vector<uint8_t> bytes(count * sizeof(float));
     for (uint64_t at = 0; at < count; ++at) std::memcpy(bytes.data() + at * sizeof(float), &value, sizeof(float));
     return bytes;
   };
-  std::vector<splash::test::SyntheticTensor> result;
-  for (const splash::test::SyntheticTensor &tensor : tensors) {
+  std::vector<plouf::test::SyntheticTensor> result;
+  for (const plouf::test::SyntheticTensor &tensor : tensors) {
     if (tensor.name.find(".switch_mlp.") == std::string::npos) {
       result.push_back(tensor);
       continue;
@@ -3589,10 +3589,10 @@ void checkSafetensorsHeaders(const std::filesystem::path &directory) {
   const auto planned = [&](const auto &layout, const std::string &name, auto made) {
     const std::filesystem::path files = directory / ("safetensors-files-" + name),
                                 headers = directory / ("safetensors-headers-" + name);
-    std::vector<splash::test::SyntheticTensor> tensors =
-        made(splash::test::mlxTargetTensors(layout, splash::test::releaseBits));
-    splash::test::writeSyntheticShard(files / "model.safetensors", tensors);
-    splash::test::writeSyntheticHeader(headers / "model.safetensors", tensors);
+    std::vector<plouf::test::SyntheticTensor> tensors =
+        made(plouf::test::mlxTargetTensors(layout, plouf::test::releaseBits));
+    plouf::test::writeSyntheticShard(files / "model.safetensors", tensors);
+    plouf::test::writeSyntheticHeader(headers / "model.safetensors", tensors);
     const model::SafetensorsCheckpoint whole(files), header(headers, model::SourceContents::Headers);
     check(whole.holdsValues() && !header.holdsValues() &&
               model::safetensors::normStorage(header, layout) == model::safetensors::NormStorage::Multipliers,
@@ -3602,7 +3602,7 @@ void checkSafetensorsHeaders(const std::filesystem::path &directory) {
     // Some MLX checkpoints keep the transformers tap axis under MLX module names.
     for (auto &tensor : tensors)
       if (tensor.name.ends_with(".conv1d.weight")) std::swap(tensor.shape[1], tensor.shape[2]);
-    splash::test::writeSyntheticHeader(headers / "model.safetensors", tensors);
+    plouf::test::writeSyntheticHeader(headers / "model.safetensors", tensors);
     const model::SafetensorsCheckpoint tapsLast(headers, model::SourceContents::Headers);
     check(images(tapsLast, layout) == images(whole, layout), "the depthwise tap axis changed the image plan: " + name);
     std::string refused;
@@ -3614,8 +3614,8 @@ void checkSafetensorsHeaders(const std::filesystem::path &directory) {
     check(refused == "safetensors data range is invalid",
           "a checkpoint of headers alone opened as files was not refused: " + name);
     const std::string dropped = tensors[tensors.size() / 2].name;
-    std::erase_if(tensors, [&](const splash::test::SyntheticTensor &tensor) { return tensor.name == dropped; });
-    splash::test::writeSyntheticHeader(headers / "model.safetensors", tensors);
+    std::erase_if(tensors, [&](const plouf::test::SyntheticTensor &tensor) { return tensor.name == dropped; });
+    plouf::test::writeSyntheticHeader(headers / "model.safetensors", tensors);
     refused.clear();
     try {
       const model::SafetensorsCheckpoint lacking(headers, model::SourceContents::Headers);
@@ -3626,9 +3626,9 @@ void checkSafetensorsHeaders(const std::filesystem::path &directory) {
     check(refused.find(dropped) != std::string::npos,
           "a checkpoint of headers alone lacking " + dropped + " was not refused by name: " + refused);
   };
-  const auto asSaved = [](std::vector<splash::test::SyntheticTensor> tensors) { return tensors; };
-  const auto withFloat16Scales = [](std::vector<splash::test::SyntheticTensor> tensors) {
-    for (splash::test::SyntheticTensor &tensor : tensors)
+  const auto asSaved = [](std::vector<plouf::test::SyntheticTensor> tensors) { return tensors; };
+  const auto withFloat16Scales = [](std::vector<plouf::test::SyntheticTensor> tensors) {
+    for (plouf::test::SyntheticTensor &tensor : tensors)
       if (tensor.name.ends_with(".scales") || tensor.name.ends_with(".biases")) tensor.dtype = "F16";
     return tensors;
   };
@@ -3647,14 +3647,14 @@ void checkSafetensorsHeaders(const std::filesystem::path &directory) {
 void checkFineGrainedFp8(const std::filesystem::path &directory) {
   const auto fp8128 = [](const std::string &) -> uint32_t { return GGUF_FMT_FP8128; };
   const auto planned = [&](const auto &layout, const std::string &name) {
-    const std::vector<splash::test::SyntheticTensor> tensors =
-        splash::test::floatTargetTensors(layout, fp8128, splash::test::FloatCheckpoint::FineGrainedFp8);
+    const std::vector<plouf::test::SyntheticTensor> tensors =
+        plouf::test::floatTargetTensors(layout, fp8128, plouf::test::FloatCheckpoint::FineGrainedFp8);
     const std::filesystem::path files = directory / ("fine-grained-fp8-files-" + name),
                                 headers = directory / ("fine-grained-fp8-headers-" + name);
-    splash::test::writeSyntheticShard(files / "model.safetensors", tensors);
-    splash::test::writeSyntheticHeader(headers / "model.safetensors", tensors);
+    plouf::test::writeSyntheticShard(files / "model.safetensors", tensors);
+    plouf::test::writeSyntheticHeader(headers / "model.safetensors", tensors);
     std::set<std::string> quantized, read;
-    for (const splash::test::SyntheticTensor &tensor : tensors)
+    for (const plouf::test::SyntheticTensor &tensor : tensors)
       if (tensor.name.ends_with(".weight_scale_inv"))
         quantized.insert(tensor.name.substr(0, tensor.name.size() - std::string_view(".weight_scale_inv").size()));
     bool fp8 = true;
@@ -3708,9 +3708,9 @@ void checkSixteenBitNorms(const std::filesystem::path &directory) {
     return names;
   };
   const auto planned = [&](const auto &layout, const std::string &name) {
-    std::vector<splash::test::SyntheticTensor> tensors =
-        splash::test::floatTargetTensors(layout, fp8, splash::test::FloatCheckpoint::ModelOptimizer);
-    for (splash::test::SyntheticTensor &tensor : tensors) {
+    std::vector<plouf::test::SyntheticTensor> tensors =
+        plouf::test::floatTargetTensors(layout, fp8, plouf::test::FloatCheckpoint::ModelOptimizer);
+    for (plouf::test::SyntheticTensor &tensor : tensors) {
       if (tensor.dtype != "BF16") continue;
       tensor.dtype = "F16";
       for (size_t at = 0; at < tensor.data.size(); at += 2) {
@@ -3721,8 +3721,8 @@ void checkSixteenBitNorms(const std::filesystem::path &directory) {
     }
     const std::filesystem::path files = directory / ("sixteen-bit-norms-files-" + name),
                                 headers = directory / ("sixteen-bit-norms-headers-" + name);
-    splash::test::writeSyntheticShard(files / "model.safetensors", tensors);
-    splash::test::writeSyntheticHeader(headers / "model.safetensors", tensors);
+    plouf::test::writeSyntheticShard(files / "model.safetensors", tensors);
+    plouf::test::writeSyntheticHeader(headers / "model.safetensors", tensors);
     std::set<std::string> fromFiles, fromHeaders;
     std::string refused;
     try {
@@ -3842,17 +3842,17 @@ void checkSafetensorsExpertLayouts(const std::filesystem::path &directory) {
     std::vector<uint8_t> bytes(count * 2);
     for (uint64_t i = 0; i < count; ++i) {
       const bool mxfp8 = kind == Values::Mxfp8 || (kind == Values::AllButOneMxfp8 && i / (count / experts) != 1);
-      const uint16_t bits = splash::test::floatToBf16(mxfp8 ? float(int((i * 7 + seed) % 5) - 2) * 0.5F : drawn[i]);
+      const uint16_t bits = plouf::test::floatToBf16(mxfp8 ? float(int((i * 7 + seed) % 5) - 2) * 0.5F : drawn[i]);
       std::memcpy(bytes.data() + 2 * i, &bits, 2);
     }
     return bytes;
   };
-  using Tensors = std::vector<splash::test::SyntheticTensor>;
+  using Tensors = std::vector<plouf::test::SyntheticTensor>;
   // Each layout's plan of the checkpoint `tensors`, by name.
   const auto planned = [&](const std::string &name, const Tensors &tensors, const auto &geometry,
                            std::optional<model::safetensors::NormStorage> norms, Float16Weights weights) {
     const std::filesystem::path root = directory / ("expert-layouts-" + name);
-    splash::test::writeSyntheticShard(root / "model.safetensors", tensors);
+    plouf::test::writeSyntheticShard(root / "model.safetensors", tensors);
     const model::SafetensorsCheckpoint checkpoint(root);
     const std::vector<model::gguf::Image> images = model::safetensors::planImages(
         checkpoint, geometry, norms ? *norms : model::safetensors::normStorage(checkpoint, geometry),
@@ -3904,9 +3904,9 @@ void checkSafetensorsExpertLayouts(const std::filesystem::path &directory) {
       for (size_t p = 0; p < 3; ++p) bits[p] = bitsOf(experts * width * hidden, experts, kind, 3100 + uint32_t(p));
       const uint64_t matrix = width * hidden * 2; // bytes of an expert's matrix
       Tensors stacked, fused, perExpert;
-      for (splash::test::SyntheticTensor &tensor : splash::test::mlxTargetTensors(g, plain)) {
+      for (plouf::test::SyntheticTensor &tensor : plouf::test::mlxTargetTensors(g, plain)) {
         if (tensor.name.find(".switch_mlp.") != std::string::npos) continue;
-        splash::test::SyntheticTensor renamed = tensor;
+        plouf::test::SyntheticTensor renamed = tensor;
         renamed.name = transformersName(tensor.name);
         if (tensor.name.ends_with("conv1d.weight")) renamed.shape = {tensor.shape[0], 1, tensor.shape[1]};
         stacked.push_back(std::move(tensor));
@@ -4000,7 +4000,7 @@ void checkSafetensorsExpertLayouts(const std::filesystem::path &directory) {
   for (const Values kind : {Values::Other, Values::Mxfp8}) {
     Tensors stacked, perExpert;
     uint32_t seed = 3200;
-    for (splash::test::SyntheticTensor &tensor : splash::test::mlxTargetTensors(flint, plain)) {
+    for (plouf::test::SyntheticTensor &tensor : plouf::test::mlxTargetTensors(flint, plain)) {
       const size_t at = tensor.name.find(".switch_mlp.");
       if (at == std::string::npos) {
         perExpert.push_back(tensor);
@@ -4043,10 +4043,10 @@ void checkSafetensorsFloat16Scales(const std::filesystem::path &directory) {
   const model::QwenTargetDimensions g = smallTarget(true).geometry;
   std::mt19937 rng(1172);
   std::normal_distribution<float> draw(0.0f, 0.02f);
-  std::vector<splash::test::SyntheticTensor> float16 = splash::test::mlxTargetTensors(g, splash::test::releaseBits),
+  std::vector<plouf::test::SyntheticTensor> float16 = plouf::test::mlxTargetTensors(g, plouf::test::releaseBits),
                                              bfloat16;
   uint64_t values = 0, rounded = 0;
-  for (splash::test::SyntheticTensor &tensor : float16) {
+  for (plouf::test::SyntheticTensor &tensor : float16) {
     bfloat16.push_back(tensor);
     if (!tensor.name.ends_with(".scales") && !tensor.name.ends_with(".biases")) continue;
     uint64_t count = 1;
@@ -4056,15 +4056,15 @@ void checkSafetensorsFloat16Scales(const std::filesystem::path &directory) {
     bfloat16.back().data.resize(2 * count);
     for (uint64_t at = 0; at < count; ++at) {
       const uint16_t half = gguf_reference::f2h(draw(rng));
-      const uint16_t twin = splash::test::floatToBf16(gguf_reference::h2f(half));
-      rounded += splash::test::bf16ToFloat(twin) != gguf_reference::h2f(half);
+      const uint16_t twin = plouf::test::floatToBf16(gguf_reference::h2f(half));
+      rounded += plouf::test::bf16ToFloat(twin) != gguf_reference::h2f(half);
       std::memcpy(tensor.data.data() + 2 * at, &half, 2);
       std::memcpy(bfloat16.back().data.data() + 2 * at, &twin, 2);
     }
     values += count;
   }
-  splash::test::writeSyntheticShard(directory / "f16-scales" / "model.safetensors", float16);
-  splash::test::writeSyntheticShard(directory / "bf16-scales" / "model.safetensors", bfloat16);
+  plouf::test::writeSyntheticShard(directory / "f16-scales" / "model.safetensors", float16);
+  plouf::test::writeSyntheticShard(directory / "bf16-scales" / "model.safetensors", bfloat16);
   // Each image written, and of each streamed projection whether the GPU
   // builds it from its planes as stored.
   const auto planned = [&](const std::string &name, bool stream) {
@@ -4113,9 +4113,9 @@ void checkSafetensorsFloat16Tables(const std::filesystem::path &directory) {
       for (uint8_t &byte : table) byte = uint8_t(rng());
       const std::filesystem::path root = directory / ("float16-table-" + std::to_string(columns) + "-" +
                                                       model::ggmlTypeName(type));
-      splash::test::writeSyntheticShard(
+      plouf::test::writeSyntheticShard(
           root / "model.safetensors",
-          qwen4TransformersTensors(g, [&](std::vector<splash::test::SyntheticTensor> &out, const std::string &stem) {
+          qwen4TransformersTensors(g, [&](std::vector<plouf::test::SyntheticTensor> &out, const std::string &stem) {
             const uint64_t shardBytes = kShardRows * columns * 2;
             for (uint64_t shard = 0; shard < kShards; ++shard)
               out.push_back({stem + "shard_" + std::to_string(shard) + ".weight", type == model::ggml::kBF16 ? "BF16" : "F16",
@@ -4180,9 +4180,9 @@ void checkSafetensorsFloat32Norms(const std::filesystem::path &directory) {
   const model::QwenTargetDimensions &g = target.geometry;
   const std::string layer = "language_model.model.layers.0.";
   const std::string gated = layer + "linear_attn.norm.weight", input = layer + "input_layernorm.weight";
-  std::vector<splash::test::SyntheticTensor> tensors =
-      splash::test::mlxTargetTensors(g, [](const std::string &) { return std::pair{4u, 64u}; });
-  for (splash::test::SyntheticTensor &tensor : tensors)
+  std::vector<plouf::test::SyntheticTensor> tensors =
+      plouf::test::mlxTargetTensors(g, [](const std::string &) { return std::pair{4u, 64u}; });
+  for (plouf::test::SyntheticTensor &tensor : tensors)
     if (tensor.name == gated || tensor.name == input) {
       const float value = 1.5F;
       tensor.dtype = "F32";
@@ -4191,7 +4191,7 @@ void checkSafetensorsFloat32Norms(const std::filesystem::path &directory) {
         std::memcpy(tensor.data.data() + at * sizeof value, &value, sizeof value);
     }
   const std::filesystem::path root = directory / "float32-norms";
-  splash::test::writeSyntheticShard(root / "model.safetensors", tensors);
+  plouf::test::writeSyntheticShard(root / "model.safetensors", tensors);
   const model::SafetensorsCheckpoint checkpoint(root);
   using model::gguf::Conversion;
   using model::safetensors::NormStorage;
@@ -4225,22 +4225,22 @@ void checkOqhMetadata(model::OqhSection part, bool down) {
   part.scales = part.signs + d.plane1Bytes;
   std::vector<uint32_t> storage((part.scales + d.metaTotalBytes) / 4 + 1, guard);
   model::writeOqhMetadata(reinterpret_cast<uint8_t *>(storage.data()), part);
-  splash::test::require(storage.front() == guard && storage.back() == guard, "oQh metadata overran its bounds");
+  plouf::test::require(storage.front() == guard && storage.back() == guard, "oQh metadata overran its bounds");
   const auto *signs = storage.data() + 1, *scales = storage.data() + part.scales / 4;
   for (uint32_t expert = 0; expert < d.p1; ++expert) {
     const uint32_t first = expert * part.source->rows + part.first;
     for (uint32_t word = 0; word < d.inputSize / 32; ++word)
-      splash::test::require(*signs++ == (down ? expert * d.inputSize / 32 : 0) + word, "oQh expert input sign");
+      plouf::test::require(*signs++ == (down ? expert * d.inputSize / 32 : 0) + word, "oQh expert input sign");
     for (uint32_t word = 0; word < part.rows / 32; ++word)
-      splash::test::require(*signs++ == first / 32 + word, "oQh expert output sign");
+      plouf::test::require(*signs++ == first / 32 + word, "oQh expert output sign");
     for (uint32_t row = 0; row < part.rows; ++row)
-      splash::test::require(std::bit_cast<float>(*scales++) == float(first + row + 1), "oQh expert row scale");
+      plouf::test::require(std::bit_cast<float>(*scales++) == float(first + row + 1), "oQh expert row scale");
   }
 }
 
 void checkOqhStreaming(const std::filesystem::path &directory) {
   using model::ExpertStore;
-  const auto [g, root, manifest] = splash::test::oqhTarget(directory);
+  const auto [g, root, manifest] = plouf::test::oqhTarget(directory);
   const auto plan = model::safetensorsTargetPlan(g);
   const auto shape = g.moeBlockShape();
   uint64_t lastScale = 0;
@@ -4250,7 +4250,7 @@ void checkOqhStreaming(const std::filesystem::path &directory) {
     const auto streamed = plan.images(checkpoint, {.streamExperts = true}).images;
     for (uint32_t layer = 0; layer < g.layers; ++layer) {
       const auto &full = resident.at(layer), &image = streamed.at(layer);
-      splash::test::require(!full.experts && image.experts && image.bytes < full.bytes &&
+      plouf::test::require(!full.experts && image.experts && image.bytes < full.bytes &&
                                 image.residentBytes == full.bytes &&
                                 model::gguf::imageFormats(full) == model::gguf::imageFormats(image),
                             "streaming changed the expert image identity or retained its routed sections");
@@ -4269,7 +4269,7 @@ void checkOqhStreaming(const std::filesystem::path &directory) {
       const bool down = z == 2;
       const uint32_t n = down ? 512 : 256, k = down ? 256 : 512, code = down ? TrellisT4 : TrellisT3;
       const auto &d = part.descriptor;
-      splash::test::require(part.source && part.source == checkpoint.oqh(part.name) &&
+      plouf::test::require(part.source && part.source == checkpoint.oqh(part.name) &&
                                 part.source->code == code && part.source->experts == g.experts &&
                                 part.first == (z == 1 ? n : 0) && part.rows == n &&
                                 d.type == model::kOqhImageType && d.p0 == code && d.p1 == g.experts &&
@@ -4297,23 +4297,23 @@ void checkOqhStreaming(const std::filesystem::path &directory) {
 
     const auto fixed = [&](const model::StreamedBlocks &blocks) { return ExpertStore::fixedBytes(blocks, shape); };
     // Signs and scales share the tail of the page-aligned staging buffer.
-    const uint64_t growth = splash::alignUp(2 * metadataBytes) - splash::alignUp(metadataBytes);
+    const uint64_t growth = plouf::alignUp(2 * metadataBytes) - plouf::alignUp(metadataBytes);
     check(fixed({.blocks = {oqh, oqh}}) - fixed({.blocks = {oqh}}) ==
               growth + 2 * g.experts * sizeof(uint32_t),
           "each additional oQh block pays for its signs, scales and two slot tables");
     // The two Metal tables cross a page independently. Repeating an MLX
     // block grows the tables alone, with no per-block oQh metadata.
     model::StreamedBlocks tables;
-    tables.blocks.resize(splash::kHostPageBytes / (g.experts * sizeof(uint32_t)), mlx);
+    tables.blocks.resize(plouf::kHostPageBytes / (g.experts * sizeof(uint32_t)), mlx);
     const uint64_t onePage = fixed(tables);
     tables.blocks.push_back(mlx);
-    check(fixed(tables) == onePage + 2 * splash::kHostPageBytes,
+    check(fixed(tables) == onePage + 2 * plouf::kHostPageBytes,
           "each slot table must pay for its second page");
 
     const auto reject = [&](auto corrupt, const char *why = "streamed oQh experts") {
       model::StreamedBlocks bad{.blocks = {oqh}};
       corrupt(bad.blocks.front().trellis);
-      splash::test::rejects([&] { static_cast<void>(ExpertStore::minimumBytes(bad, shape)); }, why,
+      plouf::test::rejects([&] { static_cast<void>(ExpertStore::minimumBytes(bad, shape)); }, why,
                             "invalid streamed expert accepted by sizing");
     };
     reject([](auto &parts) { parts = {}; }, "streamed experts do not match the MoE shape");
@@ -4328,11 +4328,11 @@ void checkOqhStreaming(const std::filesystem::path &directory) {
     std::fstream file(root / "model.safetensors", std::ios::in | std::ios::out | std::ios::binary);
     const float zero = 0;
     file.seekp(lastScale).write(reinterpret_cast<const char *>(&zero), sizeof(zero));
-    splash::test::require(bool(file), "could not corrupt the last expert scale");
+    plouf::test::require(bool(file), "could not corrupt the last expert scale");
   }
   const model::SafetensorsCheckpoint bad(root, model::SourceContents::Files, &manifest);
   const auto images = plan.images(bad, {.streamExperts = true}).images;
-  splash::test::rejects([&] { checkOqhMetadata(images.at(1).experts.value().trellis[1], false); },
+  plouf::test::rejects([&] { checkOqhMetadata(images.at(1).experts.value().trellis[1], false); },
                         "invalid oQh row scale", "streamed zero expert scale accepted");
 }
 
@@ -4340,7 +4340,7 @@ void checkOqhStreaming(const std::filesystem::path &directory) {
 
 int main() {
   @autoreleasepool {
-    const splash::test::TemporaryDirectory directory("splash-gguf-planner");
+    const plouf::test::TemporaryDirectory directory("plouf-gguf-planner");
     guarded("planner on the dense target", [&] { checkDense(directory.path()); });
     guarded("planner on the MoE target", [&] { checkMoe(directory.path()); });
     guarded("planner on quantized alpha/beta", [&] { checkQuantizedAlphaBeta(directory.path()); });

@@ -19,7 +19,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct DFlashDraftRingLayer final {
   // K is [head][ring_position][dimension].
@@ -29,7 +29,7 @@ struct DFlashDraftRingLayer final {
 };
 
 // A lane's draft rings: every draft layer's keys and values of the last
-// SPLASH_DRAFT_SLIDING_WINDOW positions, which its decode attends to. Cached
+// PLOUF_DRAFT_SLIDING_WINDOW positions, which its decode attends to. Cached
 // states keep their context window (DFlashContextWindow) instead.
 class DFlashDraftRing final {
 public:
@@ -101,7 +101,7 @@ struct DFlashDraftLayout final {
   // which its weights carry to their kernels (ops::NormWeights::epsilon), and
   // its attention's q and k norms', which its attention's shape carries
   // (attentionShape).
-  double rmsEpsilon = SPLASH_RMS_EPSILON;
+  double rmsEpsilon = PLOUF_RMS_EPSILON;
   // The target layer ids whose rows the draft reads, ascending, as its
   // target's family names them (QwenTargetDimensions::draftReadsLayerInputs,
   // draftReadsNextMix):
@@ -136,8 +136,8 @@ struct DFlashDraftLayout final {
 // (num_attention_heads, num_key_value_heads, is_causal): by default the draft
 // kernels' first pair, every block row seeing every other.
 struct DraftAttentionHeads final {
-  uint32_t query = SPLASH_DRAFT_QUERY_HEADS;
-  uint32_t kv = SPLASH_DRAFT_KV_HEADS;
+  uint32_t query = PLOUF_DRAFT_QUERY_HEADS;
+  uint32_t kv = PLOUF_DRAFT_KV_HEADS;
   bool causal = false;
 };
 
@@ -187,7 +187,7 @@ struct DFlashContextBuffers final {
   metal::MetalBuffer ropeCos;
   metal::MetalBuffer ropeSin;
   // Each lane's retained rows of its rows of the step, a mask
-  // (acceptance's), and its rows of the step (SplashLaneRows, which the
+  // (acceptance's), and its rows of the step (PloufLaneRows, which the
   // step's proposer writes).
   metal::MetalBuffer retainedRows;
   metal::MetalBuffer laneRows;
@@ -412,4 +412,4 @@ private:
   std::vector<ops::Projection> contextKvProjections_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

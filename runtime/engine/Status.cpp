@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 // The RoPE scaling every key of the cache went through: YaRN's factor, to the
@@ -956,4 +956,4 @@ std::string runtimeStatusJson(const StatusStart &start, const StatusSample &samp
   return w.str();
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

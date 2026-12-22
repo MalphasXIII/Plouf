@@ -9,7 +9,7 @@
 #include <string>
 #include <utility>
 
-namespace splash::metal {
+namespace plouf::metal {
 
 // Why an allocation was refused: by the engine's memory budget, to protect
 // the host's memory reserve, or by the Metal driver.
@@ -85,4 +85,4 @@ private:
   AllocationFailure failure_;
 };
 
-} // namespace splash::metal
+} // namespace plouf::metal

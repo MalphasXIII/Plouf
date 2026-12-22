@@ -2,7 +2,7 @@
 
 #include "metal/MetalBackend.hpp"
 
-namespace splash::test {
+namespace plouf::test {
 
 // The memory statistics the stand-in backend (TestMetalMemory.hpp) reports.
 [[nodiscard]] inline metal::MetalMemoryStats &metalStatistics() noexcept {
@@ -10,4 +10,4 @@ namespace splash::test {
   return statistics;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

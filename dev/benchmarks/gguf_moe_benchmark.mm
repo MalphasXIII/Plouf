@@ -67,18 +67,18 @@
 
 namespace {
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::ops::BlockMoeWeights;
-using splash::ops::MoE;
-using splash::ops::MoeBuffers;
-using splash::ops::MoeScratchField;
-using splash::ops::kMoeScratchFields;
-using splash::ops::MoePlan;
-using splash::ops::MoeShape;
-using splash::ops::QuantizedSegment;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::ops::BlockMoeWeights;
+using plouf::ops::MoE;
+using plouf::ops::MoeBuffers;
+using plouf::ops::MoeScratchField;
+using plouf::ops::kMoeScratchFields;
+using plouf::ops::MoePlan;
+using plouf::ops::MoeShape;
+using plouf::ops::QuantizedSegment;
 using namespace gguf_reference;
 using moe_fixture::bf16;
 using moe_fixture::bfloatBuffer;
@@ -122,13 +122,13 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
                        {planes(gateUpFormat, E * I, H), planes(sharedFormat, shape.sharedSlices * I, H)},
                        {planes(downFormat, E * H, I), planes(sharedFormat, shape.sharedSlices * H, I)},
                        upload(backend, scales.data(), scales.size() * sizeof(float), "moe-expert-scales"),
-                       splash::model::residentExpertSlots(backend, E), E};
-  gguf.chunks = splash::ops::residentExpertChunks(gguf);
+                       plouf::model::residentExpertSlots(backend, E), E};
+  gguf.chunks = plouf::ops::residentExpertChunks(gguf);
   const std::array<const BlockMoeWeights *, 1> blocks{&gguf};
-  const uint32_t routerFormat = splash::ops::moeRouterFormat(blocks);
+  const uint32_t routerFormat = plouf::ops::moeRouterFormat(blocks);
   // The plans follow the experts' formats as a target's do (QwenTargetGeometry::finish), but for the int8 passes,
   // which the int8 mode alone runs.
-  shape.gridLookupExperts = splash::ops::moeGridLookupExperts(blocks);
+  shape.gridLookupExperts = plouf::ops::moeGridLookupExperts(blocks);
   // Rows whose expert e scores 4 x[e]: the first E inputs rank the experts, the row's routes at 1 - 0.05 rank and the
   // others below 0.05.
   const auto input = [&](uint32_t rows, Routing routing, uint32_t laneRows) {
@@ -160,7 +160,7 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
       b.residual = zeros(backend, uint64_t{plan.rows()} * H * 2, "residual");
       b.output = zeros(backend, uint64_t{plan.rows()} * H * 2, "output");
       allocate(backend, b, plan);
-      splash::test::addMoeStep(l.graph, b, gguf, plan);
+      plouf::test::addMoeStep(l.graph, b, gguf, plan);
     }
     return l;
   };
@@ -184,24 +184,24 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
     }
     return 100.0 * column / tiles;
   };
-  const splash::ops::ExecutionPlans plans(backend.capabilities(), splash::ops::Int8Activations::On);
+  const plouf::ops::ExecutionPlans plans(backend.capabilities(), plouf::ops::Int8Activations::On);
   printf("%s, GPU family %u, %u cores: MoE %ux%u, %u experts, top %u, %s router, %u shared slice(s)%s, %s/%s/%s, "
          "median GPU ms per layer of %u rounds\n",
          backend.capabilities().deviceName.c_str(), backend.capabilities().appleGpuFamily,
          backend.capabilities().gpuCoreCount, H, I, E, topK,
-         shape.router == splash::ops::MoeRouter::Softmax ? "softmax" : "sigmoid", shape.sharedSlices,
+         shape.router == plouf::ops::MoeRouter::Softmax ? "softmax" : "sigmoid", shape.sharedSlices,
          shape.sharedGate ? " gated" : "", fmtName(gateUpFormat), fmtName(downFormat), fmtName(sharedFormat), rounds);
   if (chained) {
     // The device's passes apart (no chaining), and chained.
-    const splash::ops::KernelCalibration law = splash::ops::KernelCalibration::of(backend.capabilities());
+    const plouf::ops::KernelCalibration law = plouf::ops::KernelCalibration::of(backend.capabilities());
     const auto planOf = [&](uint32_t rows, bool chain) {
-      splash::ops::MoeConfig config =
-          splash::ops::selectMoe(law, splash::ops::Int8Activations::On, splash::ops::StepKind::Decode, shape,
-                                 routerFormat, rows, splash::ops::MoeChaining::Off);
+      plouf::ops::MoeConfig config =
+          plouf::ops::selectMoe(law, plouf::ops::Int8Activations::On, plouf::ops::StepKind::Decode, shape,
+                                 routerFormat, rows, plouf::ops::MoeChaining::Off);
       config.chainedPasses = chain;
       return MoE::plan(shape, rows, config);
     };
-    static_cast<void>(time(layers(plans.moe(shape, routerFormat, 2048, splash::ops::StepKind::Prefill), Routing::Random)));
+    static_cast<void>(time(layers(plans.moe(shape, routerFormat, 2048, plouf::ops::StepKind::Prefill), Routing::Random)));
     printf("  rows | routing | tiles | apart us | chained us | chained - apart us a layer | x40 ms | plan\n");
     for (const uint32_t rows : {1u, 2u, 3u, 8u, 12u, 16u, 24u, 32u, 48u, 64u})
       for (const Routing routing : {Routing::Pooled, Routing::Random}) {
@@ -238,7 +238,7 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
         printf("  %4u | %s | %5.1f | %7.2f | %7.2f | %+6.2f +- %4.2f | %+6.3f +- %5.3f | %s\n", rows,
                routing == Routing::Random ? "random" : "pooled", live, us[0][us[0].size() / 2],
                us[1][us[1].size() / 2], mean, se, mean * 40 / 1e3, se * 40 / 1e3,
-               plans.moe(shape, routerFormat, rows, splash::ops::StepKind::Decode).configuration().chainedPasses
+               plans.moe(shape, routerFormat, rows, plouf::ops::StepKind::Decode).configuration().chainedPasses
                    ? "chained"
                    : "apart");
       }
@@ -258,9 +258,9 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
       }
       return sum / l.buffers.size();
     };
-    const auto tiled = [&](uint32_t rows, splash::ops::MoeExpertTile tile, bool matrix = false,
+    const auto tiled = [&](uint32_t rows, plouf::ops::MoeExpertTile tile, bool matrix = false,
                            uint8_t downColumnTiles = 1) {
-      splash::ops::MoeConfig config = plans.moe(shape, routerFormat, rows, splash::ops::StepKind::Prefill).configuration();
+      plouf::ops::MoeConfig config = plans.moe(shape, routerFormat, rows, plouf::ops::StepKind::Prefill).configuration();
       config.expertTile = tile;
       config.matrixTile = matrix;
       config.chainedPasses = false;
@@ -268,35 +268,35 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
       return MoE::plan(shape, rows, config);
     };
     // Warm the clocks as the default mode's prefill chunks do.
-    static_cast<void>(time(layers(plans.moe(shape, routerFormat, 2048, splash::ops::StepKind::Prefill), Routing::Random)));
+    static_cast<void>(time(layers(plans.moe(shape, routerFormat, 2048, plouf::ops::StepKind::Prefill), Routing::Random)));
     printf("  rows | routing | rows per routed expert | M8 ms | M32 ms | M32/M8 | plan's tile\n");
     for (const uint32_t rows : {8u, 16u, 24u, 32u, 40u, 48u, 56u, 64u, 96u, 128u, 192u, 256u, 512u})
       for (const Routing routing : {Routing::Random, Routing::Pooled}) {
-        const Layers m8 = layers(tiled(rows, splash::ops::MoeExpertTile::M8), routing, 16);
-        const Layers m32 = layers(tiled(rows, splash::ops::MoeExpertTile::M32), routing, 16);
+        const Layers m8 = layers(tiled(rows, plouf::ops::MoeExpertTile::M8), routing, 16);
+        const Layers m32 = layers(tiled(rows, plouf::ops::MoeExpertTile::M32), routing, 16);
         const double eight = time(m8), thirtyTwo = time(m32);
         printf("  %4u | %s | %5.2f | %.4f | %.4f | %.3f | M%u\n", rows,
                routing == Routing::Random ? "random" : "pooled", rowsPerExpert(m8, rows), eight, thirtyTwo,
-               thirtyTwo / eight, uint32_t(plans.moe(shape, routerFormat, rows, splash::ops::StepKind::Prefill).configuration().expertTile));
+               thirtyTwo / eight, uint32_t(plans.moe(shape, routerFormat, rows, plouf::ops::StepKind::Prefill).configuration().expertTile));
       }
     // Apple9 has no matrix tile.
     const bool matrixTile =
-        splash::ops::KernelCalibration::of(backend.capabilities()).matmulLanes == splash::ops::MatmulLanes::Quads;
+        plouf::ops::KernelCalibration::of(backend.capabilities()).matmulLanes == plouf::ops::MatmulLanes::Quads;
     printf("  rows | routes per expert | M32 ms%s | plan's tile\n",
            matrixTile ? " | matrix ms | matrix/M32 | matrix, wide down ms | /M32" : "");
     for (const uint32_t rows : {64u, 128u, 256u, 512u, 768u, 1024u, 1536u, 2048u}) {
       std::vector<Layers> runs;
-      runs.push_back(layers(tiled(rows, splash::ops::MoeExpertTile::M32), Routing::Random));
+      runs.push_back(layers(tiled(rows, plouf::ops::MoeExpertTile::M32), Routing::Random));
       if (matrixTile)
-        for (const uint8_t down : {uint8_t{1}, splash::ops::kMoeDownColumnTiles})
-          runs.push_back(layers(tiled(rows, splash::ops::MoeExpertTile::M32, true, down), Routing::Random));
+        for (const uint8_t down : {uint8_t{1}, plouf::ops::kMoeDownColumnTiles})
+          runs.push_back(layers(tiled(rows, plouf::ops::MoeExpertTile::M32, true, down), Routing::Random));
       std::vector<double> ms(runs.size());
       for (size_t i = 0; i < runs.size(); ++i) ms[i] = time(runs[i]);
       for (size_t i = runs.size(); i-- > 0;) ms[i] = (ms[i] + time(runs[i])) / 2;
       printf("  %4u | %6.2f | %.4f", rows, double(rows) * topK / E, ms[0]);
       for (size_t i = 1; i < runs.size(); ++i) printf(" | %.4f | %.3f", ms[i], ms[i] / ms[0]);
-      const splash::ops::MoeConfig plan =
-          plans.moe(shape, routerFormat, rows, splash::ops::StepKind::Prefill).configuration();
+      const plouf::ops::MoeConfig plan =
+          plans.moe(shape, routerFormat, rows, plouf::ops::StepKind::Prefill).configuration();
       printf(" | M%u%s%s\n", uint32_t(plan.expertTile), plan.matrixTile ? " matrix" : "",
              plan.downColumnTiles > 1 ? ", wide down" : "");
     }
@@ -304,7 +304,7 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
   }
   if (int8) {
     const auto passes = [&](uint32_t rows, bool on) {
-      splash::ops::MoeConfig config = plans.moe(shape, routerFormat, rows, splash::ops::StepKind::Prefill).configuration();
+      plouf::ops::MoeConfig config = plans.moe(shape, routerFormat, rows, plouf::ops::StepKind::Prefill).configuration();
       config.int8Passes = on;
       if (on) config.matrixTile = config.chainedPasses = false;
       return MoE::plan(shape, rows, config);
@@ -328,17 +328,17 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
           if (selected[route] < E && !seen[selected[route]]++) ++distinct;
         perExpert += double(rows) * topK / std::max(distinct, 1u) / staged.buffers.size();
       }
-      const splash::ops::MoeConfig bf16 = passes(rows, false).configuration();
+      const plouf::ops::MoeConfig bf16 = passes(rows, false).configuration();
       printf("  %4u | %5.2f | %6.2f | %.4f | %.4f | %.3f | M%u%s | %s\n", rows, double(rows) * topK / E, perExpert,
              before, after, after / before, uint32_t(bf16.expertTile), bf16.matrixTile ? " matrix" : "",
-             plans.moe(int8Shape, routerFormat, rows, splash::ops::StepKind::Prefill).configuration().int8Passes ? "int8" : "bf16");
+             plans.moe(int8Shape, routerFormat, rows, plouf::ops::StepKind::Prefill).configuration().int8Passes ? "int8" : "bf16");
     }
     return 0;
   }
   // Prefill chunks first: they also bring the GPU clocks up for the short decode layers.
   for (const uint32_t rows : kPrefillRows)
     printf("  prefill chunk of %4u rows: %.4f\n", rows,
-           time(layers(plans.moe(shape, routerFormat, rows, splash::ops::StepKind::Prefill), Routing::Random)));
+           time(layers(plans.moe(shape, routerFormat, rows, plouf::ops::StepKind::Prefill), Routing::Random)));
   // The weights a layer streams: each distinct routed expert's three projections and the shared slices.
   const double expertBytes = 2.0 * I * rowBytes(gateUpFormat, H) + double(H) * rowBytes(downFormat, I),
                sharedBytes = shape.sharedSlices * (2.0 * I * rowBytes(sharedFormat, H) + double(H) * rowBytes(sharedFormat, I));
@@ -356,8 +356,8 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
   };
   // The expert passes of a command's layers alone, after the layers ran whole, which left their tiles grouped.
   const auto passesTime = [&](const Layers &l) {
-    std::vector<splash::metal::ComputeDispatch> passes;
-    for (const splash::metal::ComputeDispatch &dispatch : l.graph.dispatches())
+    std::vector<plouf::metal::ComputeDispatch> passes;
+    for (const plouf::metal::ComputeDispatch &dispatch : l.graph.dispatches())
       if (dispatch.pipelineName.rfind("moe_expert_", 0) == 0) passes.push_back(dispatch);
     std::vector<double> samples;
     for (uint32_t i = 0; i < rounds; ++i)
@@ -370,7 +370,7 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
   for (const uint32_t rows : {1u, 2u, 4u, 8u, 16u, 24u, 32u}) {
     printf("  decode %2u rows:", rows);
     for (const Routing routing : {Routing::Random, Routing::Pooled}) {
-      const Layers l = layers(plans.moe(shape, routerFormat, rows, splash::ops::StepKind::Decode), routing);
+      const Layers l = layers(plans.moe(shape, routerFormat, rows, plouf::ops::StepKind::Decode), routing);
       const double ms = time(l), passes = passesTime(l), bytes = streamedBytes(l, rows);
       printf(" | %s %.4f (%2.0f%% column, %3.0f GB/s; passes %.4f, %3.0f GB/s)",
              routing == Routing::Random ? "random" : "pooled", ms, columnShare(l), bytes / (ms * 1e6), passes,
@@ -379,15 +379,15 @@ int timing(MetalBackend &backend, MoeShape shape, uint32_t rounds, bool int8, Fm
     printf("\n");
   }
   // Where the time goes: every dispatch replayed as its own command.
-  for (const auto &[label, plan] : {std::pair{"prefill 2048", plans.moe(shape, routerFormat, 2048, splash::ops::StepKind::Prefill)},
-                                    std::pair{"decode 1", plans.moe(shape, routerFormat, 1, splash::ops::StepKind::Decode)},
-                                    std::pair{"decode 2", plans.moe(shape, routerFormat, 2, splash::ops::StepKind::Decode)},
-                                    std::pair{"decode 8", plans.moe(shape, routerFormat, kLaneRows, splash::ops::StepKind::Decode)},
-                                    std::pair{"decode 32", plans.moe(shape, routerFormat, 4 * kLaneRows, splash::ops::StepKind::Decode)}}) {
+  for (const auto &[label, plan] : {std::pair{"prefill 2048", plans.moe(shape, routerFormat, 2048, plouf::ops::StepKind::Prefill)},
+                                    std::pair{"decode 1", plans.moe(shape, routerFormat, 1, plouf::ops::StepKind::Decode)},
+                                    std::pair{"decode 2", plans.moe(shape, routerFormat, 2, plouf::ops::StepKind::Decode)},
+                                    std::pair{"decode 8", plans.moe(shape, routerFormat, kLaneRows, plouf::ops::StepKind::Decode)},
+                                    std::pair{"decode 32", plans.moe(shape, routerFormat, 4 * kLaneRows, plouf::ops::StepKind::Decode)}}) {
     const Layers l = layers(plan, Routing::Random);
     std::map<std::string, double> spent;
     for (uint32_t i = 0; i < rounds; ++i)
-      for (const auto &[name, seconds] : splash::benchmark::replayDispatches(backend, l.graph.dispatches()))
+      for (const auto &[name, seconds] : plouf::benchmark::replayDispatches(backend, l.graph.dispatches()))
         spent[name] += seconds * 1e3 / (rounds * l.buffers.size());
     printf("  %s:", label);
     for (const auto &[name, ms] : spent) printf(" %s %.4f", name.c_str(), ms);
@@ -601,7 +601,7 @@ int main(int argc, const char *argv[]) {
     const uint32_t H = sized ? custom[0] : flashNext ? 2560 : 2048, I = sized ? custom[1] : flashNext ? 640 : 512;
     MoeShape shape{H, sized ? custom[2] : flashNext ? 512u : 256u, sized ? custom[3] : flashNext ? 10u : flint ? 6u : 8u, I};
     if (flint) {
-      shape.router = splash::ops::MoeRouter::SigmoidNormalized;
+      shape.router = plouf::ops::MoeRouter::SigmoidNormalized;
       shape.sharedSlices = 2;
       shape.sharedGate = false;
     }

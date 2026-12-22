@@ -18,7 +18,7 @@
 #include <cstdint>
 #include <span>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // The gate and convolution over `streams` streams of `hidden` values: `taps`
 // taps `dilation` rows apart.
@@ -33,7 +33,7 @@ struct NgramShape final {
 
 // The buffers of a verify step's n-gram hash: each of the step's rows' token
 // and tree row (metal/abi/VerifyTree.h), each lane's rows of the step
-// (SplashLaneRows), which the step's proposer writes, the ngram - 1 tokens
+// (PloufLaneRows), which the step's proposer writes, the ngram - 1 tokens
 // before each lane's first row (NgramHashParams), and the table rows it
 // writes for each of the step's rows.
 struct NgramHashBuffers final {
@@ -51,12 +51,12 @@ struct NgramEmbedding final {
                       metal::MetalBuffer convolutionInput, NgramShape shape, uint32_t rows);
   // The convolution of a command's sequences' rows (a prompt chunk's
   // sequences, or a verify step's lanes) as its layout holds them (`layout`,
-  // a SplashLaneRows a sequence, of `rows`), in one dispatch whose grid spans
+  // a PloufLaneRows a sequence, of `rows`), in one dispatch whose grid spans
   // the sequences' bound, through `histories`, a table (laneTable) of each
   // sequence's history before its rows and, for a prompt's, after them
   // (another buffer): sequence s's taps before its first row read the
   // first, and a prompt sequence's history after its rows goes to the
-  // second. With `tree`, the rows' places (a SplashTreeRow a row) of verify
+  // second. With `tree`, the rows' places (a PloufTreeRow a row) of verify
   // blocks of at most 32 rows, whose taps follow each row's path; the commit
   // then writes their history (addCommit).
   static void addConvolution(metal::CommandGraph &graph, metal::MetalBuffer convolutionInput,
@@ -71,7 +71,7 @@ struct NgramEmbedding final {
   // The history after each lane's accepted path (`paths`, a row mask the GPU
   // wrote a lane, metal/abi/VerifyTree.h) of its verify block's rows in
   // convolutionInput, as the step's layout holds them (`layout`, a
-  // SplashLaneRows a lane, of `rows`, at most 32 rows a lane), in one
+  // PloufLaneRows a lane, of `rows`, at most 32 rows a lane), in one
   // dispatch: lane l's history before it historyIn[l], after it
   // historyOut[l].
   static void addCommit(metal::CommandGraph &graph, metal::MetalBuffer convolutionInput,
@@ -79,7 +79,7 @@ struct NgramEmbedding final {
                         metal::MetalBuffer paths, NgramShape shape, metal::MetalBuffer layout,
                         const LayoutRows &rows);
   // A decode capture's fold of one lane (`path`, its accepted path, and
-  // `layout`, its SplashLaneRows of the step's `stepRows` rows in
+  // `layout`, its PloufLaneRows of the step's `stepRows` rows in
   // convolutionInput): the history after the path's first `pathRows` rows,
   // from `historyIn`, the lane's history before the step, into `fold`, bit
   // for bit the history addCommit writes where the lane retained exactly
@@ -94,4 +94,4 @@ struct NgramEmbedding final {
                       const StepRows &step, uint32_t heads);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

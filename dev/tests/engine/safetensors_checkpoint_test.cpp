@@ -14,9 +14,9 @@
 #include <utility>
 #include <vector>
 
-using namespace splash::model;
-using splash::test::rejects;
-using splash::test::require;
+using namespace plouf::model;
+using plouf::test::rejects;
+using plouf::test::require;
 namespace {
 void shard(const std::filesystem::path &path, std::string_view header, size_t bytes = 16) {
   const uint64_t length = header.size();
@@ -24,7 +24,7 @@ void shard(const std::filesystem::path &path, std::string_view header, size_t by
   std::memcpy(file.data(), &length, sizeof length);
   file.insert(file.end(), header.begin(), header.end());
   for (size_t i = 0; i < bytes; ++i) file.push_back(static_cast<uint8_t>(i + 1));
-  splash::test::writeFile(path, file);
+  plouf::test::writeFile(path, file);
 }
 constexpr auto valid = R"({"a":{"dtype":"U32","shape":[2,2],"data_offsets":[0,16]}})";
 
@@ -32,7 +32,7 @@ void testOqh() {
   require(oqhCode("t2") == TrellisT2 && oqhCode("t2p5") == TrellisT2p5 && oqhCode("t3") == TrellisT3 &&
               oqhCode("t3p5") == TrellisT3p5 && oqhCode("t4") == TrellisT4 && oqhCode("t5") == TrellisT5 &&
               oqhCode("t6") == TrellisT6, "oQh code differs from the tile ABI");
-  const splash::test::TemporaryDirectory directory("splash-oqh-checkpoint");
+  const plouf::test::TemporaryDirectory directory("plouf-oqh-checkpoint");
   const auto &root = directory.path();
   const auto file = root / "model.safetensors";
   // 128 x 576 at 3.5 bits, nine input rotations of 64 columns.
@@ -107,7 +107,7 @@ void testOqh() {
 int main() {
   try {
     testOqh();
-    const splash::test::TemporaryDirectory directory("splash-safetensors-checkpoint");
+    const plouf::test::TemporaryDirectory directory("plouf-safetensors-checkpoint");
     const std::filesystem::path &root = directory.path();
     shard(root / "model.safetensors", valid);
     SafetensorsCheckpoint source(root);

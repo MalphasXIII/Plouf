@@ -32,16 +32,16 @@
 
 namespace {
 
-using splash::ConstraintMode;
-using splash::RequestStrictThinking;
-using splash::RequestThinkingHeader;
-using splash::RequestThinkingReturns;
-using splash::ThinkingBudget;
-using splash::model::Thinking;
-using splash::ops::SamplingPolicy;
-using splash::ops::ThinkingCutoff;
-using splash::ops::ThinkingEnds;
-using splash::test::require;
+using plouf::ConstraintMode;
+using plouf::RequestStrictThinking;
+using plouf::RequestThinkingHeader;
+using plouf::RequestThinkingReturns;
+using plouf::ThinkingBudget;
+using plouf::model::Thinking;
+using plouf::ops::SamplingPolicy;
+using plouf::ops::ThinkingCutoff;
+using plouf::ops::ThinkingEnds;
+using plouf::test::require;
 
 // The rules before the flag, as Runtime.cpp held them.
 namespace release {
@@ -76,7 +76,7 @@ bool thinksStrictly(const Request &entry) noexcept {
 // samplingPolicy's thinking cutoff and excluded token.
 std::pair<std::optional<ThinkingCutoff>, uint32_t> samplingPolicy(const Request &entry) noexcept {
   std::optional<ThinkingCutoff> cutoff;
-  uint32_t excludedToken = SPLASH_NO_TOKEN;
+  uint32_t excludedToken = PLOUF_NO_TOKEN;
   if (entry.thinking) {
     const ThinkingBudget &budget = entry.thinking->budget;
     if (entry.thinking->open)
@@ -93,7 +93,7 @@ ThinkingEnds thinkingEnds(const Request &entry) noexcept {
     return {};
   const ThinkingBudget &budget = entry.thinking->budget;
   if (!entry.thinking->open)
-    return {budget.start.back(), SPLASH_NO_TOKEN};
+    return {budget.start.back(), PLOUF_NO_TOKEN};
   return {budget.end.back(), budget.alsoEnds};
 }
 
@@ -145,7 +145,7 @@ struct Request final {
 
   // Commits a step's selections, as Runtime::commitSelected does.
   void commit(std::span<const uint32_t> selected) {
-    splash::model::commitThinking(thinking, flags, constraint, read, pending, selected);
+    plouf::model::commitThinking(thinking, flags, constraint, read, pending, selected);
     if (pending)
       read.push_back(*pending);
     read.insert(read.end(), selected.begin(), selected.end() - 1);
@@ -153,7 +153,7 @@ struct Request final {
   }
   [[nodiscard]] SamplingPolicy policy() const {
     SamplingPolicy policy;
-    splash::model::thinkingPolicy(policy, thinking, flags, constraint, read, pending);
+    plouf::model::thinkingPolicy(policy, thinking, flags, constraint, read, pending);
     return policy;
   }
 };
@@ -178,10 +178,10 @@ void requireReleaseRules(const release::Request &old, const Request &now, const 
   require(sameCutoff(cutoff, policy.thinkingCutoff), where + ": the cutoff differs from the release's");
   require(excluded == policy.excludedToken && policy.excludedAfter.empty(),
           where + ": the excluded token differs from the release's");
-  const ThinkingEnds before = release::thinkingEnds(old), after = splash::model::thinkingEnds(now.thinking, now.flags);
+  const ThinkingEnds before = release::thinkingEnds(old), after = plouf::model::thinkingEnds(now.thinking, now.flags);
   require(before.close == after.close && before.alsoEnds == after.alsoEnds,
           where + ": the acceptance's thinking ends differ from the release's");
-  require(release::thinksStrictly(old) == splash::model::thinksStrictly(now.thinking, now.flags),
+  require(release::thinksStrictly(old) == plouf::model::thinksStrictly(now.thinking, now.flags),
           where + ": strict thinking differs from the release's");
 }
 
@@ -227,7 +227,7 @@ void matchesTheRelease() {
                   const uint32_t flags = shape.flags | (strict ? RequestStrictThinking : 0U);
                   release::Request old{constraint, flags, std::nullopt};
                   release::begin(old, &budget, prompt);
-                  Request now{flags, constraint, splash::model::startThinking(&budget, flags, prompt),
+                  Request now{flags, constraint, plouf::model::startThinking(&budget, flags, prompt),
                               {prompt.begin(), prompt.end()}, std::nullopt};
                   const Request initial = now;
                   std::vector<uint32_t> output;
@@ -268,7 +268,7 @@ const std::vector<uint32_t> kHeader{kStart, kRole, kTo, kSelf, kMessage};
 Request headerRequest(uint32_t tokens, std::span<const uint32_t> prompt, ConstraintMode constraint = ConstraintMode::None) {
   const ThinkingBudget budget{tokens, {kEnd}, kEnd, kHeader};
   const uint32_t flags = RequestThinkingReturns | RequestThinkingHeader;
-  return {flags, constraint, splash::model::startThinking(&budget, flags, prompt), {prompt.begin(), prompt.end()},
+  return {flags, constraint, plouf::model::startThinking(&budget, flags, prompt), {prompt.begin(), prompt.end()},
           std::nullopt};
 }
 
@@ -402,7 +402,7 @@ void spentExcludesTheRecipientAfterItsHeader() {
   // row.
   const ThinkingBudget budget{0, {kEnd}, kEnd, kHeader};
   Request inkling{RequestThinkingReturns, ConstraintMode::None,
-                  splash::model::startThinking(&budget, RequestThinkingReturns, std::array<uint32_t, 1>{kText}),
+                  plouf::model::startThinking(&budget, RequestThinkingReturns, std::array<uint32_t, 1>{kText}),
                   {kText}, std::nullopt};
   const SamplingPolicy policy = inkling.policy();
   require(policy.excludedToken == kMessage && policy.excludedAfter.empty(),

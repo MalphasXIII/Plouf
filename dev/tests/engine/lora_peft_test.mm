@@ -76,15 +76,15 @@
 #include <tuple>
 #include <vector>
 
-using namespace splash;
-using namespace splash::ops;
+using namespace plouf;
+using namespace plouf::ops;
 using namespace gguf_reference;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::test::bf16ToFloat;
-using splash::test::floatToBf16;
-using splash::test::ulpBf16;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::test::bf16ToFloat;
+using plouf::test::floatToBf16;
+using plouf::test::ulpBf16;
 
 namespace {
 
@@ -1008,7 +1008,7 @@ const std::vector<uint32_t> kPrefillRows = {1, 16, 33, 100, 128, 129, 200, 300};
 void formats(MetalBackend &backend, const std::vector<uint32_t> &only) {
   const Linear decode(backend.capabilities(), Int8Activations::On, StepKind::Decode);
   const Linear prefill(backend.capabilities(), Int8Activations::On, StepKind::Prefill);
-  const test::TemporaryDirectory root("splash-lora-peft");
+  const test::TemporaryDirectory root("plouf-lora-peft");
   const std::vector<uint32_t> deep = deepFormats();
   // Each format a rank, alpha, dtype and rsLoRA of its own: ranks below, at and past a staged step.
   const uint32_t ranks[] = {16, 1, 33, 8, 64, 32};
@@ -1063,7 +1063,7 @@ void formats(MetalBackend &backend, const std::vector<uint32_t> &only) {
 void zero(MetalBackend &backend) {
   const Linear decode(backend.capabilities(), Int8Activations::On, StepKind::Decode);
   const Linear prefill(backend.capabilities(), Int8Activations::On, StepKind::Prefill);
-  const test::TemporaryDirectory root("splash-lora-zero");
+  const test::TemporaryDirectory root("plouf-lora-zero");
   std::vector<uint32_t> formats = deepFormats();
   formats.push_back(FMT_COUNT);
   struct Count {
@@ -1157,7 +1157,7 @@ void zero(MetalBackend &backend) {
 void layers(MetalBackend &backend) {
   const Linear decode(backend.capabilities(), Int8Activations::On, StepKind::Decode);
   const Linear prefill(backend.capabilities(), Int8Activations::On, StepKind::Prefill);
-  const test::TemporaryDirectory root("splash-lora-layers");
+  const test::TemporaryDirectory root("plouf-lora-layers");
   const std::pair<uint32_t, bool> cases[] = {{Q4K, false}, {MXFP4, false}, {FMT_COUNT, false}, {Q4K, true}};
   for (const auto &[f, mixed] : cases) {
     const std::string name = formatName(f) + (mixed ? " mixed" : "");
@@ -1228,7 +1228,7 @@ void rejects(const fs::path &dir, const model::LoraAdapterLayout &layout, const 
 // shared segments, including a layer the adapter leaves untouched.
 void shared(MetalBackend &backend) {
   const Linear decode(backend.capabilities(), Int8Activations::On, StepKind::Decode);
-  const test::TemporaryDirectory root("splash-lora-shared");
+  const test::TemporaryDirectory root("plouf-lora-shared");
   for (const uint32_t f : {uint32_t(Q4K), uint32_t(Q80), uint32_t(MXFP4)}) {
     const std::string name = formatName(f);
     try {
@@ -1617,7 +1617,7 @@ uint64_t attachMuse(MetalBackend &backend, Muse &m, const MuseAdapter &a, const 
 void muse(MetalBackend &backend) {
   const Linear decode(backend.capabilities(), Int8Activations::On, StepKind::Decode);
   const Linear prefill(backend.capabilities(), Int8Activations::On, StepKind::Prefill);
-  const test::TemporaryDirectory root("splash-lora-muse");
+  const test::TemporaryDirectory root("plouf-lora-muse");
   // A sliding layer and the full one, each with every module, and lm_head.
   constexpr uint32_t kLayers[] = {0, 3};
   uint64_t plannedBytes = 0;
@@ -1730,7 +1730,7 @@ void muse(MetalBackend &backend) {
 // Tensors and shapes no module of the target takes, each refused whole before the weights load
 // (loraAdapterBytes over the target's shapes) and again at attach, naming what it refuses.
 void refusals(MetalBackend &backend) {
-  const test::TemporaryDirectory root("splash-lora-refusals");
+  const test::TemporaryDirectory root("plouf-lora-refusals");
   const model::LoraAdapterLayout layout{16, 2.0f};
   uint32_t case_ = 0;
   for (const std::string prefix : {"layers.", "model.layers.", "model.language_model.layers."}) {
@@ -1786,7 +1786,7 @@ void refusals(MetalBackend &backend) {
       modules.push_back(randomModule("model.layers." + std::to_string(layer) + ".mlp.gate", kHidden, 64, 16, 2, 0.5,
                                      Dtype::F32));
     writeAdapter(dir, modules, Dtype::F32, adapterConfig(16, 32, false));
-    for (const std::string name : {"10 tensors that are no A or B of a module Splash applies",
+    for (const std::string name : {"10 tensors that are no A or B of a module Plouf applies",
                                    "base_model.model.model.layers.N.mlp.gate.lora_A|B.weight (layers 0-2 5)",
                                    "base_model.model.model.layers.N.mlp.shared_expert_gate.lora_A|B.weight (layers 0)"})
       rejects(dir, layout, layerShapes(), name, "a router's and a shared expert gate's modules");
@@ -1930,7 +1930,7 @@ void plan(const char *metallib) {
   // `muse`: test::museGlimmerConfig's Muse Glimmer, with an adapter of every module of its layers, its gates'
   // self_attn.gate_proj among them, and lm_head.
   const auto start = [&](bool muse, bool lora) {
-    const test::TemporaryDirectory root(lora ? "splash-lora-plan" : "splash-plan");
+    const test::TemporaryDirectory root(lora ? "plouf-lora-plan" : "plouf-plan");
     engine::RuntimeResourcesConfig config =
         muse ? test::museGlimmerConfig(metallib, root.path())
              : test::loadableConfig(metallib, root.path(), lora ? "lora-plan" : "plan");
@@ -2037,7 +2037,7 @@ void plan(const char *metallib) {
   // (model::streamableWeights), naming its module: of a layer past the target's, of a GDN projection in an
   // attention layer, and of other inputs than its projection's.
   {
-    const test::TemporaryDirectory root("splash-lora-misfit");
+    const test::TemporaryDirectory root("plouf-lora-misfit");
     engine::RuntimeResourcesConfig config = test::loadableConfig(metallib, root.path(), "lora-misfit");
     const auto &t = std::get<model::Qwen3_8Layout>(config.model.target);
     uint32_t attention = 0;
@@ -2067,7 +2067,7 @@ void plan(const char *metallib) {
   // and 3 run twice: 10 layer applications), whose weight layers attach updates: the sizing refuses an adapter of a
   // layer past them, and takes one of theirs.
   {
-    const test::TemporaryDirectory root("splash-lora-looped");
+    const test::TemporaryDirectory root("plouf-lora-looped");
     const engine::RuntimeResourcesConfig config = test::flashNextConfig(metallib, root.path());
     const auto &t = std::get<model::Qwen4ExpLayout>(config.model.target);
     const uint64_t streams = t.hyperConnections, hidden = t.hiddenSize, width = t.streamWidth(), rank = 8;

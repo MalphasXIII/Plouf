@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // A block whose tier copy could not be read for a lane of a command: the
 // command's item `lane` lists it, and its ModelStepResult::unreadableKvBlocks
@@ -93,4 +93,4 @@ struct KvHistoryStreamStats final {
   LatencyStats read, wait;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

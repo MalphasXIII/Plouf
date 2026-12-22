@@ -12,7 +12,7 @@
 #include <optional>
 #include <span>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // The sampling penalties, which rewrite a lane's target logits before its
 // policy selects from them: repetition scales the logit of every token the
@@ -49,7 +49,7 @@ struct ThinkingCutoff final {
   // How many of the lane's proposals, from the first, the end makes: tokens
   // the draft did not propose.
   [[nodiscard]] uint32_t replacedProposals() const noexcept {
-    return row || waitsForMask ? 0 : static_cast<uint32_t>(std::min<size_t>(end.size(), SPLASH_TREE_CHAIN_TOKENS));
+    return row || waitsForMask ? 0 : static_cast<uint32_t>(std::min<size_t>(end.size(), PLOUF_TREE_CHAIN_TOKENS));
   }
 };
 
@@ -59,8 +59,8 @@ struct ThinkingCutoff final {
 // ThinkingBudget::start), and such a model's opening's last token, as its
 // close, while no block of it is open; none for other lanes.
 struct ThinkingEnds final {
-  uint32_t close = SPLASH_NO_TOKEN;
-  uint32_t alsoEnds = SPLASH_NO_TOKEN;
+  uint32_t close = PLOUF_NO_TOKEN;
+  uint32_t alsoEnds = PLOUF_NO_TOKEN;
 };
 
 // One lane's target policy. The defaults are a request's: greedy, and a
@@ -85,10 +85,10 @@ struct SamplingPolicy final {
   // While the lane thinks under a budget, where that budget runs out; the
   // cutoff's row selects the end of thinking whatever the lane's logits.
   std::optional<ThinkingCutoff> thinkingCutoff{};
-  // A token none of the lane's rows selects, SPLASH_NO_TOKEN for none: where
+  // A token none of the lane's rows selects, PLOUF_NO_TOKEN for none: where
   // a thinking budget whose model opens its thinking itself has run out, the
   // opening's last token, so that the model opens no other block.
-  uint32_t excludedToken = SPLASH_NO_TOKEN;
+  uint32_t excludedToken = PLOUF_NO_TOKEN;
   // Where not empty, only the rows whose context, the lane's tokens and then
   // its path's draft tokens, ends with these exclude excludedToken: where the
   // opening is a header (Model.hpp RequestThinkingHeader), the header's
@@ -146,14 +146,14 @@ struct SamplingBuffers final {
   // finished: a count every draw returns to zero, where it starts.
   metal::MetalBuffer vocabularyRanges;
   metal::MetalBuffer vocabularyArrivals;
-  // Each lane's rows of the logits (SplashLaneRows), every one of which it
+  // Each lane's rows of the logits (PloufLaneRows), every one of which it
   // selects: a decode step's proposer writes them
   // (ops::DraftSelector::addVerifyRows), and addInitial a first token's.
   metal::MetalBuffer laneRows;
   // What a decode step's sampled verify row tests (metal/abi/Sampling.h):
   // each row's source, the row of its lane's tree it is, the lanes' draft
-  // candidates (uint32 [lanes][SPLASH_DRAFT_PROPOSAL_TOKENS]
-  // [SPLASH_DRAFT_CANDIDATES]), and each lane's tree's draws and next
+  // candidates (uint32 [lanes][PLOUF_DRAFT_PROPOSAL_TOKENS]
+  // [PLOUF_DRAFT_CANDIDATES]), and each lane's tree's draws and next
   // positions' probabilities (ops::DraftSelectorBuffers).
   metal::MetalBuffer verifySources;
   metal::MetalBuffer candidates;
@@ -179,7 +179,7 @@ struct AcceptanceBuffers final {
   metal::MetalBuffer acceptedCounts;
   // Each lane's retained rows, a mask of its block's (AcceptBatchParams).
   metal::MetalBuffer retainedRows;
-  // Each lane's rows of the step (SplashLaneRows,
+  // Each lane's rows of the step (PloufLaneRows,
   // ops::DraftSelector::addVerifyRows), which it walks.
   metal::MetalBuffer laneRows;
 };
@@ -287,4 +287,4 @@ private:
   uint32_t maskWords_ = 0;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

@@ -37,7 +37,7 @@
 #include <optional>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 class SlotRecycler final {
 public:
@@ -160,4 +160,4 @@ private:
   uint64_t ghostHits_ = 0;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

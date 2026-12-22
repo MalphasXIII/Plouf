@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace splash::kv {
+namespace plouf::kv {
 
 // Bytes of a page's tier slot (model::SlotFile): an offset from the slot's
 // start and a length.
@@ -41,7 +41,7 @@ struct SlotRange final {
 // Version 1, for a spillable layout: the page's index, layer by layer
 // (indexBytesPerLayerPage each), then, from base = the index rounded up to
 // kReadAlignmentBytes, one record per layer and block of
-// SPLASH_ATTENTION_BLOCK_TOKENS tokens, record (layer, block) at base +
+// PLOUF_ATTENTION_BLOCK_TOKENS tokens, record (layer, block) at base +
 // (8 layer + block) pitch. A record holds the block's tokens of each tensor
 // slab of the layer, tensor-major and head by head: keys, key scales, values,
 // value scales (BF16 has no scales), so a slot is a permutation of the page's
@@ -60,9 +60,9 @@ public:
   // The alignment of a read beside the tier's worker (model::SlotFile::readAt).
   static constexpr uint64_t kReadAlignmentBytes = kSlotReadAlignmentBytes;
   // A version-1 page's blocks per layer: a location's places.
-  static constexpr uint32_t kBlocksPerPage = 1u << SPLASH_ATTENTION_LOCATION_BLOCK_BITS;
-  // A page's tensors of one layer, by SPLASH_KV_KEYS to
-  // SPLASH_KV_VALUE_SCALES, empty scales for BF16 (PageStorage::layerSpans).
+  static constexpr uint32_t kBlocksPerPage = 1u << PLOUF_ATTENTION_LOCATION_BLOCK_BITS;
+  // A page's tensors of one layer, by PLOUF_KV_KEYS to
+  // PLOUF_KV_VALUE_SCALES, empty scales for BF16 (PageStorage::layerSpans).
   using LayerSpans = std::array<std::span<std::byte>, 4>;
 
   // The format of the layout's pages: version 1 when it is spillable.
@@ -179,4 +179,4 @@ void SlotFormat::scatterPage(std::span<const std::byte> payload, const Pages &pa
   }
 }
 
-} // namespace splash::kv
+} // namespace plouf::kv

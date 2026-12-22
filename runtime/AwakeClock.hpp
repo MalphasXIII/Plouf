@@ -4,7 +4,7 @@
 
 #include <chrono>
 
-namespace splash {
+namespace plouf {
 
 // The clock the runtime measures every duration, timeout and keep-alive on:
 // the time the Mac has been awake. The standard library's steady clock reads
@@ -39,4 +39,4 @@ struct AwakeClock final {
       .count();
 }
 
-} // namespace splash
+} // namespace plouf

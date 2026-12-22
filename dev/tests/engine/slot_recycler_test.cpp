@@ -25,9 +25,9 @@ void *operator new(size_t size) {
 }
 void operator delete(void *memory) noexcept { std::free(memory); }
 
-using splash::model::SlotRecycler;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::model::SlotRecycler;
+using plouf::test::rejects;
+using plouf::test::require;
 
 namespace {
 

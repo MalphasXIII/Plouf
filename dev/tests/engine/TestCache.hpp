@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Publishes the request's committed blocks and returns the deepest one, 0
 // while no block is complete.
@@ -138,4 +138,4 @@ inline uint32_t takeStates(engine::Cache &cache, const engine::ClaimSpec &spec) 
   return taken;
 }
 
-} // namespace splash::test
+} // namespace plouf::test

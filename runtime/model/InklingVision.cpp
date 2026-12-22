@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 using vision::Plan;
@@ -52,7 +52,7 @@ vision::PlannedSections sections(const ops::VisionLayout &l) {
 // is what its position grid covers (its nominal size).
 void requireMetadata(const GgufFile &gguf, const ops::VisionLayout &layout) {
   vision::requireClipMetadata(gguf, "clip.vision.projector_type", "inkling2v", layout,
-                              SPLASH_INKLING_VISION_NORM_EPSILON);
+                              PLOUF_INKLING_VISION_NORM_EPSILON);
   if (gguf.metadata().unsignedValue("clip.vision.image_size") != uint64_t{layout.positionGridSide} * layout.patchSize)
     throw WeightStoreError("vision metadata mismatch: clip.vision.image_size");
 }
@@ -208,4 +208,4 @@ ops::VisionWeights readInklingVision(WeightFile &file, const ops::VisionLayout &
   return result;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::ane {
+namespace plouf::ane {
 
 // Memory the GPU and the Neural Engine share without a copy: an IOSurface of
 // `rows` rows of `width` fp16 or int8 elements, each row padded to 64 bytes,
@@ -47,7 +47,7 @@ struct Surface final {
 inline constexpr uint64_t kConstantOffset = 64;
 [[nodiscard]] std::vector<uint8_t> constantBlob(std::span<const _Float16> values);
 
-// splash-ane in the per-user cache directory, where programs keep their
+// plouf-ane in the per-user cache directory, where programs keep their
 // sources and recall() keeps what remember() wrote. Throws if macOS names no
 // per-user cache directory.
 [[nodiscard]] std::filesystem::path cacheDirectory();
@@ -168,4 +168,4 @@ private:
 bool remember(std::string_view key, std::string_view line) noexcept;
 void forget(std::string_view key) noexcept;
 
-} // namespace splash::ane
+} // namespace plouf::ane

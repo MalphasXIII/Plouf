@@ -101,9 +101,9 @@ arithmetic was changed to make the new test pass.
 
 A separate diagnostic compared the exact failing eight-token sample with
 unmodified MLX-LM 0.31.3 / MLX 0.32.0, after checking 677 target-weight sections.
-Both Splash paths and MLX's aligned batch/single-token paths chose the same top
+Both Plouf paths and MLX's aligned batch/single-token paths chose the same top
 token at all eight positions. Mean KL against those references was
-0.0000594–0.0002685; mean Splash cross-phase KL was 0.0001955. Repeated captures
+0.0000594–0.0002685; mean Plouf cross-phase KL was 0.0001955. Repeated captures
 were byte-identical and retained the original state-cosine failure. This is a
 focused reproducer check, not a general task-quality or long-generation bound.
 Diagnostic capture code and model tensors are not part of production sources.
@@ -123,7 +123,7 @@ holding a NaN or an infinity. No calibration and no global scale.
 
 - One table states every format's facts (`kv::kFormatFacts`: names, kernel
   prefix, bits, scales, status names) and one kernel trait
-  (`SplashKvFormat`: stored and staged element, bits, scales) drives every
+  (`PloufKvFormat`: stored and staged element, bits, scales) drives every
   page's byte geometry; INT8's and BF16's kernels are their 1.7.8 code
   function for function (the AIR of every one of 12,940 functions of the
   metallib, metadata numbering aside, is unchanged).

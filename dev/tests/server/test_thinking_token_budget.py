@@ -470,11 +470,11 @@ class ThinkingEndTextTests(unittest.TestCase):
 
     def start(self, *flags, app=False):
         """Runs main() with these flags up to a native worker that never
-        becomes ready, started by the app (SPLASH_APP_PID) where `app`: its
+        becomes ready, started by the app (PLOUF_APP_PID) where `app`: its
         stderr, and the native runtime's and backend's types."""
         with mock.patch.dict(os.environ):
             # The default ignores the caller's setting.
-            os.environ.pop("SPLASH_THINKING_END_TEXT", None)
+            os.environ.pop("PLOUF_THINKING_END_TEXT", None)
             args = server.parse_args(["model", "--model", "owner/model", *flags])
         http = mock.Mock()
         with (
@@ -508,9 +508,9 @@ class ThinkingEndTextTests(unittest.TestCase):
             mock.patch("sys.stdout", new_callable=io.StringIO),
             self.assertRaises(SystemExit) as raised,
         ):
-            os.environ.pop("SPLASH_APP_PID", None)
+            os.environ.pop("PLOUF_APP_PID", None)
             if app:
-                os.environ["SPLASH_APP_PID"] = str(os.getpid())
+                os.environ["PLOUF_APP_PID"] = str(os.getpid())
             server.main()
         self.assertEqual(raised.exception.code, 1)
         http.server_activate.assert_not_called()
@@ -518,8 +518,8 @@ class ThinkingEndTextTests(unittest.TestCase):
         return stderr.getvalue(), native, backend
 
     def test_startup_refuses_a_text_and_stops_the_engine_it_started(self):
-        # A Qwen model refuses a text it cannot use whether splash serve or
-        # the app (SPLASH_APP_PID) gives it.
+        # A Qwen model refuses a text it cannot use whether plouf serve or
+        # the app (PLOUF_APP_PID) gives it.
         for app in (False, True):
             with self.subTest(app=app):
                 stderr, native, _ = self.start(
@@ -543,7 +543,7 @@ class ThinkingEndTextTests(unittest.TestCase):
         # The app passes its one text to every model: Inkling 2 takes a Qwen
         # text's </think> as its close, <|end_message|>; a text it or Flint
         # cannot end thinking with leaves its close, and a line says why, but
-        # stops splash serve given it, as it stops a Qwen model the app starts.
+        # stops plouf serve given it, as it stops a Qwen model the app starts.
         encodings = {
             "Time is up.\n<|end_message|>": [14, 15, INKLING2.think_end_id],
             "Time is up.\n</think>": [14, 15, FLINT.think_end_id],
@@ -562,7 +562,7 @@ class ThinkingEndTextTests(unittest.TestCase):
             )
             with (
                 self.subTest(model=name),
-                mock.patch.dict(os.environ, {"SPLASH_APP_PID": str(os.getpid())}),
+                mock.patch.dict(os.environ, {"PLOUF_APP_PID": str(os.getpid())}),
                 mock.patch.object(server, "print_status") as status,
             ):
                 self.assertEqual(
@@ -584,7 +584,7 @@ class ThinkingEndTextTests(unittest.TestCase):
                     )
                 with self.assertRaises(ThinkingEndError):
                     server._thinking_end(tokenizer, "Time is up.", QWEN)
-                os.environ.pop("SPLASH_APP_PID")
+                os.environ.pop("PLOUF_APP_PID")
                 with self.assertRaises(ThinkingEndError):
                     server._thinking_end(tokenizer, "Time is up.", chat_format)
 

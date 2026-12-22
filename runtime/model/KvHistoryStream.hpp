@@ -40,13 +40,13 @@
 #include <memory>
 #include <span>
 
-namespace splash::model {
+namespace plouf::model {
 
 // The K/V a prefill chunk's attention reads: a page table and the layer's
 // place in the extents it reaches, the pool's or staging's.
 struct PrefillKv final {
   metal::MetalBuffer table;
-  SplashKvLayer kv{};
+  PloufKvLayer kv{};
 };
 
 // The attention layers a command streams, [first, end) of the pool's: all of
@@ -77,7 +77,7 @@ public:
   // (KvSpillPlan::tableBytes); 278,528 bytes for 256-page extents.
   [[nodiscard]] static constexpr uint64_t tableBytes(const kv::Layout &layout) {
     return layout.mostOverExtents(
-        [](uint32_t extentPages) { return alignUp(stagedPages(extentPages) * sizeof(SplashKvPage)); });
+        [](uint32_t extentPages) { return alignUp(stagedPages(extentPages) * sizeof(PloufKvPage)); });
   }
 
   // Between commands: staging for a sequence of `pages` pages, its history
@@ -104,7 +104,7 @@ public:
   // ended, when staging holds fewer pages, or for layers that are none or
   // past the pool's.
   void begin(const KvPageSources &sources, uint32_t commandPages, const metal::MetalBuffer &poolTable,
-             std::span<const SplashKvLayer> poolLayers, AttentionLayers layers, uint64_t listEntries = 0);
+             std::span<const PloufKvLayer> poolLayers, AttentionLayers layers, uint64_t listEntries = 0);
   // A layer's first chunk: a host step that finishes the layer's reads (and
   // with two buffers starts the next layer's, but past the command's last);
   // returns the staged table and layer its chunks attend. std::logic_error
@@ -142,4 +142,4 @@ private:
   std::shared_ptr<Impl> impl_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

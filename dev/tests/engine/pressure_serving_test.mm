@@ -45,8 +45,8 @@
 #include <variant>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
@@ -173,7 +173,7 @@ void requireBooks(Served &served, const std::string &when) {
 // level of the host the experts account moves one way only. Every request
 // completes or ends for capacity; Metal stays healthy.
 void testEpisodesKeepTheBooks() {
-  const test::TemporaryDirectory root("splash-pressure-serving");
+  const test::TemporaryDirectory root("plouf-pressure-serving");
   auto host = std::make_shared<Host>();
   Served served(root.path(), host);
   const uint64_t physical = metal::probeDeviceCapabilities().physicalMemoryBytes;
@@ -237,7 +237,7 @@ void testEpisodesKeepTheBooks() {
 // free room grows every unit it admits in one pass: the store is at its cap
 // within two settled control passes and the host's settling.
 void testShortStartRegrowsWhenTheHostFrees() {
-  const test::TemporaryDirectory root("splash-pressure-short-start");
+  const test::TemporaryDirectory root("plouf-pressure-short-start");
   auto host = std::make_shared<Host>();
   const uint64_t physical = metal::probeDeviceCapabilities().physicalMemoryBytes;
   host->availableBytes = EngineMemoryPolicy::hostSpareReserveBytes(physical) + kHostMarginBytes;

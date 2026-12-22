@@ -16,7 +16,7 @@ class ServeRecordTests(unittest.TestCase):
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (self.directory / "taken.json").mkdir()
         self.unwritable = (
-            (self.directory / "gone/serve-8000.json", "No such file or directory"),
+            (self.directory / "gone/serve-8050.json", "No such file or directory"),
             (self.directory / "taken.json", "Is a directory"),
         )
 

@@ -13,7 +13,7 @@
 #include <optional>
 #include <span>
 
-namespace splash::model {
+namespace plouf::model {
 
 // Memory reads of tier copies land in, aligned for uncached IO and grown to
 // the largest read made into it.
@@ -42,4 +42,4 @@ private:
 // reader keeps a slot's worth of memory.
 [[nodiscard]] std::optional<std::span<const std::byte>> readKvCopy(const KvCopy &copy, kv::SlotRange range);
 
-} // namespace splash::model
+} // namespace plouf::model

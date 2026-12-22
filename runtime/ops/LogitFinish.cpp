@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 void LogitFinish::add(metal::CommandGraph &graph, metal::MetalBuffer logits, uint32_t vocabulary, uint32_t rows,
                       LogitFinishValues values) {
@@ -17,4 +17,4 @@ void LogitFinish::add(metal::CommandGraph &graph, metal::MetalBuffer logits, uin
             {(vocabulary + LOGIT_FINISH_THREADS - 1) / LOGIT_FINISH_THREADS, rows, 1}, {LOGIT_FINISH_THREADS, 1, 1});
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

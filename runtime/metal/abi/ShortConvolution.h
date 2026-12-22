@@ -43,7 +43,7 @@
 #define SHORT_CONVOLUTION_COMMIT_COLUMNS 8u
 
 // The convolution of a command's `sequences` sequences of its `rows` rows
-// (sequence s's rows its entry of the command's layout, SplashLaneRows,
+// (sequence s's rows its entry of the command's layout, PloufLaneRows,
 // metal/abi/VerifyTree.h), tile_rows of them a threadgroup, whose threads
 // each take four channels: with write_state the state after each sequence's
 // rows goes to its state after, its lane table's second set, and capture q

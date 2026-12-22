@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 class GgufError : public std::runtime_error {
 public:
@@ -162,4 +162,4 @@ private:
   GgufFile file_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

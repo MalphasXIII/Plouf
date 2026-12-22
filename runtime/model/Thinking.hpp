@@ -16,7 +16,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // While the request thinks under a budget, that budget with the thinking
 // tokens it may still select and, once they ran out, the tokens of its end it
@@ -166,8 +166,8 @@ inline void thinkingPolicy(ops::SamplingPolicy &policy, const std::optional<Thin
     return {};
   const ThinkingBudget &budget = thinking->budget;
   if (!thinking->open)
-    return {budget.start.back(), SPLASH_NO_TOKEN};
+    return {budget.start.back(), PLOUF_NO_TOKEN};
   return {budget.end.back(), budget.alsoEnds};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

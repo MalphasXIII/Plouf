@@ -33,8 +33,8 @@
 #include <utility>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
@@ -43,8 +43,8 @@ constexpr model::DraftStateLayout kDraftState{5, 8, 128, 5120};
 constexpr model::CompositeStateLayout kStateLayout{kTargetState, kDraftState};
 constexpr uint64_t kStateSlotBytes = model::SlotFile::slotBytesFor(kStateLayout.cachedBytes());
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 uint32_t &word(const metal::MetalBuffer &buffer, uint64_t byteOffset = 0) {
   require(byteOffset + sizeof(uint32_t) <= buffer.sizeBytes(),
@@ -138,7 +138,7 @@ void decodeRecurrent(std::vector<uint8_t> &cell, const model::GdnStateLayout &la
     const auto *scales = reinterpret_cast<const uint16_t *>(codes.data() + state_codec_scales_offset(rows, columns));
     for (uint64_t i = 0; i < values.size(); ++i) {
       const float decoded = static_cast<float>(static_cast<int8_t>(codes[i])) *
-                            test::codecWiden(scales[i / SPLASH_STATE_CODEC_BLOCK]);
+                            test::codecWiden(scales[i / PLOUF_STATE_CODEC_BLOCK]);
       if (layout.format == ops::GdnStateFormat::BFloat16)
         reinterpret_cast<uint16_t *>(at)[i] = test::codecBf16(decoded);
       else
@@ -196,13 +196,13 @@ bool holdsCached(const metal::MetalBuffer &cell, const std::vector<uint8_t> &ima
 // codes as the multiples.
 void markBlock(const metal::MetalBuffer &layer, int32_t seed) {
   auto *values = static_cast<float *>(layer.contents());
-  for (int32_t i = 0; i < static_cast<int32_t>(SPLASH_STATE_CODEC_BLOCK); ++i)
+  for (int32_t i = 0; i < static_cast<int32_t>(PLOUF_STATE_CODEC_BLOCK); ++i)
     values[i] = static_cast<float>(i ? (seed + 7 * i) % 255 - 127 : 127) / 1024.0F;
 }
 
 bool marked(const metal::MetalBuffer &layer, int32_t seed) {
   const auto *values = static_cast<const float *>(layer.contents());
-  for (int32_t i = 0; i < static_cast<int32_t>(SPLASH_STATE_CODEC_BLOCK); ++i)
+  for (int32_t i = 0; i < static_cast<int32_t>(PLOUF_STATE_CODEC_BLOCK); ++i)
     if (values[i] != static_cast<float>(i ? (seed + 7 * i) % 255 - 127 : 127) / 1024.0F)
       return false;
   return true;
@@ -674,7 +674,7 @@ void testPersistentStateComesBack(metal::MetalBackend &backend) {
   MemoryGovernor governor(backend, backend.capabilities().recommendedMaxWorkingSetBytes, 1, 1,
                           queryHostMemory, 0);
   const test::ClaimScope start(governor, ClaimClass::Floor);
-  std::string name = (std::filesystem::temp_directory_path() / "splash-states-XXXXXX").string();
+  std::string name = (std::filesystem::temp_directory_path() / "plouf-states-XXXXXX").string();
   require(::mkdtemp(name.data()) != nullptr, "temporary directory could not be made");
   const std::filesystem::path directory = name;
   const model::SlotFile::Persistence persistence{directory / "state.slots",

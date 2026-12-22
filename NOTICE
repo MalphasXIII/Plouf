@@ -1,0 +1,10 @@
+Plouf 0.5.0
+
+This is an independently modified fork of IncoAI's Apple silicon inference
+engine, version 1.9.1, under Apache License 2.0. The original source,
+project name, documentation and attribution are preserved in Git at
+https://github.com/MalphasXIII/Plouf/tree/4250b8664936b2cfb21d556bea517c9dfe1961a8
+
+Modifications include application and command identity, deployment paths,
+server settings, speculative decoding, telemetry and local benchmarks.
+See LICENSE and THIRD_PARTY_NOTICES for license terms and other credits.

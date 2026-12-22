@@ -48,20 +48,20 @@
 
 namespace {
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
-using splash::test::flashNextConfig;
-using splash::test::kMoeExperts;
-using splash::test::kMoeLayers;
-using splash::test::loadableConfig;
-using splash::test::localVolume;
-using splash::test::moeConfig;
-using splash::test::PlannedModel;
-using splash::test::plannedModel;
-using splash::test::reading;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::flashNextConfig;
+using plouf::test::kMoeExperts;
+using plouf::test::kMoeLayers;
+using plouf::test::loadableConfig;
+using plouf::test::localVolume;
+using plouf::test::moeConfig;
+using plouf::test::PlannedModel;
+using plouf::test::plannedModel;
+using plouf::test::reading;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // The whole installed model of `model` under root, its vision tower with
 // its target and draft: weight planning reads every part before any loads.
@@ -236,13 +236,13 @@ void testStreamableWeightsAreWhatLoads(const RuntimeResourcesConfig &config) {
 void testArenasArePlannedFromTheFiles(const char *metallibPath) {
   metal::MetalBackend backend(metallibPath);
   {
-    const test::TemporaryDirectory root("splash-planned-dense");
+    const test::TemporaryDirectory root("plouf-planned-dense");
     const RuntimeResourcesConfig dense = loadableConfig(metallibPath, root.path(), "planned-dense");
     const model::LoadedModel loaded = model::loadModel(backend, dense.modelRoot, dense.model);
     const std::array<const model::LoadedModel *, 1> loads{&loaded};
     requireArenasPlannedFromTheFiles(backend, dense, loads, 0);
   }
-  const test::TemporaryDirectory root("splash-planned-flash-next");
+  const test::TemporaryDirectory root("plouf-planned-flash-next");
   const RuntimeResourcesConfig flash = flashNextConfig(metallibPath, root.path());
   const model::StreamableWeights weights =
       model::streamableWeights(flash.modelRoot, flash.model, {.streamExperts = true, .streamTable = true});
@@ -257,7 +257,7 @@ void testArenasArePlannedFromTheFiles(const char *metallibPath) {
 }
 
 // A tool's --expert-memory SIZE (tools::takeLoadOption) is the store, as
-// splash serve's is: SIZE in whole slots, all of it its floor, which it
+// plouf serve's is: SIZE in whole slots, all of it its floor, which it
 // starts at and keeps. A SIZE between the smallest store and every expert;
 // the synthetic target's experts are of one size, so the store is short of
 // SIZE by less than two slots (one, and its buffers' page rounding).
@@ -281,7 +281,7 @@ void testAToolsStoreIsItsSize(const RuntimeResourcesConfig &config) {
 
 // A tool that plans its streamed parts (decode-profile, teacher-logits:
 // tools::planStreamedParts) with `config`'s --expert-memory and --ple-memory
-// holds what splash serve's start of `config` holds without an SSD cache,
+// holds what plouf serve's start of `config` holds without an SSD cache,
 // under its --max-memory: each part loaded whole where the start loads it
 // so, and otherwise streamed through the start's store, the routed experts'
 // of its cap, all of it its floor from the load on. Returns the start.
@@ -324,7 +324,7 @@ void testAToolsStoresAreTheStarts(RuntimeResourcesConfig moe, const char *metall
     require(requireAToolsStoresAreTheStarts(moe, std::to_string(limit) + " bytes").experts.has_value(),
             "the MoE model's experts did not stream under a budget short of them");
   }
-  const test::TemporaryDirectory root("splash-tool-table");
+  const test::TemporaryDirectory root("plouf-tool-table");
   RuntimeResourcesConfig flash = flashNextConfig(metallibPath, root.path(), 491'520);
   const model::StreamableWeights weights =
       model::streamableWeights(flash.modelRoot, flash.model, {.streamExperts = true, .streamTable = true});
@@ -491,7 +491,7 @@ void testVerifyRows(const char *metallibPath, RuntimeResourcesConfig moe) {
   moe.verifyRows = model::VerifyRows::All;
   requireStart(moe, "Decode cycles verify every row of the draft's block (--verify-rows all).", false,
                "--verify-rows all did not verify every row of a MoE target");
-  const test::TemporaryDirectory root("splash-verify-rows");
+  const test::TemporaryDirectory root("plouf-verify-rows");
   requireStart(loadableConfig(metallibPath, root.path(), "verify-rows-test"), budgeted, true,
                "a dense target's steps did not follow the verify budget");
 }
@@ -627,7 +627,7 @@ void testPersistentCacheNamespace() {
 // ceiling one byte short of all it needs it is refused by the engine's
 // budget; under any ceiling that holds that, it starts.
 void testWeightBudgetBeforeLoading(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-budget");
+  const test::TemporaryDirectory root("plouf-budget");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "budget-test");
 
   {
@@ -683,7 +683,7 @@ void testWeightBudgetBeforeLoading(const char *metallibPath) {
 // weights load, under any pressure, as the model it is: an error that names
 // the model and the directory that is missing, which no retry changes.
 void testIncompleteModelIsNamed(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-incomplete");
+  const test::TemporaryDirectory root("plouf-incomplete");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "incomplete-test");
   std::filesystem::remove_all(root.path() / "vision");
   for (const MemoryPressure pressure : {MemoryPressure::Normal, MemoryPressure::Critical}) {
@@ -708,7 +708,7 @@ void testIncompleteModelIsNamed(const char *metallibPath) {
 // planned whatever it costs, and the automatic one never costs a start. The
 // notices and the refusal name the tier as users know it, the SSD cache.
 void testStateStagingNeedsAStartedTier(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-budget");
+  const test::TemporaryDirectory root("plouf-budget");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "budget-test");
   const uint64_t minimum = minimumBytes(config);
   const uint64_t stateBytes = config.model.stateLayout.cachedBytes();
@@ -753,7 +753,7 @@ void testStateStagingNeedsAStartedTier(const char *metallibPath) {
 // protocol's per-image ceiling; anything else is refused before the backend
 // is created.
 void testImagePatchCapIsBounded(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-budget");
+  const test::TemporaryDirectory root("plouf-budget");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "budget-test");
   for (const uint32_t patches : {ops::kMaximumImagePatches + 4, 6U}) {
     config.maximumImagePatches = patches;
@@ -773,7 +773,7 @@ void testImagePatchCapIsBounded(const char *metallibPath) {
 // and the automatic SSD cache its volume through another: without either,
 // the config is refused before the backend is created.
 void testHostMemoryProbeIsRequired(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-budget");
+  const test::TemporaryDirectory root("plouf-budget");
   for (const bool memory : {true, false}) {
     RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "budget-test");
     if (memory)
@@ -798,7 +798,7 @@ void testHostMemoryProbeIsRequired(const char *metallibPath) {
 // set less its margin (a 16 GB Mac's 10.8 GiB). There, a --max-memory half a
 // GiB below that binds instead.
 void testModelBeyondBudgetIsRefusedBeforeLoading(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-budget");
+  const test::TemporaryDirectory root("plouf-budget");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "budget-test");
   config.model = model::makeModelDescriptor("budget-test", model::Qwen3_8Layout{}, test::qwen3_8Draft(),
                                             test::qwen3_8Vision(), model::TargetSource::Safetensors,
@@ -839,7 +839,7 @@ void testModelBeyondBudgetIsRefusedBeforeLoading(const char *metallibPath) {
 // residency up. A quarter of the 27B's layers keeps it within the automatic
 // budget of a 24 GB Mac.
 void testStartupAdmissionIgnoresModelSize(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-budget");
+  const test::TemporaryDirectory root("plouf-budget");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "budget-test");
   model::Qwen3_8Layout target;
   target.layers = 16;
@@ -904,7 +904,7 @@ void testLoadedVisionIsRequiredOnlyWithVision() {
 // refuses only what loading would (testStartGrowsThroughHostPressure).
 void testFailedStepIsNamed(const char *metallibPath) {
   using namespace std::chrono_literals;
-  const test::TemporaryDirectory root("splash-assembly");
+  const test::TemporaryDirectory root("plouf-assembly");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "assembly-test");
   const auto host = [&](uint64_t available) {
     config.hostMemory = [available] { return std::optional<HostMemory>(HostMemory{available, available}); };
@@ -963,7 +963,7 @@ void testFailedStepIsNamed(const char *metallibPath) {
 void testACommandOutOfMemoryInAssemblyIsCommandMemory(const char *metallibPath) {
   using namespace std::chrono_literals;
   using Kind = protocol::StartFailureKind;
-  const test::TemporaryDirectory root("splash-command-memory");
+  const test::TemporaryDirectory root("plouf-command-memory");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "command-memory-test");
   config.cacheDisk = {.automatic = true};
   for (const bool outOfMemory : {true, false}) {
@@ -996,7 +996,7 @@ void testACommandOutOfMemoryInAssemblyIsCommandMemory(const char *metallibPath) 
 // opens meanwhile leaves the start's admission in place. Once serving
 // begins, growth that no request in service needs keeps to both again.
 void testStartGrowsThroughHostPressure(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-start-pressure");
+  const test::TemporaryDirectory root("plouf-start-pressure");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "start-pressure-test");
   const uint64_t reserve = EngineMemoryPolicy::hostAvailableReserveBytes(
       metal::probeDeviceCapabilities().physicalMemoryBytes);
@@ -1045,7 +1045,7 @@ void testStartGrowsThroughHostPressure(const char *metallibPath) {
 // that did not wait for that moment, would refuse a start the host has room
 // for (#572).
 void testStartChecksTheReserveWithWhatItServes(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-start-reserve");
+  const test::TemporaryDirectory root("plouf-start-reserve");
   RuntimeBootstrapConfig config;
   config.resources = loadableConfig(metallibPath, root.path(), "start-reserve-test");
   // The process's Metal memory at the last check of the host. Once the start
@@ -1117,7 +1117,7 @@ void testStartChecksTheReserveWithWhatItServes(const char *metallibPath) {
 // rotary frequencies, and its prefill and decode build the target's RoPE
 // tables with the attention factor.
 void testYarnRuntime(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-yarn");
+  const test::TemporaryDirectory root("plouf-yarn");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "yarn-test");
   config.model = model::servedFor(std::move(config.model), 1'010'000);
   std::unique_ptr<RuntimeResources> resources;
@@ -1131,7 +1131,7 @@ void testYarnRuntime(const char *metallibPath) {
   const auto geometry = model::RuntimeGeometry::from(context.model, kv::Format::Int8, ops::GdnStateFormat::Float32);
   require(geometry.target.ropeScaling == config.model.ropeScaling && geometry.target.contextTokens() == 1'010'000,
           "the runtime's geometry lost YaRN or its window");
-  std::array<float, SPLASH_TARGET_ROPE_PAIRS> expected{};
+  std::array<float, PLOUF_TARGET_ROPE_PAIRS> expected{};
   model::rotaryInverseFrequencies(geometry.target.rotaryTheta, geometry.target.rotaryPairs,
                                   geometry.target.ropeScaling, expected);
   const metal::AllocationAdmission admit = resources->memoryGovernor().allocationAdmission();
@@ -1157,7 +1157,7 @@ void testYarnRuntime(const char *metallibPath) {
 // 16 GB Mac's is. After the start's other warmups, a restore in service
 // creates no pipeline: each prefill warmup created the rebuild's.
 void testARestoreAfterTheOtherWarmupsCreatesNothing(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-restore-pipelines");
+  const test::TemporaryDirectory root("plouf-restore-pipelines");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "restore-pipelines-test");
   std::unique_ptr<RuntimeResources> resources;
   static_cast<void>(test::capturedStderr([&] { resources = RuntimeResources::create(config, 0); }));
@@ -1186,7 +1186,7 @@ void testARestoreAfterTheOtherWarmupsCreatesNothing(const char *metallibPath) {
 // to another state lane where it has one. One, two, three and five lanes.
 void testRuntimesOfOtherLanesWarm(const char *metallibPath) {
   for (const uint32_t lanes : {1U, 2U, 3U, 5U}) {
-    const test::TemporaryDirectory root("splash-lanes-" + std::to_string(lanes));
+    const test::TemporaryDirectory root("plouf-lanes-" + std::to_string(lanes));
     RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "lanes-test");
     config.lanes = lanes;
     std::unique_ptr<RuntimeResources> resources;
@@ -1217,7 +1217,7 @@ void testRuntimesOfOtherLanesWarm(const char *metallibPath) {
 // its whole verify block (--verify-rows all), the lanes' pages the runway's.
 void testAPreparedWidthCreatesNothingWhileServing(const char *metallibPath) {
   for (const bool prepared : {false, true}) {
-    const test::TemporaryDirectory root(std::string("splash-prepared-width-") + (prepared ? "on" : "off"));
+    const test::TemporaryDirectory root(std::string("plouf-prepared-width-") + (prepared ? "on" : "off"));
     RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "prepared-width-test");
     config.lanes = 3;
     config.verifyRows = model::VerifyRows::All;
@@ -1365,7 +1365,7 @@ void requireTwoLanesServe(RuntimeResourcesConfig config, const std::string &what
 // draft path (requireTwoLanesServe), its draft's own kernels among those the
 // warmups made.
 void testANarrowCausalDraftServes(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-narrow-draft");
+  const test::TemporaryDirectory root("plouf-narrow-draft");
   const RuntimeResourcesConfig config =
       loadableConfig(metallibPath, root.path(), "narrow-draft-test", {.query = 16, .kv = 2, .causal = true});
   require(config.model.draft.attentionShape() == ops::DraftAttentionShape{2048, 512, 2560, 2048, 16, 2, 128, true},
@@ -1381,7 +1381,7 @@ void testANarrowCausalDraftServes(const char *metallibPath) {
 // runtime memory of the loaded model, and the Neural Engine's split takes
 // its FFNs, which end in a post norm (ops::AneFfn::End::PostNorm).
 void testASmallMuseGlimmerServes(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-muse-glimmer");
+  const test::TemporaryDirectory root("plouf-muse-glimmer");
   const RuntimeResourcesConfig config = test::museGlimmerConfig(metallibPath, root.path());
   {
     metal::MetalBackend backend(metallibPath);
@@ -1399,7 +1399,7 @@ void testASmallMuseGlimmerServes(const char *metallibPath) {
 // serves its first engine's context, says it again: four's context is capped
 // by --max-context alone, never by the relaunch's.
 void testARelaunchKeepsTheLanesNote(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-lanes-note");
+  const test::TemporaryDirectory root("plouf-lanes-note");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "lanes-note");
   config.lanes = 8;
   const auto start = [&] {
@@ -1427,7 +1427,7 @@ void testARelaunchKeepsTheLanesNote(const char *metallibPath) {
 // decode warmup created the steps' of each lane cap after the longest
 // history.
 void testALongRequestAfterTheWarmupsCreatesNothing(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-long-request-pipelines");
+  const test::TemporaryDirectory root("plouf-long-request-pipelines");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "long-request-pipelines-test");
   std::unique_ptr<RuntimeResources> resources;
   static_cast<void>(test::capturedStderr([&] { resources = RuntimeResources::create(config, 0); }));
@@ -1486,7 +1486,7 @@ void testALongRequestAfterTheWarmupsCreatesNothing(const char *metallibPath) {
 // prompt runs. After the start's warmups, a cycle that captures a state at
 // its page creates no pipeline: each decode warmup created the capture's.
 void testAReplyCaptureAfterTheWarmupsCreatesNothing(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-reply-capture-pipelines");
+  const test::TemporaryDirectory root("plouf-reply-capture-pipelines");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "reply-capture-pipelines-test");
   std::unique_ptr<RuntimeResources> resources;
   static_cast<void>(test::capturedStderr([&] { resources = RuntimeResources::create(config, 0); }));
@@ -1545,7 +1545,7 @@ void testAReplyCaptureAfterTheWarmupsCreatesNothing(const char *metallibPath) {
 // falls short does; the cycle whose retained rows reach the page seals the
 // state.
 void testADecodeCapturePastItsCycleWaits(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-decode-capture");
+  const test::TemporaryDirectory root("plouf-decode-capture");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "decode-capture-test");
   std::unique_ptr<RuntimeResources> resources;
   static_cast<void>(test::capturedStderr([&] { resources = RuntimeResources::create(config, 0); }));
@@ -1596,7 +1596,7 @@ void testADecodeCapturePastItsCycleWaits(const char *metallibPath) {
 // The SSD cache holds no write back unless a write budget is set; one that
 // is set starts with a quarter of a day's.
 void testWriteBudgetOnlyWhenSet(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-write-budget");
+  const test::TemporaryDirectory root("plouf-write-budget");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "write-budget-test");
   config.cacheDisk = {.bytes = kGiB};
   const auto tier = [&] {
@@ -1620,7 +1620,7 @@ void testWriteBudgetOnlyWhenSet(const char *metallibPath) {
 // weeks and keeps the others, one without --persistent-cache or the SSD
 // cache too.
 void testStaleCachesGoAtEveryStart(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-stale-model"), caches("splash-stale");
+  const test::TemporaryDirectory root("plouf-stale-model"), caches("plouf-stale");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "stale-test");
   config.cacheRoot = caches.path() / "prefix-cache";
   const std::string stale(CacheDirectory::kNamespaceDigits, 'a'),
@@ -1644,7 +1644,7 @@ void testStaleCachesGoAtEveryStart(const char *metallibPath) {
 // takes again, and an auto start the namespace persistentCacheNamespace gives
 // without an activations line, 1.7.3's (testPersistentCacheNamespace pins it).
 void testActivationsKeepCachesApart(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-activations-model"), caches("splash-activations");
+  const test::TemporaryDirectory root("plouf-activations-model"), caches("plouf-activations");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "activations-test");
   config.cacheDisk = {.bytes = kGiB};
   config.persistentCache = true;
@@ -1672,7 +1672,7 @@ void testActivationsKeepCachesApart(const char *metallibPath) {
 // A cache root the engine makes for a persistent cache stays out of Time
 // Machine backups; one that was there keeps its own setting.
 void testMadeCacheRootStaysOutOfBackups(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-backups-model"), caches("splash-backups");
+  const test::TemporaryDirectory root("plouf-backups-model"), caches("plouf-backups");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "backups-test");
   config.cacheDisk = {.bytes = kGiB};
   config.persistentCache = true;
@@ -1698,7 +1698,7 @@ void testMadeCacheRootStaysOutOfBackups(const char *metallibPath) {
 // the staging but not with it, a start turns the tier off with one line and
 // plans as without it.
 void testAutomaticTierYieldsToTheContext(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-automatic");
+  const test::TemporaryDirectory root("plouf-automatic");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "automatic-test");
   config.diskVolume = reading(localVolume(500 * kGiB));
   uint64_t minimumRequired = 0;
@@ -1743,7 +1743,7 @@ void testAutomaticTierYieldsToTheContext(const char *metallibPath) {
 // the tier off with one line and the staging the plan set aside unused; a
 // persistent cache whose root has no room keeps temporary files.
 void testAutomaticContextIgnoresTheVolume(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-volume"), caches("splash-volume-root");
+  const test::TemporaryDirectory root("plouf-volume"), caches("plouf-volume-root");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "volume-test");
   struct Started {
     uint32_t context = 0, planContext = 0;
@@ -1837,7 +1837,7 @@ void testAutomaticContextIgnoresTheVolume(const char *metallibPath) {
 // whose root has no room. The probe gives the root, the temporary directory and
 // any other folder volumes of their own.
 void testTheCacheMeasuresItsFilesFolder(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-measured"), caches("splash-measured-root");
+  const test::TemporaryDirectory root("plouf-measured"), caches("plouf-measured-root");
   RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "measured-test");
   config.cacheDisk = {.automatic = true};
   config.cacheRoot = caches.path() / "prefix-cache";
@@ -1879,7 +1879,7 @@ void testTheCacheMeasuresItsFilesFolder(const char *metallibPath) {
 // opens the cache's temporary files however little room their volume has.
 // Once its files open, the cache measures the volume the start read for them.
 void testRelaunchKeepsTheSpilledContext(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-relaunch");
+  const test::TemporaryDirectory root("plouf-relaunch");
   RuntimeResourcesConfig config = flashNextConfig(metallibPath, root.path());
   config.cacheDisk = {.automatic = true};
   config.diskVolume = reading(localVolume(500 * kGiB));
@@ -1910,7 +1910,7 @@ void testRelaunchKeepsTheSpilledContext(const char *metallibPath) {
 // ask, beside the bounds of what the plan holds: #1201 read the line of a
 // plan's whole window as the flag ignored.
 void testTheStartLineStatesTheAskedContext(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-asked-context");
+  const test::TemporaryDirectory root("plouf-asked-context");
   RuntimeResourcesConfig config = flashNextConfig(metallibPath, root.path());
   config.cacheDisk = {.automatic = true};
   config.diskVolume = reading(localVolume(500 * kGiB));
@@ -1934,7 +1934,7 @@ void testTheStartLineStatesTheAskedContext(const char *metallibPath) {
 // all its floor still, and the weights load as often as where the run
 // spills. Each start reports the store once, as the run serves it.
 void testAStoreKeepsTheFloorOfTheRunsSpill(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-store-floor");
+  const test::TemporaryDirectory root("plouf-store-floor");
   RuntimeResourcesConfig config = flashNextConfig(metallibPath, root.path());
   config.cacheDisk = {.automatic = true};
   config.diskVolume = reading(localVolume(500 * kGiB));
@@ -2000,7 +2000,7 @@ void testAStoreKeepsTheFloorOfTheRunsSpill(const char *metallibPath) {
 // automatic start keeps the staging and holds less. On a budget that holds
 // less, as once this Mac's memory shrank, it serves what its plan holds.
 void testAnExplicitRelaunchServesItsFirstContext(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-explicit-relaunch");
+  const test::TemporaryDirectory root("plouf-explicit-relaunch");
   RuntimeBootstrapConfig config;
   config.resources = loadableConfig(metallibPath, root.path(), "explicit-relaunch-test");
   config.resources.diskVolume = reading(localVolume(500 * kGiB));
@@ -2051,7 +2051,7 @@ void testAnExplicitRelaunchServesItsFirstContext(const char *metallibPath) {
 // stages beside the row cache's working memory: on the Flash-Next fixture,
 // 128K tokens of its PLE heads' ids.
 void testTableShareHoldsAPromptsIds(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-table-share");
+  const test::TemporaryDirectory root("plouf-table-share");
   const RuntimeResourcesConfig config = flashNextConfig(metallibPath, root.path());
   const model::StreamableWeights weights =
       model::streamableWeights(config.modelRoot, config.model, {.streamExperts = true, .streamTable = true});
@@ -2074,7 +2074,7 @@ void testTableShareHoldsAPromptsIds(const char *metallibPath) {
 // smallest, starts on a host with no spare room with the roomy host's row
 // cache, context and budget of states and KV, nothing held back.
 void testTheTableIgnoresTheHostsSpareMemory(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-table-host");
+  const test::TemporaryDirectory root("plouf-table-host");
   RuntimeResourcesConfig config = flashNextConfig(metallibPath, root.path(), 491'520);
   config.expertMemory = {StreamedSetting::Mode::Off, 0};
   const model::StreamableWeights weights =
@@ -2156,7 +2156,7 @@ const MemoryAccountSnapshot *accountOf(const MemoryGovernorSnapshot &memory, std
 // whole pages left Qwen3.8-Flash-Next's context at --max-memory 9.4G a KV
 // extent more than one request could use.
 void testThePlanCountsEveryBuffer(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-plan-buffers");
+  const test::TemporaryDirectory root("plouf-plan-buffers");
   std::string log;
   const std::unique_ptr<ServingRuntime> bootstrap =
       bootstrapOf(loadableConfig(metallibPath, root.path(), "plan-buffers"), log);
@@ -2190,7 +2190,7 @@ void testTheMostLanesServeAlike(const char *metallibPath) {
   // Muse Glimmer twice: at its family's default, bf16 activations, and as --activations auto starts it.
   constexpr const char *kMuseGlimmerAuto = "Muse Glimmer on auto's activations";
   for (const std::string what : {"dense", "MoE", "Muse Glimmer", kMuseGlimmerAuto}) {
-    const test::TemporaryDirectory root(std::string("splash-most-lanes-") +
+    const test::TemporaryDirectory root(std::string("plouf-most-lanes-") +
                                         (what == "dense" ? "dense" : what == "MoE" ? "moe" : "muse-glimmer"));
     RuntimeResourcesConfig config =
         what == "MoE"     ? moeConfig(metallibPath, root.path(), test::SyntheticFill::Hashed)
@@ -2250,7 +2250,7 @@ void testTheMostLanesServeAlike(const char *metallibPath) {
 // --max-context 160K whose budget now holds less than 128K gives it back:
 // its decode arena is a start of 128K's at that budget.
 void testShardedSelectionOnlyWhereTheContextReachesIt(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-sharded-selection");
+  const test::TemporaryDirectory root("plouf-sharded-selection");
   RuntimeResourcesConfig config = flashNextConfig(metallibPath, root.path());
   struct Started final {
     uint64_t planned = 0, allocated = 0, taken = 0;
@@ -2331,7 +2331,7 @@ void testShardedSelectionOnlyWhereTheContextReachesIt(const char *metallibPath) 
 // every row of a step fits; rows past the step's and a lane's own tensor are
 // refused.
 void testDecodeArenaHoldsAStepsPackedRows(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-decode-rows");
+  const test::TemporaryDirectory root("plouf-decode-rows");
   const RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "decode-rows");
   metal::MetalBackend backend(metallibPath);
   const model::LoadedModel loaded = model::loadModel(backend, config.modelRoot, config.model);
@@ -2454,7 +2454,7 @@ std::unique_ptr<model::Runtime> runtimeOf(RuntimeResources &resources) {
 // A borrowed decode capture is private until its lane ends. Restore the
 // independent copy and compare its continuation with an ordinary capture.
 void testABorrowedReplyRestoresLikeAnOrdinaryCapture(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-borrowed-reply");
+  const test::TemporaryDirectory root("plouf-borrowed-reply");
   const auto config = loadableConfig(metallibPath, root.path(), "borrowed-reply-test");
   const auto resources = RuntimeResources::create(config, 0);
   auto runtime = runtimeOf(*resources);
@@ -2549,7 +2549,7 @@ void testABorrowedReplyRestoresLikeAnOrdinaryCapture(const char *metallibPath) {
 // and starts at budgets whose pools take extents of several sizes hold the
 // tables the plan counts.
 void testThePlanCountsTheSpilledKvReadersTables(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-plan-spill-tables");
+  const test::TemporaryDirectory root("plouf-plan-spill-tables");
   RuntimeResourcesConfig config = flashNextConfig(metallibPath, root.path());
   config.cacheDisk = {.automatic = true};
   config.diskVolume = reading(localVolume(500 * kGiB));
@@ -2655,7 +2655,7 @@ std::vector<ModelStepResult> prefillInPasses(model::Runtime &runtime, uint64_t i
 // start built the arena is the runtime oracle's, whose model's tower the
 // vision kernels run).
 void testDenseRuntimeBoundary(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-boundary-dense");
+  const test::TemporaryDirectory root("plouf-boundary-dense");
   const RuntimeResourcesConfig config = loadableConfig(metallibPath, root.path(), "boundary-test");
   const std::unique_ptr<RuntimeResources> resources = RuntimeResources::create(config, 0);
   require(!resources->kvPool().freePageCount(kv::PageForm::Index), "a start that cannot spill holds an Index runway");
@@ -2753,7 +2753,7 @@ void testStreamedRuntimeBoundary(RuntimeResourcesConfig moe) {
 // whatever other prompts reserved since. (The fixture runs no command: no
 // hyper-connection kernel takes its 256-wide hidden state.)
 void testSpilledRuntimeBoundary(const char *metallibPath) {
-  const test::TemporaryDirectory root("splash-boundary-spill");
+  const test::TemporaryDirectory root("plouf-boundary-spill");
   RuntimeResourcesConfig config = flashNextConfig(metallibPath, root.path());
   config.cacheDisk = {.automatic = true};
   config.diskVolume = reading(localVolume(500 * kGiB));
@@ -2930,7 +2930,7 @@ int main(int argc, char **argv) {
       testSpilledRuntimeBoundary(argv[1]);
       testThePlanCountsTheSpilledKvReadersTables(argv[1]);
       {
-        const test::TemporaryDirectory root("splash-moe");
+        const test::TemporaryDirectory root("plouf-moe");
         const RuntimeResourcesConfig moe = moeConfig(argv[1], root.path());
         testStreamableWeightsAreWhatLoads(moe);
         testAToolsStoreIsItsSize(moe);

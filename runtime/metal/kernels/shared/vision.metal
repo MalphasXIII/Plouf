@@ -20,7 +20,7 @@ using namespace metal;
 constant ushort kVisionHeads = 16;
 constant ushort kVisionHeadDim = 72;
 // Q/K are stored padded as the dense attention reads them (80 dimensions).
-constant ushort kVisionQkDim = splash_dense_attention_padded(kVisionHeadDim);
+constant ushort kVisionQkDim = plouf_dense_attention_padded(kVisionHeadDim);
 constant ushort kVisionHidden = 1152;
 constant ushort kVisionPatch = 16;
 constant ushort kVisionMerge = 2;

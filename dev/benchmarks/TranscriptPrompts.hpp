@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <span>
 
-namespace splash::benchmark {
+namespace plouf::benchmark {
 
 // The decode throughput prompt, in Qwen's chat template: one user message with
 // thinking off, for "Count upward from 1, writing each number and its English
@@ -59,4 +59,4 @@ inline constexpr uint32_t kTranscriptPrompt5[] = {
 inline constexpr std::array<std::span<const uint32_t>, 6> kTranscriptPrompts{
     kTranscriptPrompt0, kTranscriptPrompt1, kTranscriptPrompt2, kTranscriptPrompt3, kTranscriptPrompt4, kTranscriptPrompt5};
 
-} // namespace splash::benchmark
+} // namespace plouf::benchmark

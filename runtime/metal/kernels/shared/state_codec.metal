@@ -3,12 +3,12 @@
 
 // The cached form of a GDN state's recurrent layers (ops::StateCodec,
 // common/state_codec.h's arithmetic): one thread per
-// SPLASH_STATE_CODEC_THREAD_VALUES consecutive values of a value row, two
-// threads per block of SPLASH_STATE_CODEC_BLOCK, which any even threadgroup
+// PLOUF_STATE_CODEC_THREAD_VALUES consecutive values of a value row, two
+// threads per block of PLOUF_STATE_CODEC_BLOCK, which any even threadgroup
 // width keeps neighbours in one simdgroup.
 
-constant constexpr uint kValues = SPLASH_STATE_CODEC_THREAD_VALUES;
-static_assert(SPLASH_STATE_CODEC_BLOCK == 2 * SPLASH_STATE_CODEC_THREAD_VALUES,
+constant constexpr uint kValues = PLOUF_STATE_CODEC_THREAD_VALUES;
+static_assert(PLOUF_STATE_CODEC_BLOCK == 2 * PLOUF_STATE_CODEC_THREAD_VALUES,
               "a block is the values of two neighbouring threads");
 
 template <class State>

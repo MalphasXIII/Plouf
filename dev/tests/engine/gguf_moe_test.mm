@@ -110,36 +110,36 @@
 
 namespace {
 
-using splash::DeviceCapabilities;
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::ComputeDispatch;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::ops::FloatOutput;
-using splash::ops::FloatProjection;
-using splash::ops::FloatTile;
-using splash::ops::BlockExpertProjection;
-using splash::ops::BlockMoeWeights;
-using splash::ops::ExpertChunks;
-using splash::ops::QuantizedSegment;
-using splash::ops::MoE;
-using splash::ops::MoeConfig;
-using splash::ops::MoeScratch;
-using splash::ops::MoeExpertTile;
-using splash::ops::MoePlan;
-using splash::ops::MoeShape;
-using splash::ops::LinearEpilogue;
-using splash::ops::LinearMatrix;
-using splash::ops::LinearPlan;
-using splash::ops::LinearScratch;
-using splash::ops::LinearScratchSize;
-using splash::ops::Linear;
-using splash::ops::PreparedInput;
-using splash::ops::Projection;
+using plouf::DeviceCapabilities;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::ComputeDispatch;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::ops::FloatOutput;
+using plouf::ops::FloatProjection;
+using plouf::ops::FloatTile;
+using plouf::ops::BlockExpertProjection;
+using plouf::ops::BlockMoeWeights;
+using plouf::ops::ExpertChunks;
+using plouf::ops::QuantizedSegment;
+using plouf::ops::MoE;
+using plouf::ops::MoeConfig;
+using plouf::ops::MoeScratch;
+using plouf::ops::MoeExpertTile;
+using plouf::ops::MoePlan;
+using plouf::ops::MoeShape;
+using plouf::ops::LinearEpilogue;
+using plouf::ops::LinearMatrix;
+using plouf::ops::LinearPlan;
+using plouf::ops::LinearScratch;
+using plouf::ops::LinearScratchSize;
+using plouf::ops::Linear;
+using plouf::ops::PreparedInput;
+using plouf::ops::Projection;
 using namespace gguf_reference;
 using namespace moe_fixture;
-using splash::test::checkedLanes;
+using plouf::test::checkedLanes;
 
 // K = 1024 on the hidden side (16 spans, four 256-input coefficient units)
 // and 512 on the intermediate side, as the 35B's experts.
@@ -177,7 +177,7 @@ constexpr MoeShape kShape{.hiddenSize = kHidden,
                           .experts = kExperts,
                           .expertsPerToken = kTopK,
                           .expertIntermediateSize = kIntermediate,
-                          .router = splash::ops::MoeRouter::GGUF_MOE_ROUTER,
+                          .router = plouf::ops::MoeRouter::GGUF_MOE_ROUTER,
                           .sharedSlices = kSharedSlices,
                           .sharedGate = GGUF_MOE_SHARED_GATE,
                           .selectionBias = GGUF_MOE_SELECTION_BIAS,
@@ -264,14 +264,14 @@ int floatProjection(MetalBackend &backend) {
                                                         "float-output");
             std::memset(output.contents(), 0x7F, output.sizeBytes());
             CommandGraph graph;
-            splash::ops::addGgufFloat(graph, input, w.segment, output, rows, stride, offset, type, {tile});
+            plouf::ops::addGgufFloat(graph, input, w.segment, output, rows, stride, offset, type, {tile});
             static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
             size_t outside = 0, touched = 0;
             // The grid with its row tiles on x (FloatPlan::rowsFirst) writes the same bytes.
             MetalBuffer transposed = backend.allocateBuffer(output.sizeBytes(), BufferStorage::Shared, "float-rows-first");
             std::memset(transposed.contents(), 0x7F, transposed.sizeBytes());
             CommandGraph rowsFirst;
-            splash::ops::addGgufFloat(rowsFirst, input, w.segment, transposed, rows, stride, offset, type, {tile, true});
+            plouf::ops::addGgufFloat(rowsFirst, input, w.segment, transposed, rows, stride, offset, type, {tile, true});
             static_cast<void>(backend.submitCommandAsync(rowsFirst.dispatches()).wait());
             if (std::memcmp(output.contents(), transposed.contents(), output.sizeBytes())) {
               printf("  float %s K=%u N=%u rows=%u: the grid with the rows on x writes other bytes FAIL\n",
@@ -350,7 +350,7 @@ int bfloat16Weights(MetalBackend &backend) {
               MetalBuffer output = backend.allocateBuffer(bytes, BufferStorage::Shared, "float-output");
               std::memset(output.contents(), 0x7F, bytes);
               CommandGraph graph;
-              splash::ops::addGgufFloat(graph, input, weights, output, rows, stride, offset, type, {tile});
+              plouf::ops::addGgufFloat(graph, input, weights, output, rows, stride, offset, type, {tile});
               static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
               return output;
             };
@@ -419,7 +419,7 @@ int nativeRowWeights(MetalBackend &backend, uint32_t draw) {
               MetalBuffer output = backend.allocateBuffer(bytes, BufferStorage::Shared, "float-output");
               std::memset(output.contents(), 0x7F, bytes);
               CommandGraph graph;
-              splash::ops::addGgufFloat(graph, input, weights, output, count, stride, offset, FloatOutput::Float32,
+              plouf::ops::addGgufFloat(graph, input, weights, output, count, stride, offset, FloatOutput::Float32,
                                         {tile});
               static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
               return output;
@@ -434,7 +434,7 @@ int nativeRowWeights(MetalBackend &backend, uint32_t draw) {
           bool refused = false;
           try {
             CommandGraph graph;
-            splash::ops::addGgufFloat(graph, bfloatBuffer(backend, activations(uint64_t{16} * K, rng), "float-input"),
+            plouf::ops::addGgufFloat(graph, bfloatBuffer(backend, activations(uint64_t{16} * K, rng), "float-input"),
                                       quantized, f32.plane0, 16, N, 0, FloatOutput::BFloat16, {tile});
           } catch (const std::invalid_argument &) {
             refused = true;
@@ -488,10 +488,10 @@ int nativePairs(MetalBackend &backend) {
           const std::array<FloatProjection, 2> pair{FloatProjection{&query, outputs[0], kQueryStride, 32, {tile}},
                                                     FloatProjection{second, outputs[1], kKeyStride, 8, {tile}}};
           CommandGraph together, apart;
-          splash::ops::addGgufFloat(together, input, pair, rows, FloatOutput::Float32);
-          splash::ops::addGgufFloat(apart, input, query, outputs[2], rows, kQueryStride, 32, FloatOutput::Float32,
+          plouf::ops::addGgufFloat(together, input, pair, rows, FloatOutput::Float32);
+          plouf::ops::addGgufFloat(apart, input, query, outputs[2], rows, kQueryStride, 32, FloatOutput::Float32,
                                     {tile});
-          splash::ops::addGgufFloat(apart, input, *second, outputs[3], rows, kKeyStride, 8, FloatOutput::Float32,
+          plouf::ops::addGgufFloat(apart, input, *second, outputs[3], rows, kKeyStride, 8, FloatOutput::Float32,
                                     {tile});
           const size_t dispatches = together.dispatches().size();
           for (const CommandGraph *graph : {&together, &apart})
@@ -551,10 +551,10 @@ int floatPairs(MetalBackend &backend) {
                 FloatProjection{&query.segment, outputs[0], kQueryStride, 32, {queryTile}},
                 FloatProjection{second, outputs[1], kKeyStride, 8, {keyTile}}};
             CommandGraph together, apart;
-            splash::ops::addGgufFloat(together, input, pair, rows, type);
-            splash::ops::addGgufFloat(apart, input, query.segment, outputs[2], rows, kQueryStride, 32, type,
+            plouf::ops::addGgufFloat(together, input, pair, rows, type);
+            plouf::ops::addGgufFloat(apart, input, query.segment, outputs[2], rows, kQueryStride, 32, type,
                                       {queryTile});
-            splash::ops::addGgufFloat(apart, input, *second, outputs[3], rows, kKeyStride, 8, type, {keyTile});
+            plouf::ops::addGgufFloat(apart, input, *second, outputs[3], rows, kKeyStride, 8, type, {keyTile});
             const size_t dispatches = together.dispatches().size();
             for (const CommandGraph *graph : {&together, &apart})
               static_cast<void>(backend.submitCommandAsync(graph->dispatches()).wait());
@@ -590,15 +590,15 @@ int floatSegments(MetalBackend &backend, uint32_t floatColumns) {
   const Tensor q80 = quantized(backend, Q80, 256, K, rng), q4k = quantized(backend, Q4K, 256, K, rng);
   const Tensor gates = floating(backend, floatColumns, K, 0.05f, rng);
   const auto at = [](QuantizedSegment s, uint32_t offset) { s.columnOffset = offset; return s; };
-  Projection full(N, K, splash::ops::BlockWeights{{at(q80.segment, 0),
+  Projection full(N, K, plouf::ops::BlockWeights{{at(q80.segment, 0),
       at(q4k.segment, 256), at(gates.segment, kFloatColumn)}});
-  Projection quantizedOnly(N, K, splash::ops::BlockWeights{{at(q80.segment, 0), at(q4k.segment, 256)}});
+  Projection quantizedOnly(N, K, plouf::ops::BlockWeights{{at(q80.segment, 0), at(q4k.segment, 256)}});
   int failures = 0;
   for (const auto [family, cores] : {std::pair{9u, 0u}, std::pair{10u, 0u}, std::pair{10u, 1u}}) {
     DeviceCapabilities device = backend.capabilities();
     device.appleGpuFamily = family;
     if (cores) device.gpuCoreCount = cores;
-    const Linear linear(device, splash::ops::Int8Activations::On, splash::ops::StepKind::Prefill);
+    const Linear linear(device, plouf::ops::Int8Activations::On, plouf::ops::StepKind::Prefill);
     const auto check = [&](uint32_t rows, uint32_t storage, const std::string &label,
                            const std::function<void(CommandGraph &, MetalBuffer, const Projection &, MetalBuffer)> &add) {
       const std::vector<float> x = activations(uint64_t{storage} * K, rng);
@@ -642,13 +642,13 @@ int floatSegments(MetalBackend &backend, uint32_t floatColumns) {
                            zeros(backend, std::max<uint64_t>(size.counters, 16), "scratch-counters")};
     };
     const LinearMatrix matrix{N, K};
-    for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH)) {
+    for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH)) {
       const LinearPlan plan = linear.plan({matrix, lanes * 8, LinearEpilogue::None}, full);
       const LinearScratch scratch = scratchFor(plan);
       check(lanes * 8, plan.storageRows(), "decode B" + std::to_string(lanes),
             [&](CommandGraph &graph, MetalBuffer input, const Projection &p, MetalBuffer output) {
               static_cast<void>(linear.add(graph, {.input = input, .output = output, .scratch = scratch}, p,
-                                           linear.plan(p, lanes * SPLASH_DRAFT_QUERY_ROWS)));
+                                           linear.plan(p, lanes * PLOUF_DRAFT_QUERY_ROWS)));
             });
     }
     for (const uint32_t rows : {1u, 24u, 33u, 263u}) {
@@ -662,7 +662,7 @@ int floatSegments(MetalBackend &backend, uint32_t floatColumns) {
   }
   printf("float segment: fused Q8_0|Q4_K|F32 (%u float columns) decode at the checked lanes of B1-%u (register, "
          "staged) and prefill 1/24/33/263 rows, both float tiles %s\n",
-         floatColumns, SPLASH_MAXIMUM_BATCH_WIDTH, failures ? "FAIL" : "ok");
+         floatColumns, PLOUF_MAXIMUM_BATCH_WIDTH, failures ? "FAIL" : "ok");
   return failures;
 }
 
@@ -674,22 +674,22 @@ int floatOnlyChain(MetalBackend &backend) {
   std::mt19937 rng(131);
   constexpr uint32_t K = 1024, N = 256;
   const Tensor gates = floating(backend, N, K, 0.05f, rng), q4k = quantized(backend, Q4K, N, K, rng);
-  const Projection floats(N, K, splash::ops::BlockWeights{{gates.segment}});
-  const Projection blocks(N, K, splash::ops::BlockWeights{{q4k.segment}});
+  const Projection floats(N, K, plouf::ops::BlockWeights{{gates.segment}});
+  const Projection blocks(N, K, plouf::ops::BlockWeights{{q4k.segment}});
   DeviceCapabilities device = backend.capabilities();
   device.appleGpuFamily = 9;
-  const Linear linear(device, splash::ops::Int8Activations::On, splash::ops::StepKind::Prefill);
+  const Linear linear(device, plouf::ops::Int8Activations::On, plouf::ops::StepKind::Prefill);
   int failures = 0;
-  for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH)) {
+  for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH)) {
     const uint64_t rows = lanes * 8, bytes = rows * N * 2;
-    const LinearPlan plan = linear.plan(blocks, lanes * SPLASH_DRAFT_QUERY_ROWS);
+    const LinearPlan plan = linear.plan(blocks, lanes * PLOUF_DRAFT_QUERY_ROWS);
     const LinearScratchSize size = plan.scratchSize();
     const LinearScratch scratch{zeros(backend, size.input, "chain-table"), zeros(backend, size.sums, "chain-sums"),
                                 zeros(backend, size.partials, "chain-partials"),
                                 zeros(backend, size.counters, "chain-counters")};
     // The buffers hold the plans' rows, whose tiles may hold more rows than
     // the step.
-    const LinearPlan floatPlan = linear.plan(floats, lanes * SPLASH_DRAFT_QUERY_ROWS);
+    const LinearPlan floatPlan = linear.plan(floats, lanes * PLOUF_DRAFT_QUERY_ROWS);
     const uint64_t storage = std::max(plan.storageRows(), floatPlan.storageRows()), storageBytes = storage * N * 2;
     const MetalBuffer input = bfloatBuffer(backend, activations(storage * K, rng), "chain-input");
     const MetalBuffer scores = zeros(backend, storageBytes, "chain-scores"),
@@ -710,7 +710,7 @@ int floatOnlyChain(MetalBackend &backend) {
   }
   printf("float-only projection: a register plan chained after it prepares its own table, at the checked lanes of "
          "B1-%u %s\n",
-         SPLASH_MAXIMUM_BATCH_WIDTH, failures ? "FAIL" : "ok");
+         PLOUF_MAXIMUM_BATCH_WIDTH, failures ? "FAIL" : "ok");
   return failures;
 }
 
@@ -984,7 +984,7 @@ MoeRun runPlan(MetalBackend &backend, const Model &m, Buffers &b, const MoePlan 
   // Counters the grouping must zero for chained passes.
   std::memset(b.moe.scratch.tileCount.contents(), 0xff, b.moe.scratch.tileCount.sizeBytes());
   CommandGraph graph;
-  splash::test::addMoeStep(graph, b.moe, m.weights, plan);
+  plouf::test::addMoeStep(graph, b.moe, m.weights, plan);
   std::vector<ComputeDispatch> step(graph.dispatches().begin(), graph.dispatches().end());
   MoeGgufChainedParams chained{};
   for (ComputeDispatch &dispatch : step)
@@ -1079,7 +1079,7 @@ MoeRun runPlan(MetalBackend &backend, const Model &m, Buffers &b, const MoePlan 
     // a sigmoid over the sum of the top k's sigmoids by twice it; the
     // routing's scale multiplies them.
     const auto weight = [&](uint32_t rank) {
-      return kShape.router == splash::ops::MoeRouter::Softmax ? std::exp(score[order[rank]] - score[order[0]])
+      return kShape.router == plouf::ops::MoeRouter::Softmax ? std::exp(score[order[rank]] - score[order[0]])
                                                               : sigmoid(score[order[rank]]);
     };
     double denominator = 0, scoreError = 0;
@@ -1243,11 +1243,11 @@ void bufferExtents(MetalBackend &backend) {
   b.moe.input = zeros(backend, uint64_t{kMaximumRows} * kHidden * 2, "moe-input");
   b.moe.residual = zeros(backend, uint64_t{kMaximumRows} * kHidden * 2, "moe-residual");
   b.moe.output = zeros(backend, uint64_t{kMaximumRows} * kHidden * 2, "moe-output");
-  const std::vector<MoePlan> plans{MoE::plan(shape, SPLASH_DRAFT_QUERY_ROWS, MoeConfig{MoeExpertTile::M8}),
+  const std::vector<MoePlan> plans{MoE::plan(shape, PLOUF_DRAFT_QUERY_ROWS, MoeConfig{MoeExpertTile::M8}),
                                    MoE::plan(shape, 33, MoeConfig{MoeExpertTile::M32})};
   for (const MoePlan &plan : plans) {
     allocate(backend, b, plan);
-    splash::test::requireMoeExtents(backend, b.moe, m.weights, plan);
+    plouf::test::requireMoeExtents(backend, b.moe, m.weights, plan);
   }
   const MoePlan plan = MoE::plan(shape, 33, MoeConfig{MoeExpertTile::M32});
   allocate(backend, b, plan);
@@ -1267,10 +1267,10 @@ void bufferExtents(MetalBackend &backend) {
   // A weight buffer of the block `base` that `with` puts in its place.
   const auto requireWeightExtent = [&](const BlockMoeWeights &base, const MetalBuffer &buffer, uint64_t bytes,
                                        uint64_t element, const std::string &name, const auto &with) {
-    splash::test::requireExtent(backend, buffer, bytes, element, name, [&](CommandGraph &graph, const MetalBuffer &view) {
+    plouf::test::requireExtent(backend, buffer, bytes, element, name, [&](CommandGraph &graph, const MetalBuffer &view) {
       BlockMoeWeights changed = base;
       with(changed, view);
-      splash::test::addMoeStep(graph, b.moe, changed, plan);
+      plouf::test::addMoeStep(graph, b.moe, changed, plan);
     });
   };
   for (const auto &[member, name, z] : {std::tuple{&BlockMoeWeights::gate, "gate", 0u},
@@ -1321,7 +1321,7 @@ void bufferExtents(MetalBackend &backend) {
   const std::vector<MetalBuffer> &planes = *chunked.chunks.planes();
   const auto refused = [&](std::vector<MetalBuffer> changed, uint32_t floor, uint32_t elastic,
                            std::string_view expected, const std::string &what) {
-    splash::test::rejects([&] { static_cast<void>(chunksOf(chunked, std::move(changed), floor, elastic)); },
+    plouf::test::rejects([&] { static_cast<void>(chunksOf(chunked, std::move(changed), floor, elastic)); },
                           expected, "MoE expert chunks that " + what + " were made");
   };
   refused({planes.begin(), planes.end() - MOE_EXPERT_CHUNK_ADDRESSES}, floorSlots, chunkSlots,
@@ -1343,7 +1343,7 @@ void bufferExtents(MetalBackend &backend) {
     BlockMoeWeights changed = chunked;
     changed.chunks = chunks;
     CommandGraph graph;
-    splash::test::rejects([&] { splash::test::addMoeStep(graph, b.moe, changed, plan); }, expected,
+    plouf::test::rejects([&] { plouf::test::addMoeStep(graph, b.moe, changed, plan); }, expected,
                           std::string("a block's MoE with ") + what + " was accepted");
     require(graph.empty(), std::string("a block's MoE with ") + what + " encoded a dispatch");
   }
@@ -1372,7 +1372,7 @@ int int8Experts(MetalBackend &backend) {
     return 0;
   }
   const bool runs =
-      splash::ops::Linear(backend.capabilities(), splash::ops::Int8Activations::On, splash::ops::StepKind::Prefill).calibration().projection.prefillInt8;
+      plouf::ops::Linear(backend.capabilities(), plouf::ops::Int8Activations::On, plouf::ops::StepKind::Prefill).calibration().projection.prefillInt8;
   if (!runs)
     printf("int8 passes: not run here (the device's family does not run the int8 prefill tile); every plan keeps the "
            "staged passes\n");
@@ -1387,8 +1387,8 @@ int int8Experts(MetalBackend &backend) {
     const Model m = makeModel(backend, kShape, modelFormats(kShape, f, false, true), rng);
     std::map<std::pair<uint32_t, uint32_t>, GateUp> products;
     const bool takes = quant_moe_int8_format(f);
-    const splash::ops::BlockMoeWeights *block = &m.weights;
-    if (splash::ops::moeInt8Experts(kShape, {&block, 1}) != takes) {
+    const plouf::ops::BlockMoeWeights *block = &m.weights;
+    if (plouf::ops::moeInt8Experts(kShape, {&block, 1}) != takes) {
       printf("  %s: moeInt8Experts %s the block FAIL\n", fmtName(f), takes ? "refuses" : "takes");
       ++failures;
     }
@@ -1401,13 +1401,13 @@ int int8Experts(MetalBackend &backend) {
         MoeConfig config{MoeExpertTile::M32};
         config.int8Passes = on && runs && takes;
         // One chunk's down threadgroups run several column tiles each: its rows too are the widest chunk's.
-        if (config.int8Passes && rows == 33) config.downColumnTiles = splash::ops::kMoeDownColumnTiles;
+        if (config.int8Passes && rows == 33) config.downColumnTiles = plouf::ops::kMoeDownColumnTiles;
         const MoePlan plan = MoE::plan(kShape, rows, config);
         const std::string label = std::string(fmtName(f)) + (on ? " int8" : " staged") + " prefill rows=" +
                                   std::to_string(rows);
         allocate(backend, b, plan);
         CommandGraph graph;
-        splash::test::addMoeStep(graph, b.moe, m.weights, plan);
+        plouf::test::addMoeStep(graph, b.moe, m.weights, plan);
         const bool ran = std::ranges::any_of(graph.dispatches(), [](const ComputeDispatch &d) {
           return d.pipelineName.starts_with("moe_expert_int8_");
         });
@@ -1470,7 +1470,7 @@ void sharedOutputScatter(MetalBackend &backend) {
     for (uint32_t g = 0; g < live; ++g)
       for (uint32_t d = 0; d < kHidden; ++d)
         grouped[g * kHidden + d] = -float(1 + (g + d) % 7);
-    splash::ops::MoeBuffers b;
+    plouf::ops::MoeBuffers b;
     b.scratch.routeRows = upload(backend, index.data(), index.size() * sizeof(uint32_t), "scatter-routes");
     b.scratch.routingWeights = upload(backend, weights.data(), weights.size() * sizeof(float), "scatter-weights");
     b.scratch.expertOutput = upload(backend, grouped.data(), grouped.size() * sizeof(__bf16), "scatter-experts");
@@ -1493,7 +1493,7 @@ void sharedOutputScatter(MetalBackend &backend) {
     b.output = bfloatBuffer(backend, shared, "scatter-shared");
     b.residual = bfloatBuffer(backend, residual, "scatter-residual");
     CommandGraph graph;
-    splash::ops::lora::replaceSharedOutput(graph, b, plan);
+    plouf::ops::lora::replaceSharedOutput(graph, b, plan);
     MoE::addCombine(graph, b, plan);
     static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
     require(!std::memcmp(b.scratch.expertOutput.contents(), grouped.data(), grouped.size() * sizeof(__bf16)),
@@ -1505,7 +1505,7 @@ void sharedOutputScatter(MetalBackend &backend) {
 
 // Whether the device's plans run the matrix tile (MoeConfig::matrixTile).
 bool matrixTile(const MetalBackend &backend) {
-  return splash::ops::KernelCalibration::of(backend.capabilities()).matmulLanes == splash::ops::MatmulLanes::Quads;
+  return plouf::ops::KernelCalibration::of(backend.capabilities()).matmulLanes == plouf::ops::MatmulLanes::Quads;
 }
 // The passes of 32-row tiles the device's plans run: the staged ones, and on
 // the matrix tile where the family has it, in down threadgroups of one column
@@ -1513,7 +1513,7 @@ bool matrixTile(const MetalBackend &backend) {
 std::vector<MoeConfig> wideTilePasses(const MetalBackend &backend) {
   std::vector<MoeConfig> configs{{MoeExpertTile::M32}};
   if (matrixTile(backend))
-    for (const uint8_t tiles : {uint8_t{1}, splash::ops::kMoeDownColumnTiles})
+    for (const uint8_t tiles : {uint8_t{1}, plouf::ops::kMoeDownColumnTiles})
       configs.push_back({.expertTile = MoeExpertTile::M32, .matrixTile = true, .downColumnTiles = tiles});
   return configs;
 }
@@ -1557,7 +1557,7 @@ int moe(MetalBackend &backend) {
                                   (router == FloatTile::NeuralAccelerator ? " (accelerator router)" : "");
         const MoeRun result = runPlan(backend, m, b, plan, products, stats, label);
         const auto compareChained = [&](MoeConfig chain, const MoeRun &apart, const std::string &name) {
-          if (!chain.matrixTile && rows > splash::ops::kMaximumDecodeTileRows) return;
+          if (!chain.matrixTile && rows > plouf::ops::kMaximumDecodeTileRows) return;
           chain.chainedPasses = true;
           for (const uint32_t polls : {MOE_CHAINED_POLLS, 0u}) {
             const std::string chained = name + " chained, " + std::to_string(polls) + " polls";
@@ -1571,7 +1571,7 @@ int moe(MetalBackend &backend) {
           MoeConfig matrix = config;
           matrix.matrixTile = true;
           MoeRun reference = readByEntry(m) ? MoeRun{} : result;
-          for (const uint8_t tiles : {uint8_t{1}, splash::ops::kMoeDownColumnTiles}) {
+          for (const uint8_t tiles : {uint8_t{1}, plouf::ops::kMoeDownColumnTiles}) {
             matrix.downColumnTiles = tiles;
             const std::string name = label + " on the matrix tile, " + std::to_string(tiles) + " down column tiles";
             const MoeRun run = runPlan(backend, m, b, MoE::plan(shape, rows, matrix), products, stats, name);
@@ -1650,12 +1650,12 @@ int moe(MetalBackend &backend) {
         ++chainedRuns;
       }
     };
-    for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH) | std::views::reverse) {
-      const MoePlan plan = MoE::plan(shape, lanes * SPLASH_DRAFT_QUERY_ROWS, MoeConfig{MoeExpertTile::M8});
+    for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH) | std::views::reverse) {
+      const MoePlan plan = MoE::plan(shape, lanes * PLOUF_DRAFT_QUERY_ROWS, MoeConfig{MoeExpertTile::M8});
       const std::string label = formats + " staged decode B" + std::to_string(lanes);
       const MoeRun run = runPlan(backend, m, b, plan, products, stats, label);
-      if (lanes <= 4 || lanes == SPLASH_MAXIMUM_BATCH_WIDTH)
-        compareChained(lanes * SPLASH_DRAFT_QUERY_ROWS, MoeConfig{MoeExpertTile::M8}, run, label);
+      if (lanes <= 4 || lanes == PLOUF_MAXIMUM_BATCH_WIDTH)
+        compareChained(lanes * PLOUF_DRAFT_QUERY_ROWS, MoeConfig{MoeExpertTile::M8}, run, label);
       // A row's result depends on its own routes and the tile kinds they
       // run only, not on the rows it is batched with (the tile rows of one
       // expert are independent).
@@ -1691,7 +1691,7 @@ int moe(MetalBackend &backend) {
            "%.2f%% and down "
            "%.2f%% of outputs differ from "
            "bf16(fp64), errors at most %.1e/%.1e of sum|x w|, %u rows compared bitwise, %u across tile kinds %s\n",
-           formats.c_str(), SPLASH_MAXIMUM_BATCH_WIDTH, kOqhTiles ? "12 and 16 rows also on 16-row tiles, " : "",
+           formats.c_str(), PLOUF_MAXIMUM_BATCH_WIDTH, kOqhTiles ? "12 and 16 rows also on 16-row tiles, " : "",
            chainedRuns, 100.0 * stats.gateUpFlips / (stats.outputs / 2),
            100.0 * stats.downFlips / stats.outputs,
            stats.gateUpWorst, stats.downWorst, compared, acrossKinds, failures > before ? "FAIL" : "ok");
@@ -1789,11 +1789,11 @@ int routingLoads(MetalBackend &backend) {
             shape, rows, {.expertTile = MoeExpertTile::M32,
                           .chainedPasses = matrix && rows % 2,
                           .matrixTile = matrix,
-                          .downColumnTiles = matrix && rows % 2 == 0 ? splash::ops::kMoeDownColumnTiles : uint8_t{1}});
+                          .downColumnTiles = matrix && rows % 2 == 0 ? plouf::ops::kMoeDownColumnTiles : uint8_t{1}});
         allocate(backend, b, plan);
         std::memset(b.moe.output.contents(), 0, b.moe.output.sizeBytes());
         CommandGraph graph;
-        splash::test::addMoeStep(graph, b.moe, m.weights, plan);
+        plouf::test::addMoeStep(graph, b.moe, m.weights, plan);
         require(std::ranges::any_of(graph.dispatches(), [](const ComputeDispatch &d) {
                   return d.pipelineName == "moe_gather_rows";
                 }) == (!matrix && !plan.narrow()),
@@ -1833,7 +1833,7 @@ int nativeRouter(MetalBackend &backend) {
     allocate(backend, b, plan);
     m.weights.router = router;
     CommandGraph graph;
-    splash::test::addMoeStep(graph, b.moe, m.weights, plan);
+    plouf::test::addMoeStep(graph, b.moe, m.weights, plan);
     static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
     const uint64_t routes = uint64_t{plan.rows()} * kRoutes * 4, output = uint64_t{plan.rows()} * kHidden * 2;
     std::vector<uint8_t> bytes(2 * routes + output);
@@ -1875,9 +1875,9 @@ int nativeRouter(MetalBackend &backend) {
         QuantizedSegment::rows(f, kExperts, kHidden, upload(backend, native.data(), native.size(), "router-rows"));
     const QuantizedSegment values = gatheredValues(backend, f, kExperts, kHidden, rows.plane0);
     std::vector<std::pair<std::string, MoePlan>> plans;
-    for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH))
+    for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH))
       plans.emplace_back("decode B" + std::to_string(lanes),
-                         MoE::plan(shape, lanes * SPLASH_DRAFT_QUERY_ROWS, MoeConfig{}));
+                         MoE::plan(shape, lanes * PLOUF_DRAFT_QUERY_ROWS, MoeConfig{}));
     for (const FloatTile tile : {FloatTile::Simdgroup, FloatTile::NeuralAccelerator})
       for (const uint32_t count : {kRaggedChunkRows, 33u, 16u}) {
         MoeConfig config{MoeExpertTile::M32};
@@ -1895,7 +1895,7 @@ int nativeRouter(MetalBackend &backend) {
       }
     printf("%-20s %s router: decode at the checked lanes of B1-%u, prefill 263/33/16 on both float tiles route and "
            "output as its F32 values bit for bit %s\n",
-           formatNames(m).c_str(), kQuantFormats[f].name, SPLASH_MAXIMUM_BATCH_WIDTH, formatFailures ? "FAIL" : "ok");
+           formatNames(m).c_str(), kQuantFormats[f].name, PLOUF_MAXIMUM_BATCH_WIDTH, formatFailures ? "FAIL" : "ok");
     failures += formatFailures;
   }
   return failures;
@@ -1977,14 +1977,14 @@ int permutedSlots(MetalBackend &backend) {
     allocate(backend, b, plan);
     std::memset(b.moe.output.contents(), 0, b.moe.output.sizeBytes());
     CommandGraph graph;
-    splash::test::addMoeStep(graph, b.moe, model.weights, plan);
+    plouf::test::addMoeStep(graph, b.moe, model.weights, plan);
     static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
     const auto *output = static_cast<const uint16_t *>(b.moe.output.contents());
     return std::vector<uint16_t>(output, output + uint64_t{plan.rows()} * kHidden);
   };
   int failures = 0;
   std::vector<MoePlan> plans{
-      MoE::plan(shape, SPLASH_MAXIMUM_BATCH_WIDTH * SPLASH_DRAFT_QUERY_ROWS, MoeConfig{MoeExpertTile::M8})};
+      MoE::plan(shape, PLOUF_MAXIMUM_BATCH_WIDTH * PLOUF_DRAFT_QUERY_ROWS, MoeConfig{MoeExpertTile::M8})};
   for (const MoeConfig &config : wideTilePasses(backend)) plans.push_back(MoE::plan(shape, kRaggedChunkRows, config));
   for (const MoePlan &plan : plans)
     if (run(m, plan) != run(permuted, plan)) {
@@ -1993,7 +1993,7 @@ int permutedSlots(MetalBackend &backend) {
       ++failures;
     }
   printf("%-20s %s permuted slot table, decode B%u and prefill %u: %s\n", formatNames(m).c_str(),
-         matrixTile(backend) ? "both    " : "staged  ", SPLASH_MAXIMUM_BATCH_WIDTH, kRaggedChunkRows,
+         matrixTile(backend) ? "both    " : "staged  ", PLOUF_MAXIMUM_BATCH_WIDTH, kRaggedChunkRows,
          failures ? "FAIL" : "ok");
   return failures;
 }
@@ -2020,7 +2020,7 @@ int chunkedSlots(MetalBackend &backend) {
     allocate(backend, b, plan);
     std::memset(b.moe.output.contents(), 0, b.moe.output.sizeBytes());
     CommandGraph graph;
-    splash::test::addMoeStep(graph, b.moe, weights, plan);
+    plouf::test::addMoeStep(graph, b.moe, weights, plan);
     static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
     const auto *output = static_cast<const uint16_t *>(b.moe.output.contents());
     return std::vector<uint16_t>(output, output + uint64_t{plan.rows()} * kHidden);
@@ -2044,8 +2044,8 @@ int chunkedSlots(MetalBackend &backend) {
       chunked.selectionBias = permutedBias(backend, m, sigma);
       chunked.expertScales = permutedScales(backend, m, sigma);
       std::vector<MoePlan> plans;
-      for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH))
-        plans.push_back(MoE::plan(shape, lanes * SPLASH_DRAFT_QUERY_ROWS, MoeConfig{MoeExpertTile::M8}));
+      for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH))
+        plans.push_back(MoE::plan(shape, lanes * PLOUF_DRAFT_QUERY_ROWS, MoeConfig{MoeExpertTile::M8}));
       for (const uint32_t rows : {33u, kRaggedChunkRows})
         for (const MoeConfig &config : wideTilePasses(backend)) plans.push_back(MoE::plan(shape, rows, config));
       int tileFailures = 0;
@@ -2057,7 +2057,7 @@ int chunkedSlots(MetalBackend &backend) {
         }
       printf("%-20s %s a floor of %u slots and chunks of %u, permuted slots, decode at the checked lanes of "
              "B1-%u and prefill 33/%u: %s\n",
-             formatNames(m).c_str(), matrixTile(backend) ? "both    " : "staged  ", kMultiChunkFloorSlots, kMultiChunkSlots, SPLASH_MAXIMUM_BATCH_WIDTH, kRaggedChunkRows,
+             formatNames(m).c_str(), matrixTile(backend) ? "both    " : "staged  ", kMultiChunkFloorSlots, kMultiChunkSlots, PLOUF_MAXIMUM_BATCH_WIDTH, kRaggedChunkRows,
              tileFailures ? "FAIL" : "ok");
       failures += tileFailures;
     }
@@ -2085,7 +2085,7 @@ int chunkedSlots(MetalBackend &backend) {
 // lanes read their rows through the grouping's routes, against the all-rows
 // run of the staged ones.
 int laneRowsRoute(MetalBackend &backend, const std::string &name, uint32_t rows,
-                  const std::vector<SplashLaneRows> &lanes, const MoeConfig &config = {MoeExpertTile::M8}) {
+                  const std::vector<PloufLaneRows> &lanes, const MoeConfig &config = {MoeExpertTile::M8}) {
   constexpr uint32_t kMostLanes = 8;
   const MoeShape shape = kShape;
   static_assert(kTopK + kMostLanes <= std::min(kExperts, kHidden) && kExperts <= 2 * kHidden,
@@ -2115,9 +2115,9 @@ int laneRowsRoute(MetalBackend &backend, const std::string &name, uint32_t rows,
   const auto own = [&](uint32_t row) { return laneOf[row] != kNoLane && row == lanes[laneOf[row]].first; };
   // Lanes of eight rows, the last of the rest, that hold every row of the
   // step.
-  std::vector<SplashLaneRows> every;
+  std::vector<PloufLaneRows> every;
   for (uint32_t first = 0; first < rows; first += 8) every.push_back({first, std::min(8u, rows - first)});
-  if (every.size() > SPLASH_MAXIMUM_BATCH_WIDTH) throw std::logic_error("a step of more rows than the most lanes of 8");
+  if (every.size() > PLOUF_MAXIMUM_BATCH_WIDTH) throw std::logic_error("a step of more rows than the most lanes of 8");
   // Inputs within 0.25 of zero, which score an expert at most 1, and a row's
   // route k at 1 - k / (2 kTopK), which scores its expert above 2.
   std::uniform_real_distribution<float> near(-0.25f, 0.25f);
@@ -2138,14 +2138,14 @@ int laneRowsRoute(MetalBackend &backend, const std::string &name, uint32_t rows,
   b.moe.output = zeros(backend, uint64_t{rows} * kHidden * 2, "moe-output");
   // A run's output rows and, per route, its tile kind: column or not,
   // UINT32_MAX where the run left it out. Without lanes every row routes.
-  const auto run = [&](const std::vector<SplashLaneRows> &layout, const MoePlan &plan) {
+  const auto run = [&](const std::vector<PloufLaneRows> &layout, const MoePlan &plan) {
     allocate(backend, b, plan);
     std::memset(b.moe.output.contents(), 0, b.moe.output.sizeBytes());
     b.moe.lanes = uint32_t(layout.size());
     b.moe.laneRows = layout.empty() ? MetalBuffer{}
-                                    : upload(backend, layout.data(), layout.size() * sizeof(SplashLaneRows), "lanes");
+                                    : upload(backend, layout.data(), layout.size() * sizeof(PloufLaneRows), "lanes");
     CommandGraph graph;
-    splash::test::addMoeStep(graph, b.moe, m.weights, plan);
+    plouf::test::addMoeStep(graph, b.moe, m.weights, plan);
     static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
     const auto *output = static_cast<const uint16_t *>(b.moe.output.contents());
     const auto *routeRows = static_cast<const uint32_t *>(b.moe.scratch.routeRows.contents());
@@ -2236,7 +2236,7 @@ int stagedTiles(MetalBackend &backend, const char *metallib) {
   constexpr uint32_t rows = 8, copies = 3;
   const MoeShape shape = kShape;
   MetalBackend staged(metallib);
-  splash::metal::BackendInstrumentation::stageExpertTiles(staged);
+  plouf::metal::BackendInstrumentation::stageExpertTiles(staged);
   // The same weights on both backends, each drawn from a copy of one generator.
   std::mt19937 rng(173), again = rng;
   const Model m = makeModel(backend, shape, Q4K, true, rng);
@@ -2301,7 +2301,7 @@ int entryValues(MetalBackend &backend) {
   int failures = 0;
   std::string formats;
   for (int f = 0; f < FMT_COUNT; ++f) {
-    if (!testedFormat(f) || !splash::ops::gridLookup(f)) continue;
+    if (!testedFormat(f) || !plouf::ops::gridLookup(f)) continue;
     const QuantizedSegment tensor = quantized(backend, Fmt(f), rows, K, rng).segment;
     const MetalBuffer chunks = zeros(backend, uint64_t{rows} * K * 2, "chunk-values"),
                       entries = zeros(backend, uint64_t{rows} * K * 2, "entry-values");
@@ -2414,7 +2414,7 @@ int chainedStress(MetalBackend &backend, int iterations) {
   std::vector<Model> models;
   for (const std::array<Fmt, 6> &formats : formatSets) models.push_back(makeModel(backend, shape, formats, rng));
   const MoeConfig eight{MoeExpertTile::M8}, thirtyTwo{MoeExpertTile::M32};
-  constexpr uint32_t kRows = splash::ops::kMatrixMoeChainedRows;
+  constexpr uint32_t kRows = plouf::ops::kMatrixMoeChainedRows;
   // 64 rows on 8-row tiles add load past production, which chains 8-row tiles up to 32 rows (ops::selectMoe).
   std::vector<std::pair<uint32_t, MoeConfig>> steps{
       std::pair{1u, eight},  std::pair{2u, eight},       std::pair{3u, eight},
@@ -2438,7 +2438,7 @@ int chainedStress(MetalBackend &backend, int iterations) {
     std::memset(b.moe.scratch.tileCount.contents(), 0xff, b.moe.scratch.tileCount.sizeBytes());
     std::memset(b.moe.output.contents(), 0, b.moe.output.sizeBytes());
     CommandGraph graph;
-    splash::test::addMoeStep(graph, b.moe, m.weights, plan);
+    plouf::test::addMoeStep(graph, b.moe, m.weights, plan);
     std::vector<ComputeDispatch> step(graph.dispatches().begin(), graph.dispatches().end());
     MoeGgufChainedParams chained{};
     uint32_t chainedDispatches = 0;

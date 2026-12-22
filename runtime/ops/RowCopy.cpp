@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 constexpr uint32_t kThreads = metal::CommandGraph::kDefaultThreads;
@@ -45,4 +45,4 @@ void RowCopy::add(metal::CommandGraph &graph, metal::MetalBuffer source,
             {kThreads, 1, 1});
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

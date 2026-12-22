@@ -3,7 +3,7 @@
 #include "WeightStore.hpp"
 #include "ops/Vision.hpp"
 
-namespace splash::model {
+namespace plouf::model {
 
 // The Qwen targets share one vision-tower architecture. Its language
 // projection width belongs to VisionLayout, so its image is independent of a
@@ -12,4 +12,4 @@ namespace splash::model {
 // the image's order.
 [[nodiscard]] ops::VisionWeights readQwenVision(WeightFile &file, const ops::VisionLayout &layout);
 
-} // namespace splash::model
+} // namespace plouf::model

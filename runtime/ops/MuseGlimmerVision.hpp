@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // Muse Glimmer 1.5's vision tower (kMuseGlimmerVisionLayout), from an image's
 // pixels resized to whole 28-pixel tokens (the frontend's preparation,
@@ -73,4 +73,4 @@ private:
   ScratchArena arena_;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

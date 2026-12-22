@@ -18,12 +18,12 @@
 #include <vector>
 
 namespace {
-using namespace splash;
-using namespace splash::ops;
+using namespace plouf;
+using namespace plouf::ops;
 
-using splash::test::checkedLanes;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::checkedLanes;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // The target attention shapes: query heads over a KV layout.
 struct AttentionShape final {
@@ -38,7 +38,7 @@ constexpr std::array draftShapes{
 constexpr MoeShape routedShape{2048, 256, 8, 512};
 // A decode step's most rows: the most lanes', a verify block a lane up to a
 // step's most.
-constexpr uint32_t kStepRows = model::ExecutionLimits::stepRows(SPLASH_MAXIMUM_BATCH_WIDTH);
+constexpr uint32_t kStepRows = model::ExecutionLimits::stepRows(PLOUF_MAXIMUM_BATCH_WIDTH);
 // A MoE target of F32 routers.
 constexpr uint32_t kRouterFormat = QuantizedSegment::kFloat32;
 constexpr std::array moeShapes{
@@ -240,7 +240,7 @@ void draftPlans() {
                 "a draft's prefill chunk took the int8 prefill tile or left the target's bf16 plan");
       }
       for (uint32_t lanes = 1; lanes <= 4; ++lanes)
-        require(draft.plan(context, lanes * SPLASH_DRAFT_QUERY_ROWS).configuration() == target.plan(context, lanes * SPLASH_DRAFT_QUERY_ROWS).configuration(),
+        require(draft.plan(context, lanes * PLOUF_DRAFT_QUERY_ROWS).configuration() == target.plan(context, lanes * PLOUF_DRAFT_QUERY_ROWS).configuration(),
                 "a draft's decode plan departed from the target's");
     }
 }
@@ -486,7 +486,7 @@ void workspaceBounds() {
   // read. Its tile count holds the chained passes' counters of those 274 tiles,
   // 33 words each (a word for a tile's gate/up arrivals and one a down column
   // tile).
-  const auto moe = plans.moeWorkspace(routedShape, kRouterFormat, 4 * SPLASH_TARGET_VERIFY_ROWS, StepKind::Decode);
+  const auto moe = plans.moeWorkspace(routedShape, kRouterFormat, 4 * PLOUF_TARGET_VERIFY_ROWS, StepKind::Decode);
   require(moe.groupedInputBytes == 64 * 256 * 4 && moe.expertOutputBytes == 576 * 2048 * 2 &&
               moe.expertIntermediateBytes == 607 * 512 * 2 && moe.groupedRoutesBytes == 576 * 4 &&
               moe.tileDescriptorsBytes == 274 * 12 && moe.tileCountBytes == 92 + 274 * 33 * 4 &&
@@ -508,8 +508,8 @@ void workspaceBounds() {
 void invalidLookupsAndContextEdges() {
   const ExecutionPlans plans(device(), Int8Activations::On);
   const auto kvLayout = attentionShapes[0].layout;
-  const auto workspace = workspaceOf(plans.stepAttentionWorkspace(24, kvLayout, 1), SPLASH_MAXIMUM_BATCH_WIDTH);
-  std::array<uint32_t, SPLASH_MAXIMUM_BATCH_WIDTH + 1> histories{};
+  const auto workspace = workspaceOf(plans.stepAttentionWorkspace(24, kvLayout, 1), PLOUF_MAXIMUM_BATCH_WIDTH);
+  std::array<uint32_t, PLOUF_MAXIMUM_BATCH_WIDTH + 1> histories{};
   for (uint32_t lane = 0; lane < histories.size(); ++lane) histories[lane] = lane;
   for (const StepKind step : {StepKind::Prefill, StepKind::Decode}) {
     for (const size_t lanes : {size_t{0}, histories.size()})
@@ -566,19 +566,19 @@ void draftGateUpScratch() {
       const ExecutionPlans plans(value, Int8Activations::On);
       for (const auto matrix : pairs) {
         const Projection up = planes(matrix);
-        for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH)) {
+        for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH)) {
           const uint64_t bound =
-              plans.draftLinear().gateUpWorkspace(gateUp(matrix), lanes * SPLASH_DRAFT_QUERY_ROWS);
+              plans.draftLinear().gateUpWorkspace(gateUp(matrix), lanes * PLOUF_DRAFT_QUERY_ROWS);
           // No more than the staged tile of the lanes' rows, 16 at the fewest, where they pair (past one row group
           // a pair runs two plans of the device's tiles), or past the matrix tile's row group the prefill tile's.
-          const uint32_t most = lanes * SPLASH_DRAFT_QUERY_ROWS;
+          const uint32_t most = lanes * PLOUF_DRAFT_QUERY_ROWS;
           require(most > kMaximumDecodeTileRows ||
                       bound == uint64_t{family != 9 && most > kMatrixGroupRows ? prefillStorageRows(most)
                                                                                : stagedStorageRows(most, true)} *
                                    matrix.outputSize * 2,
                   "the gate/up workspace is not its tile's rows of a draft's lanes");
           for (const uint32_t step : checkedLanes(lanes)) {
-            const uint32_t rows = step * SPLASH_DRAFT_QUERY_ROWS;
+            const uint32_t rows = step * PLOUF_DRAFT_QUERY_ROWS;
             // A pair on the decode tiles, past them the gate pass, which writes the gate scratch's rows, and the
             // up-with-gate pass, which reads them (Linear::addGateUp).
             const bool pairs = rows <= kMaximumDecodeTileRows;
@@ -598,10 +598,10 @@ void draftGateUpScratch() {
   m5.gpuCoreCount = 10;
   const ExecutionPlans plans(m5, Int8Activations::On);
   const Projection up = planes(pairs[0]);
-  const LinearPlan pair = plans.draftLinear().plan(up, SPLASH_DRAFT_QUERY_ROWS, LinearEpilogue::GateUp, &up);
+  const LinearPlan pair = plans.draftLinear().plan(up, PLOUF_DRAFT_QUERY_ROWS, LinearEpilogue::GateUp, &up);
   require(pair.configuration().tile == LinearTile::GgufMatrix && pair.storageRows() == 16 &&
               !pair.configuration().oneGateUpPass && pair.gateScratchBytes() == 221184 &&
-              plans.draftLinear().gateUpWorkspace(gateUp(pairs[0]), SPLASH_DRAFT_QUERY_ROWS) == 221184,
+              plans.draftLinear().gateUpWorkspace(gateUp(pairs[0]), PLOUF_DRAFT_QUERY_ROWS) == 221184,
           "Inkling-2-Mini's draft at one lane on an M5 of 10 cores left its gate scratch's 16 rows");
 }
 
@@ -708,7 +708,7 @@ void relativeStepsStoreOnPagesOfTheirOwn() {
       DeviceCapabilities capabilities = device(family);
       capabilities.gpuCoreCount = cores;
       const AttentionCalibration calibration = KernelCalibration::of(capabilities).attention;
-      for (uint32_t forced = 0; forced <= SPLASH_RELATIVE_ATTENTION_SPLITS; ++forced) {
+      for (uint32_t forced = 0; forced <= PLOUF_RELATIVE_ATTENTION_SPLITS; ++forced) {
         const uint32_t lanes = 1 + pick(4), bound = 1 + pick(kNarrowLaneRows);
         const uint32_t window = pick(2) ? RelativeAttention::kWindowTokens : 0;
         std::vector<uint32_t> rows;
@@ -735,12 +735,12 @@ void relativeStepsStoreOnPagesOfTheirOwn() {
           std::map<std::pair<uint32_t, uint32_t>, std::set<uint32_t>> writers, readers;
           std::map<std::pair<uint32_t, uint32_t>, uint32_t> stored;
           for (uint32_t group = 0; group < plan.threadgroups(sequence); ++group) {
-            const auto place = splash_relative_attention_place(group, plan.parts(sequence), sequence.splits);
-            const auto run = splash_relative_attention_run(first, pages, sequence.splits, place.split, 0, 0, 1);
+            const auto place = plouf_relative_attention_place(group, plan.parts(sequence), sequence.splits);
+            const auto run = plouf_relative_attention_run(first, pages, sequence.splits, place.split, 0, 0, 1);
             for (uint32_t page = std::max(run.begin, history / 32); page < run.end; ++page)
               readers[{place.kv_head, page}].insert(group);
             for (uint32_t row = 0; row < rows[lane]; ++row)
-              if (const uint32_t page = (history + row) / 32; splash_relative_attention_stores(run, page)) {
+              if (const uint32_t page = (history + row) / 32; plouf_relative_attention_stores(run, page)) {
                 writers[{place.kv_head, page}].insert(group);
                 ++stored[{place.kv_head, row}];
               }

@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // A bf16 tensor of every head's rows: element (head, row, dimension) lies
 // head * headStride + row * rowStride + dimension elements from the start of
@@ -18,7 +18,7 @@ struct HeadTensor final {
 };
 
 // Queries and keys hold each head's dimensions padded with zeros
-// (splash_dense_attention_padded, metal/abi/DenseAttention.h); values and the
+// (plouf_dense_attention_padded, metal/abi/DenseAttention.h); values and the
 // output hold the dimensions alone.
 struct DenseAttentionTensors final {
   HeadTensor queries, keys, values, output;
@@ -40,4 +40,4 @@ public:
                   uint32_t dimensions, uint32_t rows, float scale);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

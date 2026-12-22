@@ -116,7 +116,7 @@
 #include <memory>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // The blocks of a target whose routed experts stream (gguf::PlanOptions::
 // streamExperts): each block's experts as its plan left them out of its
@@ -252,4 +252,4 @@ private:
   return uint64_t{experts} * sizeof(uint32_t);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

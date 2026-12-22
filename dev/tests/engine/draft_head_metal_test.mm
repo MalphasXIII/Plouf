@@ -35,7 +35,7 @@
 
 namespace {
 
-using namespace splash;
+using namespace plouf;
 using metal::CommandGraph;
 using metal::MetalBackend;
 using metal::MetalBuffer;
@@ -44,9 +44,9 @@ using moe_fixture::zeros;
 using ops::DraftVocabulary;
 using test::require;
 
-constexpr uint32_t kWidth = 2048, kVocabulary = 8192, kRank = SPLASH_DRAFT_SELECTOR_RANK;
-constexpr uint32_t kQueryRows = SPLASH_DRAFT_QUERY_ROWS, kPositions = SPLASH_DRAFT_PROPOSAL_TOKENS;
-constexpr uint32_t kBlock = SPLASH_TARGET_VERIFY_ROWS, kRanked = kPositions * SPLASH_DRAFT_CANDIDATES;
+constexpr uint32_t kWidth = 2048, kVocabulary = 8192, kRank = PLOUF_DRAFT_SELECTOR_RANK;
+constexpr uint32_t kQueryRows = PLOUF_DRAFT_QUERY_ROWS, kPositions = PLOUF_DRAFT_PROPOSAL_TOKENS;
+constexpr uint32_t kBlock = PLOUF_TARGET_VERIFY_ROWS, kRanked = kPositions * PLOUF_DRAFT_CANDIDATES;
 constexpr DraftVocabulary kNarrow{2048, 7936}, kSubset{4096, 7936};
 // The most a candidate's score may differ between two tiles, a share of its
 // position's highest (at most 8.7e-5 at 10 to 64 lanes on a 10-core M4, 1.6e-6
@@ -111,7 +111,7 @@ Proposals run(MetalBackend &backend, const ops::ExecutionPlans &plans, const Dra
   for (const Lane &lane : lanes) {
     hidden.insert(hidden.end(), lane.hidden.begin(), lane.hidden.end());
     tokens.push_back(std::span(lane.tokens).first(lane.tokens.size() - 1));
-    trees.push_back({lane.tokens.back(), kBlock - 1, 0, SPLASH_TREE_CHILDREN});
+    trees.push_back({lane.tokens.back(), kBlock - 1, 0, PLOUF_TREE_CHILDREN});
   }
   // Room for the rows of the plans' whole tiles.
   const uint32_t rows = std::max(count * kQueryRows, 16U) * 2;
@@ -136,15 +136,15 @@ Proposals run(MetalBackend &backend, const ops::ExecutionPlans &plans, const Dra
                                zeros(backend, workspace.candidatesBytes, "candidates"),
                                zeros(backend, workspace.unaryBytes, "unary"),
                                buffers.selectorHidden,
-                               zeros(backend, uint64_t{count} * SPLASH_TREE_CHAIN_TOKENS * 4, "chain tokens"),
-                               zeros(backend, uint64_t{count} * SPLASH_TREE_CHAIN_TOKENS * SPLASH_TREE_AGREEMENTS * 4,
+                               zeros(backend, uint64_t{count} * PLOUF_TREE_CHAIN_TOKENS * 4, "chain tokens"),
+                               zeros(backend, uint64_t{count} * PLOUF_TREE_CHAIN_TOKENS * PLOUF_TREE_AGREEMENTS * 4,
                                      "chain rates"),
                                zeros(backend, treeRows * 4, "tree tokens"),
                                zeros(backend, treeRows * sizeof(ops::TreeRow), "tree rows"),
                                zeros(backend, treeRows * 8, "tree scores"),
                                zeros(backend, uint64_t{count} * 4, "tree sizes"),
-                               zeros(backend, treeRows * SPLASH_TREE_CHILDREN, "tree draws"),
-                               zeros(backend, treeRows * SPLASH_DRAFT_CANDIDATES * 4, "tree next"),
+                               zeros(backend, treeRows * PLOUF_TREE_CHILDREN, "tree draws"),
+                               zeros(backend, treeRows * PLOUF_DRAFT_CANDIDATES * 4, "tree next"),
                                zeros(backend, treeRows * 4, "tree caps"),
                                {}, {}, {}, {}},
                    .graph = {}};
@@ -184,7 +184,7 @@ bool sameTiles(const ops::ExecutionPlans &plans, const Draft &draft, uint32_t la
 // lane finds alone, and each candidate one of its own at such a score but at
 // the last places, where another token's score may lie within it.
 void requireWithinRounding(const Proposals &step, uint32_t lane, const Proposals &alone, const std::string &label) {
-  constexpr uint32_t candidates = SPLASH_DRAFT_CANDIDATES;
+  constexpr uint32_t candidates = PLOUF_DRAFT_CANDIDATES;
   const float *scores = step.of<float>(step.buffers.unary, lane, kRanked), *own = alone.of<float>(alone.buffers.unary, 0, kRanked);
   const uint32_t *tokens = step.of<uint32_t>(step.buffers.candidates, lane, kRanked),
                  *ownTokens = alone.of<uint32_t>(alone.buffers.candidates, 0, kRanked);
@@ -287,7 +287,7 @@ void lanesProposeAsAlone(MetalBackend &backend, const ops::ExecutionPlans &plans
   // and of several; an anchor's row beside them would be seen in nine lanes'
   // 72 on every device's tile.
   const ops::Projection head = headOf(backend, draft, 0);
-  for (const uint32_t count : {9U, 16U, 20U, uint32_t{SPLASH_MAXIMUM_BATCH_WIDTH}}) {
+  for (const uint32_t count : {9U, 16U, 20U, uint32_t{PLOUF_MAXIMUM_BATCH_WIDTH}}) {
     const Proposals step = run(backend, plans, draft, lanesOf(count));
     require(runsRows(backend, plans, step.graph, head, count * kPositions) &&
                 !runsRows(backend, plans, step.graph, head, count * kQueryRows),
@@ -305,7 +305,7 @@ void lanesProposeFromTheirOwnVocabularies(MetalBackend &backend, const ops::Exec
        {std::vector<uint32_t>{kWholeText}, {kSubsetText}, {5, kWholeText}, {kWholeText, 5}, {5, kSubsetText, kWholeText},
         {kSubsetText, 5, kWholeText, 5}, test::tiled(mixed, 8), {5, 5, 5, 5, 5, 5, 5, 5, kWholeText},
         std::vector<uint32_t>(9, kWholeText), test::tiled(mixed, 10), test::tiled(mixed, 20),
-        test::tiled(mixed, SPLASH_MAXIMUM_BATCH_WIDTH)}) {
+        test::tiled(mixed, PLOUF_MAXIMUM_BATCH_WIDTH)}) {
     std::vector<Lane> lanes;
     for (uint32_t lane = 0; lane < texts.size(); ++lane) lanes.push_back(laneOf(lane, texts[lane]));
     requireAsAlone(backend, plans, draft, lanes);

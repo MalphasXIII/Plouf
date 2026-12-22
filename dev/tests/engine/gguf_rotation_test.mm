@@ -5,7 +5,7 @@
 // (gguf_decode_int8_position), and each block's scale, bit for bit, the NaN bits 0x7fc00000 where a block holds a
 // NaN or an infinity, within gguf_rotation_int8_bytes of its storage rows and nothing past its rows: over blocks of
 // maxima from 2^-3 to 2^3, and a block whose halves round to even.
-//   gguf-rotation <splash.metallib>
+//   gguf-rotation <plouf.metallib>
 #include "GgufFormatReference.hpp"
 #include "LinearNumerics.hpp"
 #include "TestBuffers.hpp"
@@ -24,13 +24,13 @@
 #include <vector>
 
 using namespace gguf_reference;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::test::Int8Block;
-using splash::test::int8Block;
-using splash::test::int8Code;
-using splash::test::sharedBuffer;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::test::Int8Block;
+using plouf::test::int8Block;
+using plouf::test::int8Code;
+using plouf::test::sharedBuffer;
 
 namespace {
 
@@ -74,7 +74,7 @@ int check(const char *what, const uint16_t *got, const std::vector<float> &fp32,
 int main(int argc, char **argv) {
   @autoreleasepool {
     if (argc != 2) {
-      std::cerr << "usage: gguf-rotation <splash.metallib>\n";
+      std::cerr << "usage: gguf-rotation <plouf.metallib>\n";
       return 2;
     }
     std::mt19937 rng(7);

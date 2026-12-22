@@ -5,7 +5,7 @@
 #include <limits>
 #include <optional>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // Shared monotonic access order for KV blocks and composite states.
 class CacheRecency final {
@@ -73,4 +73,4 @@ struct CacheEvictionCandidate final {
   uint64_t lastUsed = 0;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

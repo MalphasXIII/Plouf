@@ -19,7 +19,7 @@
 #include <thread>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // The disk one cache tier may use, shared by every slot file of the tier.
 // Reservations and releases come from the engine thread and from whoever
@@ -643,4 +643,4 @@ struct SlotFileDamage final {
 };
 [[nodiscard]] SlotFileDamage slotFileDamage() noexcept;
 
-} // namespace splash::model
+} // namespace plouf::model

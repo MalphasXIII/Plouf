@@ -16,7 +16,7 @@
 #include <variant>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // A message gate's projections, each one float segment (Inkling2Loop.cpp).
@@ -502,4 +502,4 @@ ops::AttentionWorkspace qwenTargetAttentionWorkspace(const Inkling2LoopLayout &,
                                        : ops::RelativeAttention::sequenceWorkspace(geometry.kvLayout);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

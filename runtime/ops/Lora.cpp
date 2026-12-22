@@ -13,7 +13,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace splash::ops::lora {
+namespace plouf::ops::lora {
 namespace {
 
 // A kernel's B rows of a segment's `columns` columns.
@@ -110,4 +110,4 @@ void replaceSharedOutput(metal::CommandGraph &graph, const MoeBuffers &buffers, 
             MoeCombineParams{rows, hidden, stride}, {hidden / 256, rows, 1}, {32, 1, 1});
 }
 
-} // namespace splash::ops::lora
+} // namespace plouf::ops::lora

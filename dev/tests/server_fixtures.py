@@ -1084,7 +1084,7 @@ def main_args(**overrides):
             "no_webui": False,
             "max_request_size": serve_options.DEFAULT_MAX_REQUEST_BYTES,
             "port": 0,
-            "binary": "splash",
+            "binary": "plouf",
             "ple_memory": None,
             "ple_file_cache": "auto",
             "expert_memory": None,
@@ -1102,7 +1102,7 @@ def main_args(**overrides):
 
 @contextlib.contextmanager
 def unprepared_hold(family="Qwen3.8-27B"):
-    """main()'s hold of its model directory, for a test of a directory Splash
+    """main()'s hold of its model directory, for a test of a directory Plouf
     did not prepare: the directory as it is, held by nothing, and a model of
     `family` by its family's name, of the Qwen families' vocabulary."""
     with (

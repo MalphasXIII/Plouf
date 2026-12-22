@@ -12,7 +12,7 @@
 #include <optional>
 #include <string_view>
 
-namespace splash::model {
+namespace plouf::model {
 
 // The Metal staging of the rows of one repack step, whatever the tensor,
 // layer or expert count. An image's writer holds two (pipelineChunks).
@@ -130,4 +130,4 @@ struct PlaneRows final {
 // their exponents once at store creation, before the GPU can use them.
 void validateStoredPlanes(const gguf::Repack &repack);
 
-} // namespace splash::model
+} // namespace plouf::model

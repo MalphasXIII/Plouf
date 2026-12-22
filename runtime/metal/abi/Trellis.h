@@ -6,7 +6,7 @@
 #include <stdint.h>
 #endif
 
-// Splash's code numbers are the word counts of the 16 x 16 tiles.
+// Plouf's code numbers are the word counts of the 16 x 16 tiles.
 // FITQ 1.0 section 6.1 names the codes by string on disk.
 enum TrellisCode : uint32_t {
   TrellisT2 = 16,

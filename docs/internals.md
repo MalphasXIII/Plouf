@@ -43,7 +43,7 @@ another, and keeps one import style in
 The server runs as `python -m server.server`; `install/launcher.py` and
 `install/models.py`, which run as scripts, import their siblings through a
 PEP 366 header. `serve_options.py` defines the options
-`splash serve` shares with the server once, each with its check, default,
+`plouf serve` shares with the server once, each with its check, default,
 help and help group, and how the launcher passes it on; it imports only the
 standard library, since the launcher parses them before `.venv` exists.
 
@@ -55,7 +55,7 @@ stands for, and a down projection's low-step epilogue and the low step apart
 (a mix of more rows runs a threadgroup a row, which adds the injection dots in
 another order: its weights differ by rounding), which only an uninstrumented
 run of the production metallib on the release GPU and toolchain shows
-(`build/engine-tests/qwen4-kernels build/splash.metallib bitwise`, which
+(`build/engine-tests/qwen4-kernels build/plouf.metallib bitwise`, which
 `make test-engine-metal` runs). Shader validation is a separate bounds and
 numerical-closeness gate; it does not establish bitwise equality of
 production code. Before release,
@@ -94,7 +94,7 @@ installation lock, the command line (`install/models.py --model ID
 prepare|verify|link|remove`, where `link` prints the selection link) and
 running the engine's checks. Since the installer checks a model with the engine, a source
 checkout builds the engine before it installs, as `make install` and the first
-`./splash serve` do, and a packaged install ships it. The assembly's
+`./plouf serve` do, and a packaged install ships it. The assembly's
 `model.json` records the resolved sources and selected formats. The native
 loader reads it, and the server holds it while it runs, as `test-http-real`
 does across the servers it starts, so a
@@ -113,16 +113,16 @@ its directory.
 Installation resolves each source's revision to a commit once, downloads by
 that commit and records it in `model.json`, so a repository update cannot mix
 files from different revisions. It pins those snapshots in the Hub cache
-(`refs/splash/<installation>/<commit>`), so pruning the cache cannot remove files
+(`refs/plouf/<installation>/<commit>`), so pruning the cache cannot remove files
 an installed model links, and once its selection link is published, records
 whose the pins are, that link and the UUID of its volume, in
-`~/Library/Application Support/Splash/pin-owners`, for every models root of the
+`~/Library/Application Support/Plouf/pin-owners`, for every models root of the
 account; a link not there yet has no record as it pins, not even one the link
 left when it was removed. Publishing a new assembly retires the installation's
 other pins, in the repositories it links and in those its predecessor linked;
 a predecessor a server holds, whose files the server opens again to relaunch
 its engine, keeps its snapshots pinned in its own name
-(`refs/splash/<assembly>/<commit>`), which another models root's installations
+(`refs/plouf/<assembly>/<commit>`), which another models root's installations
 and pruning the cache respect. The assembly replaced goes, at this publish or,
 if a server holds it, at the next publish or `remove` once the server stops,
 with those pins and the files of its Hub snapshots no remaining assembly links,
@@ -151,7 +151,7 @@ or an update looks at those links, and in the app macOS may first ask the user
 to let it read such a folder. The files an installation of another models
 root of the account links stay as well, with or without a pin: a removal or
 an update reads the records of the assemblies in the app's models root,
-`~/Library/Application Support/Splash/models`, where an earlier release's
+`~/Library/Application Support/Plouf/models`, where an earlier release's
 installations may have left no record, and in the models root of each link
 `pin-owners` records, but for a root gone from its recorded volume and for a
 standalone LoRA's or draft's record, which names its own folder in a Hub
@@ -180,15 +180,15 @@ BYTES}`: done 0 first, at most four a second as the bytes received grow (what
 the network has brought or what the Hub cache holds, whichever is more), and
 done equal to total once it succeeds. A failed `prepare`, with or without the
 flag, ends with `{"event": "error", "kind": KIND, "message": TEXT}` on stdout,
-which the app words by its kind and `splash serve` records as its start's
-failure. It is an interface between Splash's front ends and its installer, not
+which the app words by its kind and `plouf serve` records as its start's
+failure. It is an interface between Plouf's front ends and its installer, not
 a public one.
 
 huggingface_hub downloads on threads it joins, which finish their files
 before an interrupt reaches the program, so the download runs on a thread of
 its own (`hub._interruptible`) and Ctrl+C or SIGTERM stops the installer
 within a fraction of a second: it unwinds its temporary files, its
-`splash-target-*` folder in `$TMPDIR` among them, and ends without waiting
+`plouf-target-*` folder in `$TMPDIR` among them, and ends without waiting
 for those threads (a launcher that takes the stop passes it on as SIGTERM and
 kills an installer still running 2 s later), and the repository's next download, or the desktop app's
 next launch, removes the partial files they leave. A launcher run without writing bytecode (`-B` or
@@ -196,7 +196,7 @@ next launch, removes the partial files they leave. A launcher run without writin
 before `serve` starts anything, so the installer and the server write none
 either, nor do the server's PDF workers, which start with `-B` and no
 environment, and a packaged runtime inside a signed app gains no bytecode
-beside what it ships. A packaged launcher, which the `splash` commands start
+beside what it ships. A packaged launcher, which the `plouf` commands start
 with `-s` and the app with `-I`, sets `PYTHONNOUSERSITE=1` there too: the
 bundled Python would read the user's site-packages ahead of the packages the
 runtime pins. The agents the agent commands start do not inherit it.
@@ -234,19 +234,19 @@ records for the branch. Where that record's snapshot lacks a GGUF the
 selection's `:VARIANT` names, or its projector, as an interrupted download of
 the branch's next commit leaves it, the newest cached snapshot that holds them
 all stands in, named in the log (`upstream._cached_holding`); a selection that
-names no variant, or another revision, never takes another snapshot. Splash downloads by
+names no variant, or another revision, never takes another snapshot. Plouf downloads by
 commit, which records no branch, so when the Hub names the commit of a
-default branch, Splash records it as `refs/main`, as a download of the branch
+default branch, Plouf records it as `refs/main`, as a download of the branch
 does, once the cache holds that commit's files: when a download of them ends,
 or when the Hub names the commit an installation records. A snapshot folder
 alone is no sign of them, as a download that failed leaves the files it read
-first. A model another Splash, such as a source checkout, installed from the
+first. A model another Plouf, such as a source checkout, installed from the
 default branch installs here too. Another installation's pins stand in
 only so, for a variant the recorded snapshot lacks, as a pin does not say
 which revision it was installed for. Only files
 downloaded before are available, which is enough to rebuild a damaged or
 deleted assembly. `install/cached.py` installs this way every model the Hub
-cache holds whole that Splash serves, leaving out what the installer refuses,
+cache holds whole that Plouf serves, leaving out what the installer refuses,
 for the desktop app to offer: a GGUF by the ID `install/suggested-models.tsv`
 gives it, or else by its folder or by its name past the model's,
 `MODEL-VARIANT.gguf` as `OWNER/MODEL-GGUF:VARIANT`, an ID that selects it from
@@ -517,7 +517,7 @@ The request
 takes no body:
 
 ```sh
-curl -X POST http://127.0.0.1:8000/v1/memory/release
+curl -X POST http://127.0.0.1:8050/v1/memory/release
 ```
 
 `loadQwenTarget` (`QwenTargetLoader.hpp`) reads a target's images
@@ -708,7 +708,7 @@ to 2^-18.
 
 A decode step's rows are laid out on the GPU by its draft's selector
 (`ops::DraftSelector::addVerifyRows`): each lane's first row among the step's
-packed rows and its row count (`SplashLaneRows`, `DecodeTensor::LaneLayout`),
+packed rows and its row count (`PloufLaneRows`, `DecodeTensor::LaneLayout`),
 the best rows of the lanes' trees that the step holds, every one of which the
 lane verifies. The host fixes only the step's rows and a lane's most
 (`ops::StepRows`, `ops::verifyLaneCap`), which the grids span; where the
@@ -799,18 +799,18 @@ makes a row at that position, bit for bit (`rope-tables`), so a tree row off
 its lane's first chain rotates at its own position; the cycle's start builds
 the draft's rows alone.
 
-A lane's verify block holds up to 16 rows (`SPLASH_TARGET_VERIFY_ROWS`): its
+A lane's verify block holds up to 16 rows (`PLOUF_TARGET_VERIFY_ROWS`): its
 anchor and the rows proposed after it, a tree, each row's place in it (its
 ancestors, parent and depth, `metal/abi/VerifyTree.h`) one entry per packed
 row, as many as the cycle's step gives the lane (above). What
 a cycle may hold follows the block's 16 rows: the KV it writes past the context
-(`SPLASH_SPECULATIVE_SCRATCH_TOKENS`, 15), the KV the engine holds for a lane's
+(`PLOUF_SPECULATIVE_SCRATCH_TOKENS`, 15), the KV the engine holds for a lane's
 cycle and its reply captures, a block-sparse target's verify rows
 (`SparseKvShape::verifyRows`), and the decode arena: the rows of the widest step
 the start's lanes may take (64 at four lanes), which `DecodeArena::rows` views by
 a lane's `ops::LaneRows`, and the MoE plan of every step of as many or fewer
 (`ExecutionPlans::moeWorkspace`). The GDN decode (`verify_gdn_fused`)
-reads each lane's block from the device (`SplashLaneRows`) and its rows' tree.
+reads each lane's block from the device (`PloufLaneRows`) and its rows' tree.
 A chain of up to four rows advances the state row by row; a longer one's rows
 and a tree's each read the state before the block along their own path, the
 row's query carried up the path to the anchor (output = S z + the sum of each
@@ -823,14 +823,14 @@ cells and their tapes are allocated, pooled and released together, so a
 configured lane that runs nothing holds no tape, and the step reaches both
 cells' states and tapes through its lane table, four buffers a lane. Its
 kernels hold eight rows of a lane's block and of its pending path
-(`SPLASH_GDN_NARROW_ROWS`), or sixteen (`_r16`) for a step whose lanes may hold
+(`PLOUF_GDN_NARROW_ROWS`), or sixteen (`_r16`) for a step whose lanes may hold
 more (`ops::verifyLaneCap`) or one of whose lanes has a pending path of more,
 as a step of eight rows a lane after one of sixteen may
 (`ops::GDN::addDecode`); a pending path of at most eight rows runs on the 8-row
 kernels whichever of its block's sixteen rows it holds. Over chains of up to
 eight rows the 16-row kernels take up to 5% longer, for their threadgroup
 memory. Attention stores a block's K/V at the slots of its rows, so that
-siblings never collide, and attends a tree row (`SplashAttentionParams::trees`,
+siblings never collide, and attends a tree row (`PloufAttentionParams::trees`,
 the dense and the sparse splits alike) to its position's window of the history
 (the anchor's position plus its depth) and, of its block, its ancestors and
 itself; a row of a block's second tile reads its ancestors' K/V from the slots
@@ -894,7 +894,7 @@ engine or the models branches on the GPU:
   through them.
 
 One setting sits beside the measured row: `Int8Activations`
-(`runtime/ops/Linear.hpp`; `splash serve --activations`, on at `auto`, off at `bf16`; where a start gives neither,
+(`runtime/ops/Linear.hpp`; `plouf serve --activations`, on at `auto`, off at `bf16`; where a start gives neither,
 its model's family's default, `QwenTargetDimensions::activations`: `auto` for every family but Inkling-2, whose
 prefill gains little from it, Qwen4-35B-A3B, whose GGUFs' int8 paths take nothing off its prompts while moving
 its logits most of any precision option, and Muse Glimmer, whose publisher's Q4_K GGUF takes no int8 projection
@@ -1157,7 +1157,7 @@ The rules:
    which fill the tile's threadgroups the GPU keeps resident, three a core on
    Apple10 and Apple11, once or a few whole times and leave no last wave of a
    few. A lane so sums its rows in a partition that follows its step's lanes.
-   A dense split runs a list of splits and no others (`SplashAttentionSplits`),
+   A dense split runs a list of splits and no others (`PloufAttentionSplits`),
    the device's, whose grid it writes too, or a host's where it knows the rows
    (`ops::listSplits`), so that a short history, or a tile of no rows, leaves
    no threadgroup idle beside the others. Against each lane's own splits a
@@ -1674,7 +1674,7 @@ and elastic chunks one unit short, a malformed chunk list
 or chunks made for another block; `gguf-moe-e512` runs all of it at Qwen3.8-Flash-Next's 512 experts
 and `gguf-moe-sigmoid` at Flint's routing, a sigmoid router's top 6 and two ungated shared slices, on
 8- and 32-row tiles alone, and `gguf-moe-biased` at Inkling-2-Mini's, a biased sigmoid router, no
-shared expert and the softcapped SwiGLU (with `SPLASH_TEST_FORMATS=<kQuantFormats names,...>`,
+shared expert and the softcapped SwiGLU (with `PLOUF_TEST_FORMATS=<kQuantFormats names,...>`,
 `gguf-dequant`, `gguf-projection` and the `gguf-moe` suites run those formats' sections alone, each
 format with the partners a whole run gives it, so a format's change fits one hold of a shared GPU
 and runs the combinations a whole run does; a name of no format is refused);
@@ -1684,7 +1684,7 @@ beside a size of one block, which the store reads whole into its floor
 chunk, and refuses a size its largest buffer holds in more than 48 chunks and a size of one
 block it does not hold; `expert-chunk-layout`, in `make test-engine-cpu`, checks the chunk
 layout rule itself. The goldens and how to regenerate them are
-in `dev/tests/fixtures/weight-goldens/`; with `SPLASH_GGML_ORACLE=<libggml-base.dylib>`,
+in `dev/tests/fixtures/weight-goldens/`; with `PLOUF_GGML_ORACLE=<libggml-base.dylib>`,
 `gguf-reference` also compares the reference with GGML directly and prints GGML's hashes.
 
 Two benchmark tools repeat the measurements behind the GGUF split law and tiers and the MoE plans,
@@ -1716,7 +1716,7 @@ streamed experts into their slots (`moe_expert_load`, 1 to 32 jobs) and of tenso
 (`gguf_repack`) in the streamed formats, each plane checked bytewise against the reference repack.
 
 Target attention runs once a layer for every sequence of a command, a decode step's lanes as a
-prompt chunk's sequences (`ops::PagedAttention`, `SplashAttentionSequence`): one q/k projection
+prompt chunk's sequences (`ops::PagedAttention`, `PloufAttentionSequence`): one q/k projection
 over all their rows, each sequence's queries staged after the one before it, and a split and a
 reduce for each run of sequences whose splits fit the workspace and, in dense tiles, the 256 a
 dispatch lists (`ops::AttentionPlan`), each sequence's split count as kernel selection, rule 5,
@@ -1727,7 +1727,7 @@ for every other lane, 26 MB at four lanes of Qwen3.8-27B; a sparse step's as man
 threadgroups a core, which its lanes share, or one for each tile of its lanes' two where those are
 more, 4.2 MB at four lanes of Qwen4-35B-A3B on 32 cores and 16.9 MB at 64.
 Every kernel
-reads a sequence's rows from the command's layout (`ops::AttentionRows`, a `SplashLaneRows` a
+reads a sequence's rows from the command's layout (`ops::AttentionRows`, a `PloufLaneRows` a
 sequence): a prompt chunk's as its host writes them (`PrefillTensor::LaneLayout`), a decode step's
 as its selector writes them on the device (`DecodeTensor::LaneLayout`), each within its bound, its
 chunk's `chunk_tokens` (a prompt sequence's rows, a decode lane's cap), which sizes everything
@@ -1735,7 +1735,7 @@ the host lays out for it: its staging, page table, tiles of 8 rows or parts, par
 per-row kernel (q/k norm and RoPE) takes a grid of each sequence's rows up to the largest bound, a
 threadgroup reading its sequence's layout entry once, and a row or tile past its sequence's rows
 writes nothing. The projection's K-head threadgroups also store their row's key
-and value in its page slot through the sequence's page table (`splash_store_kv_slot`: INT8 at a
+and value in its page slot through the sequence's page table (`plouf_store_kv_slot`: INT8 at a
 scale per row and head of the largest magnitude over 127, BF16 as it is, Qwen4-35B-A3B's NVFP4 at
 a scale per 16 dimensions, or Muse Glimmer's 4-bit codes at a scale and offset per 32 dimensions).
 Attention reads every row's K/V from the pages with no store of its own. The projection's kernels
@@ -1748,12 +1748,12 @@ selects with an `ops::AttentionVariant`. Its queries and keys are rotated by the
 RoPE, or not (NoPE: `qkv…_nope`, which binds no tables); and each row attends its whole history,
 or a window of the keys before it (`…_w512`: a row at position p attends p − 512 to p). A
 windowed split and reduce start at the page of their tile's first row's window start
-(`splash_attention_first_page`), each row masking the keys before its own, and a windowed tile's
+(`plouf_attention_first_page`), each row masking the keys before its own, and a windowed tile's
 splits stop at the 18 pages such a window reads
 (`kv::windowAttentionPages`). On Apple10 and Apple11 a dense prompt chunk runs kernels of its own
 (`kernels/common/chunk_attention_tile.h`, `…_chunk…` and `attention_chunk_reduce…`), over the same pages
 and masks, in a shape the accelerator's products set: a sequence's fused rows, a row of each
-query head of a KV head's group after another, in parts of 32 (`SPLASH_ATTENTION_CHUNK_PARTS`), a
+query head of a KV head's group after another, in parts of 32 (`PLOUF_ATTENTION_CHUNK_PARTS`), a
 threadgroup of a simdgroup per 32 dimensions of a head each. A step takes a page a simdgroup: each
 scores the part's rows against its page, takes their softmax in registers and leaves FP16 weights in
 threadgroup memory, and then every simdgroup adds the step's pages to its 32 dimensions of the running
@@ -1782,7 +1782,7 @@ Over INT8 pages each dense split kernel (`…q8_split…`, a chunk's `…q8_chun
 selection, rule 5). A geometry with learned sinks (`reduce…_sinks`) binds the layer's, an F32 per
 query head, to the reduce (and to a chunk's split), which adds each to its row's softmax after the
 splits, in their order, as a key with no value. Each reduce, and a chunk's split, writes its rows as
-the out-projection's input (`ops::AttentionOutputRows`, `splash_attention_output_row`): each row of
+the out-projection's input (`ops::AttentionOutputRows`, `plouf_attention_output_row`): each row of
 a geometry with an output gate times the sigmoid of its query head's gate in its packed row, of one
 without as it is, at its packed row, or of a prefill's last layer each sequence's last row alone as
 row s; and where the out-projection reads a table (`…_table16`), the table and its sums too, but for
@@ -2010,8 +2010,8 @@ chunk scores its rows in batches that keep the native window's score scratch,
 
 A prompt's rows are committed as they run, so the blocks they complete go
 into the index. A verify lane is a block of rows from its anchor, a chain or a
-tree whose layout the step's proposer writes on the device (`SplashLaneRows`,
-`SplashTreeRow`), which the verify's indexer kernels read
+tree whose layout the step's proposer writes on the device (`PloufLaneRows`,
+`PloufTreeRow`), which the verify's indexer kernels read
 (`ops::BlockIndexer::addTreeProjectPool`, or `addTreePool` while no lane attends
 sparsely, and `addTreeSelect`): a row's position is the
 anchor's plus its depth, so siblings share positions, and a block one of its
@@ -2055,8 +2055,8 @@ A tile (8 of a verify lane's rows, or on Apple9 8 of a prefill chunk's) runs in
 two parts of 4 rows, a threadgroup each.
 The split kernels (`kernels/shared/sparse_attention.metal`) share a list out
 among their splits in units of 8 blocks, at least 48 a split
-(`SPLASH_SPARSE_SPLIT_BLOCKS`) or, of a short list, fewer over 32 splits
-(`SPLASH_SPARSE_MINIMUM_SPLITS`), and over no more splits than the plan gives
+(`PLOUF_SPARSE_SPLIT_BLOCKS`) or, of a short list, fewer over 32 splits
+(`PLOUF_SPARSE_MINIMUM_SPLITS`), and over no more splits than the plan gives
 (kernel selection, rule 5); each step gathers 8 blocks of keys (4 of
 Flash-Next's in BF16), and then their values,
 into threadgroup memory for the MPP QK and PV of the page loop, and the
@@ -2089,7 +2089,7 @@ layer's selection resolves each lane's lists, two a tile of its rows at the
 step's lane cap, the lanes' one after another and a list past a lane's rows
 empty, through the hot block cache (`KvBlockCache::addResolve`) into a
 location per entry: the block's place in
-the cache, or `SPLASH_ATTENTION_PAGED` for a block its page holds. The located
+the cache, or `PLOUF_ATTENTION_PAGED` for a block its page holds. The located
 split (`AttentionBlocks::locations` and `locationPages`) reads each block where
 its location says, and a command none of whose lanes reads spilled KV encodes
 the splits as before. A prefill whose history is on the SSD attends through a
@@ -2117,7 +2117,7 @@ them.
 
 ## Neural Engine prefill
 
-For dense targets, Splash can split each layer's FFN by intermediate
+For dense targets, Plouf can split each layer's FFN by intermediate
 channel (`runtime/ops/AneFfn.cpp`). Startup calibration finds the shortest
 prompt chunk that benefits from the split. If a [LoRA adapter](#lora-updates)
 changes any FFN projection, the GPU runs the entire FFN instead.
@@ -2257,7 +2257,7 @@ the audit runs again with it. The runtime and the scheduler take the split
 from their next command (`RuntimeModel::setAneFfn`), and a prefill of the
 least rows it takes creates its kernels, one per GGUF format, before a
 request waits on them (skipped where memory is refused it). It logs `Setting up the Neural Engine FFN split
-(splash serve --disable-ane keeps the FFN on the GPU)` first, so that a fault
+(plouf serve --disable-ane keeps the FFN on the GPU)` first, so that a fault
 in the private client that ended the process would leave the way around it
 above, and, when it calibrates (below), times the split as a prefill runs it
 (`runtime/ops/AneFfnMeasurement.cpp`): commands of layers through `begin()`,
@@ -2427,7 +2427,7 @@ the split's own; the governor meets them while serving as it meets other
 applications' memory. The first start compiles the ANE programs, about 9 s on
 an M5 Max (27 s for calibration's share 0.8) and half a minute on an M6; the
 ANE service keeps them under a hash of their source, which stays in
-`splash-ane` of the per-user cache directory (`getconf DARWIN_USER_CACHE_DIR`),
+`plouf-ane` of the per-user cache directory (`getconf DARWIN_USER_CACHE_DIR`),
 so later starts load them, in about 0.1 s, until macOS clears that directory.
 Startup gives the service 210 s to compile and load a program, after which the
 GPU runs alone: the private client's work for every program runs in turn on one
@@ -2515,7 +2515,7 @@ MLX model's GPU alone rounds its own activations to int8
 ([int8-activation prefill](#int8-activation-prefill)), 1e-3 from bf16 on the
 same prefixes and up to 7.5e-2 at single ones, so the split's KL from it
 measures both, and where the two differ most the split, which rotates its
-values before it rounds them, is the nearer to bf16; `splash serve
+values before it rounds them, is the nearer to bf16; `plouf serve
 --disable-ane` keeps the FFN on the GPU, and
 `backend-benchmark --ane-ffn-share` runs a given share over chunks of
 `--ane-ffn-minimum-rows` rows or more (512 by default, below 1,024), in two
@@ -2626,7 +2626,7 @@ CPU in the loop, and a buffer committed while the GPU waits for it starts 106
 to 151 us after the commit; the same work in one chain of buffers starts 0.4 us
 after the work before. Every round trip through the CPU pays at least one such
 handoff, so committing a step's next buffer ahead, behind an event the CPU
-signals ([#895](https://github.com/incoai/splash/issues/895)), trades one
+signals ([#895](https://github.com/MalphasXIII/Plouf/blob/4250b8664936b2cfb21d556bea517c9dfe1961a8/docs/internals.md#L2629)), trades one
 handoff for another and saves 5 to 49 us of a step's 160 to 460 us gap: not
 worth building. Removing the round trip needs the work after a step not to
 depend on the CPU within the cycle. (Measured with a one-off benchmark,
@@ -4157,7 +4157,7 @@ finish too. This lets short turns share the weight reads of a finishing
 prompt without waiting for several chunks of an unfinished one. The rule
 applies when planning the next command. It never interrupts a pass.
 A command cuts a prompt only after whole attention tiles of eight rows
-(`SPLASH_ATTENTION_TILE_ROWS`) or at the prompt's end: a cut and a joiner's
+(`PLOUF_ATTENTION_TILE_ROWS`) or at the prompt's end: a cut and a joiner's
 rows round up to a tile, a lane's own rows and the pair bound down to one. A
 group command's chunk ends the same way: where a lane's rows run past it, the
 chunk ends after the lane's whole tiles in it, up to seven of its rows empty,
@@ -4839,7 +4839,7 @@ window parts.
 With `--persistent-cache` they are `kv.slots`, `kv-window.slots` and
 `state.slots` in the cache's directory, each beside a file of its slots'
 records, and stay for the next start. Otherwise, or when another process holds that directory or it cannot be
-used, they are temporary (`$TMPDIR/splash-cache-*`), unlinked as they are
+used, they are temporary (`$TMPDIR/plouf-cache-*`), unlinked as they are
 created and gone when the engine exits. A file's slots are all the size of its
 payload in host pages, a state, a block's base part or its window part, each at
 its index times that size, and a slot is acquired for the payload it will hold
@@ -5149,9 +5149,9 @@ stored (0 × NaN is NaN). GPU faults and broken engine invariants stay fatal and
 still mark the runtime unhealthy.
 
 Request logs omit bodies; full crash traces require explicit
-`SPLASH_CRASH_TRACE=1` and can contain private conversation data. With it, the
+`PLOUF_CRASH_TRACE=1` and can contain private conversation data. With it, the
 last frames of an engine that fails after Ready, at most 512 and 16 MiB, are
-written to `~/Library/Logs/Splash/crash/`, which keeps the newest four traces
+written to `~/Library/Logs/Plouf/crash/`, which keeps the newest four traces
 within 64 MiB; a start that fails was sent nothing to replay, and writes none.
 A frame over 16 MiB, such as an image's pixels at Inkling 2's largest size, is
 kept only as a marker with its size and SHA-256 (`omitted_frames` counts them), and a trace

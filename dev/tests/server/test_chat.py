@@ -343,7 +343,7 @@ assert.equal(fresh.requests[0].headers.Authorization, undefined);
   // The message shows the PDF by name; storage too small for it keeps the chat without it.
   const shown = chat.elements.chat.children.find(child => child.className === 'message user').querySelector('.user-file');
   assert.equal(shown.children[0].textContent, 'plan.pdf');
-  assert.deepEqual(JSON.parse(storage.get('splash-chats'))[0].messages[0].content,
+  assert.deepEqual(JSON.parse(storage.get('plouf-chats'))[0].messages[0].content,
     [{type: 'text', text: 'Summarize'}, {type: 'text', text: '[plan.pdf not saved]'}]);
   // One over the limit stays unread, says so, and holds the message back
   // until it is taken off.
@@ -415,7 +415,7 @@ assert.equal(fresh.requests[0].headers.Authorization, undefined);
     assert.deepEqual(messages[2].content, [kept], `quota ${quota}`);
   }
   // Saved with what this page can't read.
-  const storage = new Map([['splash-chats', JSON.stringify([{id: 'saved', title: 'Saved', updated: 1, messages: [
+  const storage = new Map([['plouf-chats', JSON.stringify([{id: 'saved', title: 'Saved', updated: 1, messages: [
     {role: 'user', content: [{type: 'file', file: {filename: 'notes.txt', file_data: 'data:text/plain;base64,TQ=='}}]},
     {role: 'assistant', content: 'first answer'},
     {role: 'user', content: []},
@@ -442,7 +442,7 @@ assert.equal(fresh.requests[0].headers.Authorization, undefined);
     messages: [{role: 'user', content: 'remembered message'}]}]);
   for (const writable of [true, false]) {
     const storage = new Map([
-      ['splash-chats', saved], ['splash-thinking-effort', 'low'],
+      ['plouf-chats', saved], ['plouf-thinking-effort', 'low'],
     ]);
     const chat = createChat(storage, writable, () => served(undefined, QWEN38));
     await flush();
@@ -453,7 +453,7 @@ assert.equal(fresh.requests[0].headers.Authorization, undefined);
     submit(chat);
     assert.equal(chat.requests[0].body.messages[0].content, 'remembered message');
     assert.equal(chat.requests[0].body.reasoning_effort, 'low');
-    assert.equal(storage.get('splash-thinking-effort'), 'low');
+    assert.equal(storage.get('plouf-thinking-effort'), 'low');
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """)
@@ -465,7 +465,7 @@ assert.equal(fresh.requests[0].headers.Authorization, undefined);
   // effort they offer shows from the page's load, and one they do not
   // shows as Auto.
   for (const [saved, value] of [['none', 'none'], ['low', '']]) {
-    const offline = createChat(new Map([['splash-thinking-effort', saved]]));
+    const offline = createChat(new Map([['plouf-thinking-effort', saved]]));
     assert.equal(offline.elements.effort.value, value, saved);
     await flush();
     assert.deepEqual(effortMenu(offline), [['', 'Auto'], ['none', 'Off']]);
@@ -499,17 +499,17 @@ assert.equal(fresh.requests[0].headers.Authorization, undefined);
     // that offers it.
     [QWEN36, [['', 'Auto'], ['none', 'Off']], ''],
   ]) {
-    const storage = new Map([['splash-thinking-effort', 'low']]);
+    const storage = new Map([['plouf-thinking-effort', 'low']]);
     const chat = createChat(storage, true, () => served(undefined, reasoning));
     await flush();
     assert.equal(chat.elements.thinking.hidden, false);
     assert.deepEqual(effortMenu(chat), menu);
     assert.equal(chat.elements.effort.value, value);
-    assert.equal(storage.get('splash-thinking-effort'), 'low');
+    assert.equal(storage.get('plouf-thinking-effort'), 'low');
   }
   // A model that decides itself whether to think hides the menu and gets no
   // effort, a saved one included.
-  const flint = createChat(new Map([['splash-thinking-effort', 'low']]), true,
+  const flint = createChat(new Map([['plouf-thinking-effort', 'low']]), true,
     () => served(['text'], FLINT));
   await flush();
   assert.equal(flint.elements.thinking.hidden, true);
@@ -556,7 +556,7 @@ assert.equal(fresh.requests[0].headers.Authorization, undefined);
     await flush();
     chat.elements['new-chat'].handlers.click();
   }
-  const saved = JSON.parse(storage.get('splash-chats'));
+  const saved = JSON.parse(storage.get('plouf-chats'));
   assert.deepEqual(saved.map(item => item.title).sort(), ['first chat', 'second chat']);
   assert.equal(new Set(saved.map(item => item.id)).size, 2);
   for (const {id} of saved) assert.match(id, /^[0-9a-f]{32}$/);
@@ -590,7 +590,7 @@ assert.equal(fresh.requests[0].headers.Authorization, undefined);
     const last = Date.now();
     while (Date.now() === last) await new Promise(resolve => setTimeout(resolve, 1));
   }
-  const saved = () => JSON.parse(storage.get('splash-chats'));
+  const saved = () => JSON.parse(storage.get('plouf-chats'));
   const notSaved = {type: 'text', text: '[Image not saved]'};
   const screenshot = 'S'.repeat(2000);
   await send('screenshot', screenshot);
@@ -1023,7 +1023,7 @@ for (const [name, overrides, shouldSend] of [
 
     def test_deleting_chats_preserves_other_history_and_resets_the_active_chat(self):
         self.run_chat(r"""
-const storage = new Map([['splash-chats', JSON.stringify([
+const storage = new Map([['plouf-chats', JSON.stringify([
   {id:'first', title:'First', updated:2, messages:[{role:'user', content:'first prompt'}]},
   {id:'second', title:'Second', updated:1, messages:[{role:'user', content:'second prompt'}]},
 ])]]);
@@ -1033,10 +1033,10 @@ const remove = first.querySelector('.recent-delete');
 assert.equal(typeof remove.handlers.click, 'function', 'recent chat needs a delete button');
 first.querySelector('.recent-open').handlers.click();
 const content = chat.elements.chat.children[0].querySelector('.user-text').textContent;
-const saved = storage.get('splash-chats');
+const saved = storage.get('plouf-chats');
 chat.dialog.accept = false;
 remove.handlers.click();
-assert.equal(storage.get('splash-chats'), saved, 'cancelling deletion must preserve saved history');
+assert.equal(storage.get('plouf-chats'), saved, 'cancelling deletion must preserve saved history');
 assert.equal(chat.elements.recents.children.length, 2);
 assert.equal(chat.elements.chat.children[0].querySelector('.user-text').textContent, content,
   'cancelling deletion must preserve the active conversation');
@@ -1046,9 +1046,9 @@ chat.elements.recents.children[1].querySelector('.recent-delete').handlers.click
 assert.match(chat.dialog.messages.at(-1), /Second/);
 assert.equal(chat.elements.chat.children[0].querySelector('.user-text').textContent, content,
   'deleting another chat must preserve the active conversation');
-assert.deepEqual(JSON.parse(storage.get('splash-chats')).map(chat => chat.id), ['first']);
+assert.deepEqual(JSON.parse(storage.get('plouf-chats')).map(chat => chat.id), ['first']);
 chat.elements.recents.children[0].querySelector('.recent-delete').handlers.click();
-assert.deepEqual(JSON.parse(storage.get('splash-chats')), []);
+assert.deepEqual(JSON.parse(storage.get('plouf-chats')), []);
 assert.equal(chat.elements.recents.children.length, 0);
 assert.equal(chat.elements.chat.children[0].id, 'empty');
 setText(chat, 'new prompt');
@@ -1231,9 +1231,9 @@ class ChatPageTest(HarnessTestCase):
         self.assertTrue(calls and len(urls) > len(calls))
         for url in urls:
             with self.subTest(url=url):
-                path = urlsplit(urljoin("https://proxy.example/splash/", url)).path
-                self.assertTrue(path.startswith("/splash/"))
-                route, _ = server.find_route(path.removeprefix("/splash"))
+                path = urlsplit(urljoin("https://proxy.example/plouf/", url)).path
+                self.assertTrue(path.startswith("/plouf/"))
+                route, _ = server.find_route(path.removeprefix("/plouf"))
                 self.assertIsNotNone(route)
 
     def test_root_serves_the_chat_page(self):
@@ -1246,7 +1246,7 @@ class ChatPageTest(HarnessTestCase):
             self.assertIn(b'value="' + effort + b'"', payload)
         for label in (b"Auto", b"Off"):
             self.assertIn(b">" + label + b"</option>", payload)
-        for label in (b"Splash", b"New chat", b"Recents"):
+        for label in (b"Plouf", b"New chat", b"Recents"):
             self.assertIn(label, payload)
         self.assertIn(
             b'<label id="credentials" hidden>This server needs an API key', payload

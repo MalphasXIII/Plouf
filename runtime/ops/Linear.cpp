@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 // Matrices of whole 64-row tiles (GGUF_TILE_COLUMNS) of whole 64-input spans,
@@ -25,7 +25,7 @@ namespace {
 void validate(LinearWorkload w) {
   if (!w.matrix.outputSize || w.matrix.outputSize % 64 || !w.matrix.inputSize || w.matrix.inputSize % 64)
     throw std::invalid_argument("invalid linear matrix");
-  if (!w.rows || w.rows > SPLASH_PREFILL_TOKEN_BUDGET ||
+  if (!w.rows || w.rows > PLOUF_PREFILL_TOKEN_BUDGET ||
       (w.epilogue == LinearEpilogue::GateUp && w.rows > kMaximumDecodeTileRows))
     throw std::invalid_argument("invalid linear workload");
 }
@@ -347,7 +347,7 @@ LinearPlan Linear::plan(const Projection &p, uint32_t rows, LinearEpilogue epilo
 }
 
 LinearScratchSize Linear::scratchSize(ProjectionShape shape, uint32_t rows) const {
-  if (!rows || rows > SPLASH_PREFILL_TOKEN_BUDGET) throw std::invalid_argument("invalid linear scratch rows");
+  if (!rows || rows > PLOUF_PREFILL_TOKEN_BUDGET) throw std::invalid_argument("invalid linear scratch rows");
   if (shape.trellis) {
     // The rotated rows of `rows` rows on their plan's tile, as many as any fewer rows' (trellisStorageRows), and the
     // matrix tile's plans of up to a decode tile's rows (their split partials and counters), each epilogue its
@@ -394,7 +394,7 @@ LinearScratchSize Linear::scratchSize(ProjectionShape shape, uint32_t rows) cons
   // row groups' (decodeTileRows), the matrix tile's fragments and past its first
   // row group the prefill tiles' whole 32 rows, which hold the int8 decode
   // tiles' row groups of 32 and past 128 rows Apple9's staged ones.
-  static_assert(prefillStorageRows(SPLASH_PREFILL_TOKEN_BUDGET) == SPLASH_PREFILL_TOKEN_BUDGET,
+  static_assert(prefillStorageRows(PLOUF_PREFILL_TOKEN_BUDGET) == PLOUF_PREFILL_TOKEN_BUDGET,
                 "the prefill tiles cover the budget exactly");
   const uint32_t stagedRows = std::min(kMaximumStagedRows, decodeTileRows(calibration_.projection, step_)),
                  storage = std::max(rows <= stagedRows ? stagedStorageRows(rows, true) : 0,
@@ -551,4 +551,4 @@ void Linear::addSwiGlu(metal::CommandGraph &graph, const SwiGluProjections &ffn,
   addResidualProjection(graph, b.intermediate, *ffn.down, residual, output, rows, b.scratch, chunkRows);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

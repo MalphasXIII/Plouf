@@ -8,17 +8,17 @@
 // Qwen4-35B-A3B's), in INT8 and BF16, and Qwen4-35B-A3B's in NVFP4 too.
 
 // Threadgroup per list, group.x the list and group.y the sequence
-// (SplashAttentionBlockListParams), whose rows are its entry of the
+// (PloufAttentionBlockListParams), whose rows are its entry of the
 // command's layout (`layout`): only the blocks of the list's rows' history
 // are listed (the tail bit of a row whose token completes its block names the
 // next block), and every thread takes a contiguous run of their words, so the
 // entries keep block order. A list keeps to its stride whatever the masks
 // hold; a list of the sequence's bound's tiles past its rows, or of a layout
 // entry past its bound or the command's rows, lists nothing.
-constant constexpr uint kBlockListThreads = SPLASH_ATTENTION_BLOCK_LIST_THREADS;
+constant constexpr uint kBlockListThreads = PLOUF_ATTENTION_BLOCK_LIST_THREADS;
 
 // The bits of mask word `w` that name one of the first `blocks` blocks.
-inline uint splash_history_word_bits(uint blocks, uint w) {
+inline uint plouf_history_word_bits(uint blocks, uint w) {
   const uint remaining = blocks - w * 32;
   return remaining >= 32 ? ~0u : (1u << remaining) - 1u;
 }
@@ -26,32 +26,32 @@ inline uint splash_history_word_bits(uint blocks, uint w) {
 kernel void attention_block_lists(device const uint *mask [[buffer(0)]],
                                   device uint *lists [[buffer(1)]],
                                   device uint *counts [[buffer(2)]],
-                                  device const SplashLaneRows *layout [[buffer(3)]],
-                                  constant SplashAttentionBlockListParams &p [[buffer(4)]],
+                                  device const PloufLaneRows *layout [[buffer(3)]],
+                                  constant PloufAttentionBlockListParams &p [[buffer(4)]],
                                   uint2 group [[threadgroup_position_in_grid]],
                                   uint tid [[thread_index_in_threadgroup]],
                                   uint lane [[thread_index_in_simdgroup]],
                                   uint sg [[simdgroup_index_in_threadgroup]]) {
   threadgroup uint simd_counts[kBlockListThreads / 32];
-  if (group.y >= min(p.sequences, uint(SPLASH_MAXIMUM_BATCH_WIDTH)))
+  if (group.y >= min(p.sequences, uint(PLOUF_MAXIMUM_BATCH_WIDTH)))
     return;
-  const SplashAttentionBlockListSequence s = p.sequence[group.y];
-  const SplashLaneRows entry = layout[s.sequence];
+  const PloufAttentionBlockListSequence s = p.sequence[group.y];
+  const PloufLaneRows entry = layout[s.sequence];
   const uint sequence_rows =
       entry.rows <= s.row_bound && ulong(entry.first) + entry.rows <= p.rows ? entry.rows : 0;
-  constexpr uint Rows = SPLASH_ATTENTION_LIST_ROWS;
+  constexpr uint Rows = PLOUF_ATTENTION_LIST_ROWS;
   const uint index = group.x, first_row = index * Rows;
   if (first_row >= sequence_rows) {
     // A list of its bound's tiles past its rows (a decode lane of fewer rows
     // than the step's lane cap, or the last tile's part past its bound) is
     // empty, which the spilled K/V's resolve reads with the others
     // (model::KvBlockCache::addResolve).
-    if (tid == 0 && index / SPLASH_SPARSE_PARTS * SPLASH_ATTENTION_TILE_ROWS < s.row_bound)
+    if (tid == 0 && index / PLOUF_SPARSE_PARTS * PLOUF_ATTENTION_TILE_ROWS < s.row_bound)
       counts[s.list + index] = 0;
     return;
   }
   const uint rows = min(Rows, sequence_rows - first_row);
-  const uint blocks = splash_sparse_history_blocks(s.first_position + first_row, rows);
+  const uint blocks = plouf_sparse_history_blocks(s.first_position + first_row, rows);
   const uint words = min((blocks + 31) / 32, p.mask_words);
   const uint per = (words + kBlockListThreads - 1) / kBlockListThreads;
   const uint w0 = min(tid * per, words), w1 = min(w0 + per, words);
@@ -64,7 +64,7 @@ kernel void attention_block_lists(device const uint *mask [[buffer(0)]],
 #pragma unroll
     for (uint r = 0; r < Rows; ++r)
       any |= r < rows ? bits[ulong(r) * p.mask_words + w] : 0u;
-    attended += popcount(any & splash_history_word_bits(blocks, w));
+    attended += popcount(any & plouf_history_word_bits(blocks, w));
   }
   const uint inclusive = simd_prefix_inclusive_sum(attended);
   if (lane == 31)
@@ -82,11 +82,11 @@ kernel void attention_block_lists(device const uint *mask [[buffer(0)]],
       row_bits[r] = r < rows ? bits[ulong(r) * p.mask_words + w] : 0u;
       any |= row_bits[r];
     }
-    any &= splash_history_word_bits(blocks, w);
+    any &= plouf_history_word_bits(blocks, w);
     while (any) {
       const uint b = ctz(any);
       any &= any - 1;
-      uint entry = (w * 32 + b) << SPLASH_ATTENTION_BLOCK_ROW_BITS;
+      uint entry = (w * 32 + b) << PLOUF_ATTENTION_BLOCK_ROW_BITS;
 #pragma unroll
       for (uint r = 0; r < Rows; ++r)
         entry |= (row_bits[r] >> b & 1u) << r;
@@ -102,18 +102,18 @@ kernel void attention_block_lists(device const uint *mask [[buffer(0)]],
 // A part's list, null without a stride, the locations of its entries where
 // the split binds them (an array of the lists' shape: a list's locations sit
 // where the list does), and its entries' count.
-struct SplashSparseList {
+struct PloufSparseList {
   device const uint *entries;
   device const uint *locations;
   uint count;
 };
 
-inline SplashSparseList splash_sparse_list(device const uint *lists, device const uint *counts,
+inline PloufSparseList plouf_sparse_list(device const uint *lists, device const uint *counts,
                                            uint stride, uint index, uint first_position,
                                            uint active_rows, device const uint *locations = nullptr) {
   const ulong offset = ulong(index) * stride;
   return {stride ? lists + offset : nullptr, locations ? locations + offset : nullptr,
-          splash_sparse_list_count(counts, stride, index, first_position, active_rows)};
+          plouf_sparse_list_count(counts, stride, index, first_position, active_rows)};
 }
 
 // Split: group.x is the KV head, part and split, KV head first (x = (split *
@@ -133,35 +133,35 @@ inline SplashSparseList splash_sparse_list(device const uint *lists, device cons
 // parameters; the reduce binds the layout after its output.
 #define SPARSE_SPLIT_BODY(Heads, Group, HeadDim, CacheElement, Located,        \
                           Locations, LocationPages)                            \
-    constexpr uint Parts = SPLASH_SPARSE_PARTS;                                \
-    constexpr uint Rows = SPLASH_ATTENTION_LIST_ROWS;                          \
-    threadgroup SplashSparseScratch<CacheElement, Group, Rows, HeadDim>        \
+    constexpr uint Parts = PLOUF_SPARSE_PARTS;                                \
+    constexpr uint Rows = PLOUF_ATTENTION_LIST_ROWS;                          \
+    threadgroup PloufSparseScratch<CacheElement, Group, Rows, HeadDim>        \
         scratch;                                                               \
-    const uint s = splash_attention_sequence_of_tile(params, group.y);         \
-    constant SplashAttentionSequence &sequence = params.sequence[s];           \
-    const SplashAttentionRows rows = splash_attention_rows(layout, params, s); \
+    const uint s = plouf_attention_sequence_of_tile(params, group.y);         \
+    constant PloufAttentionSequence &sequence = params.sequence[s];           \
+    const PloufAttentionRows rows = plouf_attention_rows(layout, params, s); \
     const uint kv_head = group.x % Heads, split = group.x / Heads / Parts;     \
     const uint first_row = group.x / Heads % Parts * Rows;                     \
     const uint tile_index = group.y - sequence.first_tile;                     \
-    const SplashAttentionTile tile =                                           \
-        splash_attention_tile<Heads, Group, HeadDim>(params, sequence, rows,   \
+    const PloufAttentionTile tile =                                           \
+        plouf_attention_tile<Heads, Group, HeadDim>(params, sequence, rows,   \
                                                      kv_head, tile_index);     \
     if (!tile.active || split >= tile.splits || first_row >= tile.active_rows) \
       return;                                                                  \
     const uint first_position = tile.first_position + first_row;               \
     const uint part_rows = min(Rows, tile.active_rows - first_row);            \
-    const SplashSparseList list = splash_sparse_list(                          \
+    const PloufSparseList list = plouf_sparse_list(                          \
         lists, counts, sequence.block_stride,                                  \
         sequence.block_list + tile_index * Parts + first_row / Rows,           \
         first_position, part_rows, Locations);                                 \
-    splash_sparse_attention_tile<Heads, Group, Rows, HeadDim, CacheElement,    \
+    plouf_sparse_attention_tile<Heads, Group, Rows, HeadDim, CacheElement,    \
                                  Located>(                                     \
         queries + tile.offset + ulong(first_row) * Group * HeadDim,            \
-        splash_attention_page_table(page_tables, params, s),                   \
+        plouf_attention_page_table(page_tables, params, s),                   \
         params.kv, kv_head, first_position, first_row, part_rows,              \
         list.entries, list.count, list.locations, LocationPages,               \
         tile.splits, split, partials, statistics, tile.first_slot + split,     \
-        scratch, splash_attention_tree(params, sequence, rows, tree,           \
+        scratch, plouf_attention_tree(params, sequence, rows, tree,           \
                                        first_position),                        \
         params.trees && list.entries                                           \
             ? row_masks + rows.first +                                         \
@@ -174,12 +174,12 @@ inline SplashSparseList splash_sparse_list(device const uint *lists, device cons
       device bfloat *queries [[buffer(0)]],                                    \
       device float *partials [[buffer(1)]],                                    \
       device float *statistics [[buffer(2)]],                                  \
-      device const SplashTreeRow *tree [[buffer(3)]],                          \
-      device const SplashLaneRows *layout [[buffer(4)]],                       \
+      device const PloufTreeRow *tree [[buffer(3)]],                          \
+      device const PloufLaneRows *layout [[buffer(4)]],                       \
       device const uint *lists [[buffer(5)]],                                  \
       device const uint *counts [[buffer(6)]],                                 \
       device const uint *row_masks [[buffer(7)]],                              \
-      constant SplashAttentionParams &params [[buffer(8)]],                    \
+      constant PloufAttentionParams &params [[buffer(8)]],                    \
       constant ulong *page_tables [[buffer(9)]],                               \
       uint3 group [[threadgroup_position_in_grid]],                            \
       uint thread_index [[thread_index_in_threadgroup]]) {                     \
@@ -194,14 +194,14 @@ inline SplashSparseList splash_sparse_list(device const uint *lists, device cons
       device bfloat *queries [[buffer(0)]],                                    \
       device float *partials [[buffer(1)]],                                    \
       device float *statistics [[buffer(2)]],                                  \
-      device const SplashTreeRow *tree [[buffer(3)]],                          \
-      device const SplashLaneRows *layout [[buffer(4)]],                       \
+      device const PloufTreeRow *tree [[buffer(3)]],                          \
+      device const PloufLaneRows *layout [[buffer(4)]],                       \
       device const uint *lists [[buffer(5)]],                                  \
       device const uint *counts [[buffer(6)]],                                 \
       device const uint *row_masks [[buffer(7)]],                              \
       device const uint *locations [[buffer(8)]],                              \
-      device const SplashKvPage *location_pages [[buffer(9)]],                 \
-      constant SplashAttentionParams &params [[buffer(10)]],                   \
+      device const PloufKvPage *location_pages [[buffer(9)]],                 \
+      constant PloufAttentionParams &params [[buffer(10)]],                   \
       constant ulong *page_tables [[buffer(11)]],                              \
       uint3 group [[threadgroup_position_in_grid]],                            \
       uint thread_index [[thread_index_in_threadgroup]]) {                     \
@@ -219,14 +219,14 @@ SPARSE_SPLITS(q8, _kv2_g8_vt, 2, 8, 256, int8_t)
 SPARSE_SPLITS(bf16, _kv2_g8_vt, 2, 8, 256, bfloat)
 // NVFP4, the KV format Qwen4-35B-A3B was trained with (kv_nvfp4.h), its
 // alone.
-SPARSE_SPLITS(nvfp4, _kv2_g8_vt, 2, 8, 256, SplashKvNvfp4)
+SPARSE_SPLITS(nvfp4, _kv2_g8_vt, 2, 8, 256, PloufKvNvfp4)
 #undef SPARSE_SPLITS
 #undef SPARSE_LOCATED_SPLIT
 #undef SPARSE_SPLIT
 #undef SPARSE_SPLIT_BODY
 
 // Combines the splits that took entries of the row's part's list, and writes
-// the row as the out-projection's input (splash_attention_output_row, gated
+// the row as the out-projection's input (plouf_attention_output_row, gated
 // by its query head's gate in its packed row), with Table into its Table16
 // input too. Bindings: the partials and statistics, the packed rows, the
 // out-projection's input rows, its table and the table's sums (other buffers
@@ -240,39 +240,39 @@ SPARSE_SPLITS(nvfp4, _kv2_g8_vt, 2, 8, 256, SplashKvNvfp4)
       device bfloat *hidden [[buffer(3)]],                                     \
       device bfloat *table [[buffer(4)]],                                      \
       device float *sums [[buffer(5)]],                                        \
-      device const SplashLaneRows *layout [[buffer(6)]],                       \
+      device const PloufLaneRows *layout [[buffer(6)]],                       \
       device const uint *counts [[buffer(7)]],                                 \
-      constant SplashAttentionParams &params [[buffer(8)]],                    \
+      constant PloufAttentionParams &params [[buffer(8)]],                    \
       uint3 group [[threadgroup_position_in_grid]],                            \
       uint thread_index [[thread_index_in_threadgroup]]) {                     \
-    constexpr uint Rows = SPLASH_ATTENTION_TILE_ROWS;                          \
-    threadgroup float2 weights[SplashAttentionMaximumSplits];                  \
+    constexpr uint Rows = PLOUF_ATTENTION_TILE_ROWS;                          \
+    threadgroup float2 weights[PloufAttentionMaximumSplits];                  \
     threadgroup float group_values[HeadDim / 32];                              \
     threadgroup bfloat pairs[HeadDim];                                         \
-    const uint s = splash_attention_sequence_of_tile(params, group.z);         \
-    constant SplashAttentionSequence &sequence = params.sequence[s];           \
+    const uint s = plouf_attention_sequence_of_tile(params, group.z);         \
+    constant PloufAttentionSequence &sequence = params.sequence[s];           \
     const uint fused_row = group.y, tile_index = group.z - sequence.first_tile; \
-    const SplashAttentionRows rows = splash_attention_rows(layout, params, s); \
-    const SplashAttentionTile tile = splash_attention_tile<Heads, Group,       \
+    const PloufAttentionRows rows = plouf_attention_rows(layout, params, s); \
+    const PloufAttentionTile tile = plouf_attention_tile<Heads, Group,       \
         HeadDim>(params, sequence, rows, group.x, tile_index);                 \
     if (!tile.active || fused_row >= Rows * Group || thread_index >= HeadDim)  \
       return;                                                                  \
     const uint part = min(fused_row / Group, tile.active_rows - 1) /           \
-                      SPLASH_ATTENTION_LIST_ROWS;                              \
-    const uint part_row = part * SPLASH_ATTENTION_LIST_ROWS;                   \
-    const uint count = splash_sparse_list_count(                               \
+                      PLOUF_ATTENTION_LIST_ROWS;                              \
+    const uint part_row = part * PLOUF_ATTENTION_LIST_ROWS;                   \
+    const uint count = plouf_sparse_list_count(                               \
         counts, sequence.block_stride,                                         \
-        sequence.block_list + tile_index * SPLASH_SPARSE_PARTS + part,         \
+        sequence.block_list + tile_index * PLOUF_SPARSE_PARTS + part,         \
         tile.first_position + part_row,                                        \
-        min(SPLASH_ATTENTION_LIST_ROWS, tile.active_rows - part_row));         \
-    const bfloat value = splash_attention_combine_splits<Group, Rows, HeadDim>( \
+        min(PLOUF_ATTENTION_LIST_ROWS, tile.active_rows - part_row));         \
+    const bfloat value = plouf_attention_combine_splits<Group, Rows, HeadDim>( \
         partials, statistics, tile.active_rows,                                \
-        splash_sparse_written_splits(count, tile.splits), tile.first_slot,     \
+        plouf_sparse_written_splits(count, tile.splits), tile.first_slot,     \
         fused_row, thread_index, weights, group_values);                       \
-    const SplashAttentionOutput place = splash_attention_output(               \
+    const PloufAttentionOutput place = plouf_attention_output(               \
         params, s, rows,                                                       \
         tile.first_position - sequence.committed_tokens + fused_row / Group);  \
-    splash_attention_output_row<Heads * Group, Heads, HeadDim, true, Table>(   \
+    plouf_attention_output_row<Heads * Group, Heads, HeadDim, true, Table>(   \
         value, packed_qkv, hidden, table, sums, place.packed, place.output,    \
         group.x * Group + fused_row % Group, thread_index, place.writes,       \
         pairs);                                                                \

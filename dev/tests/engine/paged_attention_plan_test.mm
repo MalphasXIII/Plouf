@@ -44,13 +44,13 @@ namespace {
 // The attention row these plans take: the Apple10 row (KernelCalibration.hpp),
 // with int8 activations on (kInt8), or off, where its plans score bf16
 // queries (kBf16).
-constexpr splash::ops::AttentionCalibration kApple10Row = splash::ops::kApple10Attention;
+constexpr plouf::ops::AttentionCalibration kApple10Row = plouf::ops::kApple10Attention;
 // The row of a GPU whose prompt chunks attend in tiles of
 // kv::kAttentionTileRows rows as its decode lanes do (Apple9's,
 // AttentionCalibration::chunkPart and chunkListPart), by which the tiles' plans
 // are checked.
-constexpr splash::ops::AttentionCalibration kTileRow = [] {
-  splash::ops::AttentionCalibration row = kApple10Row;
+constexpr plouf::ops::AttentionCalibration kTileRow = [] {
+  plouf::ops::AttentionCalibration row = kApple10Row;
   row.chunkPart.reset();
   row.chunkListPart.reset();
   return row;
@@ -58,11 +58,11 @@ constexpr splash::ops::AttentionCalibration kTileRow = [] {
 // The row as a 32-core GPU has it, whose cores the dense lanes of a decode
 // step of several share.
 constexpr uint32_t kCores = 32;
-constexpr splash::ops::AttentionCalibration kApple10On32Cores = splash::test::onCores(kApple10Row, kCores);
-constexpr splash::ops::Int8Activations kInt8 = splash::ops::Int8Activations::On;
-constexpr splash::ops::Int8Activations kBf16 = splash::ops::Int8Activations::Off;
+constexpr plouf::ops::AttentionCalibration kApple10On32Cores = plouf::test::onCores(kApple10Row, kCores);
+constexpr plouf::ops::Int8Activations kInt8 = plouf::ops::Int8Activations::On;
+constexpr plouf::ops::Int8Activations kBf16 = plouf::ops::Int8Activations::Off;
 
-using namespace splash;
+using namespace plouf;
 using test::HostKvExtents;
 using test::attentionRow;
 using test::bf16ToFloat;
@@ -73,14 +73,14 @@ using test::ulpBf16;
 static_assert(!std::is_aggregate_v<ops::AttentionPlan> && !std::is_default_constructible_v<ops::AttentionPlan> &&
               !std::is_copy_assignable_v<ops::AttentionPlan>);
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // The production attention geometries, every family's: query heads over the
 // KV heads of a layout, whose values a QSA family keeps token-major for its
 // sparse kernels.
-using Geometry = splash::test::AttentionGeometry;
-const std::vector<Geometry> kGeometries = splash::test::familyAttentionGeometries();
+using Geometry = plouf::test::AttentionGeometry;
+const std::vector<Geometry> kGeometries = plouf::test::familyAttentionGeometries();
 
 // A lane of the narrow cap's rows (a decode lane of up to eight), one tile.
 constexpr uint32_t kLaneRows = ops::kNarrowLaneRows;
@@ -93,7 +93,7 @@ bool selectsBlocks(kv::Layout layout) { return layout.reads == kv::Reads::Select
 // The parts of a dense layout's tiles, each with places of its own in a dense
 // dispatch's list of splits.
 uint32_t denseTileParts(uint32_t queryHeads, kv::Layout layout) {
-  return SPLASH_ATTENTION_TILE_PARTS(queryHeads / layout.kvHeads);
+  return PLOUF_ATTENTION_TILE_PARTS(queryHeads / layout.kvHeads);
 }
 
 // A sequence of `rows` rows after `history` tokens, staged in whole KV
@@ -161,7 +161,7 @@ ops::AttentionPlan chunkPlanOf(std::span<const kv::ChunkedPrefillParams> sequenc
 }
 
 // A prompt chunk's plan: every sequence's fused rows in parts of 32
-// (SPLASH_ATTENTION_CHUNK_PARTS), or through block lists of a list's rows, whose
+// (PLOUF_ATTENTION_CHUNK_PARTS), or through block lists of a list's rows, whose
 // splits its rows and history and the other sequences' give on the device's
 // cores (ops::chunkSplits), at most the pages it reads, in a split grid that
 // holds no more places than they take and a reduce of its rows where it has
@@ -262,7 +262,7 @@ void checkChunkPlan(uint32_t queryHeads, kv::Layout layout) {
   // rows, where one of them alone takes several: so no reduce follows, which
   // each would take for itself.
   for (const uint32_t cores : {10U, 16U, 32U, 60U, 64U, 80U}) {
-    const std::vector<kv::ChunkedPrefillParams> full(SPLASH_MAXIMUM_BATCH_WIDTH, sequenceOf(4000, 5));
+    const std::vector<kv::ChunkedPrefillParams> full(PLOUF_MAXIMUM_BATCH_WIDTH, sequenceOf(4000, 5));
     const auto plan = chunkPlanOf(full, queryHeads, layout, cores);
     require(std::ranges::all_of(plan.sequences(), [](const auto &sequence) { return sequence.splits == 1; }) &&
                 chunkPlanOf(std::span(full).first(1), queryHeads, layout, cores).sequences()[0].splits > 1,
@@ -287,7 +287,7 @@ void checkChunkPlan(uint32_t queryHeads, kv::Layout layout) {
           even = (even + 1) / 2 * 2 + plan.chunkParts(sequence) * sequence.splits;
         }
         const auto [shift, places] = plan.chunkPlaces(dispatch);
-        require(exact <= SPLASH_ATTENTION_CHUNK_ENTRIES ? !shift && places == exact : shift == 1 && places == even,
+        require(exact <= PLOUF_ATTENTION_CHUNK_ENTRIES ? !shift && places == exact : shift == 1 && places == even,
                 "a chunk's sequences leave threadgroups empty between them");
       }
     }
@@ -347,7 +347,7 @@ void checkSplitRule(uint32_t queryHeads, kv::Layout layout) {
       const auto groups = plan.splitGroups(dispatch), reduceGroups = plan.reduceGroups(dispatch);
       require(dispatch.sequences == 1 && dispatch.tiles == tiles && dispatch.splits == splits &&
                   dispatch.slots == tiles * splits &&
-                  (sparse ? groups.x == layout.kvHeads * SPLASH_SPARSE_PARTS * splits && groups.y == tiles &&
+                  (sparse ? groups.x == layout.kvHeads * PLOUF_SPARSE_PARTS * splits && groups.y == tiles &&
                                 groups.z == 1
                           : groups.x == layout.kvHeads &&
                                 groups.y == tiles * denseTileParts(queryHeads, layout) * splits && groups.z == 1) &&
@@ -400,7 +400,7 @@ void checkSplitRule(uint32_t queryHeads, kv::Layout layout) {
     // rows 16 of its 32 on 16 cores and all 32 on 32, two lanes 8, a lane of
     // 16 rows 8 a tile of its 16 on 16 cores; a 64-row chunk keeps its 4.
     const auto onCores = [&](std::span<const kv::ChunkedPrefillParams> sequences, uint32_t cores) {
-      const bool lanes = sequences.front().chunk_tokens <= SPLASH_TARGET_VERIFY_ROWS;
+      const bool lanes = sequences.front().chunk_tokens <= PLOUF_TARGET_VERIFY_ROWS;
       return ops::PagedAttention::plan(sequences, queryHeads, layout, test::onCores(kTileRow, cores), kBf16,
                                        ops::PagedAttention::workspace(4 * ops::kAttentionSequenceSplits, queryHeads,
                                                                       layout),
@@ -457,7 +457,7 @@ void checkGrouping(uint32_t queryHeads, kv::Layout layout) {
     require(next == sequences.size() && (workspace < slots) == (apart.dispatches().size() > 1),
             "sequences that do not fit one workspace were not dispatched in turn");
   }
-  // A dense dispatch lists its splits, SPLASH_ATTENTION_DISPATCH_SPLITS of
+  // A dense dispatch lists its splits, PLOUF_ATTENTION_DISPATCH_SPLITS of
   // them, so that two sequences of 160 each, which the workspace holds
   // together, take one each; a sparse one's grid lists none.
   const std::array listed{sequences[2], sequences[2]};
@@ -468,8 +468,8 @@ void checkGrouping(uint32_t queryHeads, kv::Layout layout) {
   const kv::ChunkedPrefillParams longest = sequenceOf(0, kv::kChunkedPrefillMaximumRows);
   const std::array chunks{longest, longest};
   const auto filled = planOf(chunks, kPrompt, queryHeads, layout, kBf16, 4 * ops::kAttentionSequenceSplits, kTileRow);
-  require(filled.dispatches().size() == 2 && filled.dispatches()[0].tiles == SPLASH_ATTENTION_DISPATCH_TILES &&
-              filled.dispatches()[1].tiles == SPLASH_ATTENTION_DISPATCH_TILES &&
+  require(filled.dispatches().size() == 2 && filled.dispatches()[0].tiles == PLOUF_ATTENTION_DISPATCH_TILES &&
+              filled.dispatches()[1].tiles == PLOUF_ATTENTION_DISPATCH_TILES &&
               filled.dispatches()[0].slots + filled.dispatches()[1].slots <= 4 * ops::kAttentionSequenceSplits,
           "two prompt chunks of the most rows do not take a dispatch each");
   const auto tails = ops::PagedAttention::lastTiles(together);
@@ -483,21 +483,21 @@ void checkGrouping(uint32_t queryHeads, kv::Layout layout) {
   // A step of as many lanes as a batch holds: a dense one's share stepSlots, a
   // sparse one's take their own, here on a device of unknown cores the most.
   const uint32_t stepSlots =
-      sparse ? SPLASH_MAXIMUM_BATCH_WIDTH * kv::kAttentionMaximumSplits
-             : ops::PagedAttention::stepSlots(queryHeads, layout, SPLASH_MAXIMUM_BATCH_WIDTH, kApple10On32Cores);
+      sparse ? PLOUF_MAXIMUM_BATCH_WIDTH * kv::kAttentionMaximumSplits
+             : ops::PagedAttention::stepSlots(queryHeads, layout, PLOUF_MAXIMUM_BATCH_WIDTH, kApple10On32Cores);
   const ops::AttentionCalibration row = sparse ? kApple10Row : kApple10On32Cores;
-  std::array<kv::ChunkedPrefillParams, SPLASH_MAXIMUM_BATCH_WIDTH> lanes{};
+  std::array<kv::ChunkedPrefillParams, PLOUF_MAXIMUM_BATCH_WIDTH> lanes{};
   for (uint32_t lane = 0; lane < lanes.size(); ++lane) lanes[lane] = sequenceOf(1'000'000 - lane, kLaneRows);
   const auto step = planOf(lanes, kDecode, queryHeads, layout, kBf16, stepSlots, row);
   require(step.dispatches().size() == 1 && (!sparse || step.dispatches()[0].slots == stepSlots),
           "a decode step's lanes over the longest histories do not attend in one dispatch");
-  // A decode lane of up to SPLASH_TARGET_VERIFY_ROWS rows alone takes at most
+  // A decode lane of up to PLOUF_TARGET_VERIFY_ROWS rows alone takes at most
   // a lane's workspace, kAttentionMaximumSplits tile splits, after any history
   // up to the longest context: its one tile up to 128 splits, or a 9-16-row
   // lane's two tiles up to 32 each. A batch of 16-row lanes at the longest
   // context attends in one dispatch of the step's.
-  for (uint32_t rows = 1; rows <= SPLASH_TARGET_VERIFY_ROWS; ++rows)
-    for (const uint32_t history : {0U, 65'536U, 131'072U, SPLASH_MAXIMUM_CONTEXT_TOKENS - rows}) {
+  for (uint32_t rows = 1; rows <= PLOUF_TARGET_VERIFY_ROWS; ++rows)
+    for (const uint32_t history : {0U, 65'536U, 131'072U, PLOUF_MAXIMUM_CONTEXT_TOKENS - rows}) {
       const uint32_t tiles = kv::attentionTiles(rows);
       const uint32_t splits = planOf(sequenceOf(history, rows), queryHeads, layout).sequences()[0].splits;
       require(tiles * splits <= kv::kAttentionMaximumSplits && (tiles == 1 || splits <= 32),
@@ -505,11 +505,11 @@ void checkGrouping(uint32_t queryHeads, kv::Layout layout) {
                   std::to_string(history));
     }
   for (uint32_t lane = 0; lane < lanes.size(); ++lane)
-    lanes[lane] = sequenceOf(SPLASH_MAXIMUM_CONTEXT_TOKENS - SPLASH_TARGET_VERIFY_ROWS - lane,
-                             SPLASH_TARGET_VERIFY_ROWS);
+    lanes[lane] = sequenceOf(PLOUF_MAXIMUM_CONTEXT_TOKENS - PLOUF_TARGET_VERIFY_ROWS - lane,
+                             PLOUF_TARGET_VERIFY_ROWS);
   require(planOf(lanes, kDecode, queryHeads, layout, kBf16, stepSlots, row).dispatches().size() == 1,
           "a decode step's 16-row lanes at the longest context do not attend in one dispatch");
-  for (const size_t count : {size_t{0}, size_t{SPLASH_MAXIMUM_BATCH_WIDTH + 1}}) {
+  for (const size_t count : {size_t{0}, size_t{PLOUF_MAXIMUM_BATCH_WIDTH + 1}}) {
     const std::vector<kv::ChunkedPrefillParams> many(count, sequenceOf(0, 8));
     for (const ops::StepKind kind : {kPrompt, kDecode})
       rejects([&] { (void)planOf(many, kind, queryHeads, layout, kBf16, stepSlots, row); }, "invalid attention sequences",
@@ -519,7 +519,7 @@ void checkGrouping(uint32_t queryHeads, kv::Layout layout) {
           "the attention workspace holds no sequence's splits", "a workspace too small for a sequence was accepted");
   // A decode step's lanes are of one cap, at most a verify block's rows.
   for (const std::vector<kv::ChunkedPrefillParams> &caps :
-       {std::vector{sequenceOf(0, 8), sequenceOf(0, 16)}, std::vector{sequenceOf(0, SPLASH_TARGET_VERIFY_ROWS + 1)}})
+       {std::vector{sequenceOf(0, 8), sequenceOf(0, 16)}, std::vector{sequenceOf(0, PLOUF_TARGET_VERIFY_ROWS + 1)}})
     rejects([&] { (void)planOf(caps, kDecode, queryHeads, layout, kBf16, stepSlots, row); },
             "a decode step's lanes share a lane cap", "a decode step of two caps or a prompt chunk's rows was planned");
   rejects([&] { (void)ops::PagedAttention::chunkParams(kv::kMaximumPhysicalTokens - 7, 8, 32, 1u << 16); },
@@ -540,20 +540,20 @@ void checkStepSplits(uint32_t queryHeads, kv::Layout layout) {
   const bool sparse = selectsBlocks(layout);
   const auto rowOn = [&](uint32_t cores) { return test::onCores(kTileRow, sparse ? 0 : cores); };
   const auto plan = [&](std::span<const kv::ChunkedPrefillParams> lanes, ops::StepKind step, uint32_t cores = kCores,
-                        uint32_t slots = SPLASH_MAXIMUM_BATCH_WIDTH * kv::kAttentionMaximumSplits) {
+                        uint32_t slots = PLOUF_MAXIMUM_BATCH_WIDTH * kv::kAttentionMaximumSplits) {
     return planOf(lanes, step, queryHeads, layout, kInt8, slots, rowOn(cores));
   };
   const auto most = [&](uint32_t lanes, uint32_t cores) {
     return ops::PagedAttention::stepSlots(queryHeads, layout, lanes, rowOn(cores));
   };
-  for (const uint32_t rows : {1U, kLaneRows, kLaneRows + 1, uint32_t{SPLASH_TARGET_VERIFY_ROWS}})
+  for (const uint32_t rows : {1U, kLaneRows, kLaneRows + 1, uint32_t{PLOUF_TARGET_VERIFY_ROWS}})
     for (const uint32_t history : {0U, 2048U, 7161U, 65'536U, 1'000'000U}) {
       const std::array one{sequenceOf(history, rows)};
       const uint32_t alone = plan(one, ops::StepKind::Prefill).sequences()[0].splits, tiles = kv::attentionTiles(rows);
       const auto single = plan(one, ops::StepKind::Decode);
       require(single.sequences()[0].splits == alone && !single.stepSplits(),
               "a decode step of one lane does not take its own splits");
-      for (const uint32_t lanes : test::checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH))
+      for (const uint32_t lanes : test::checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH))
         for (const uint32_t cores : {10U, kCores, 60U, 64U, 80U}) {
           const std::vector<kv::ChunkedPrefillParams> equal(lanes, one[0]);
           const auto step = plan(equal, ops::StepKind::Decode, cores);
@@ -573,7 +573,7 @@ void checkStepSplits(uint32_t queryHeads, kv::Layout layout) {
           require(step.stepSplits().has_value() == (!sparse && lanes > 1),
                   "the device lists other splits than those of a step of several dense lanes");
           if (!step.stepSplits()) continue;
-          const SplashAttentionStepParams &listed = *step.stepSplits();
+          const PloufAttentionStepParams &listed = *step.stepSplits();
           const ops::AttentionPlan::Dispatch &dispatch = step.dispatches()[0];
           const auto groups = step.splitGroups(dispatch);
           require(step.dispatches().size() == 1 && dispatch.sequences == lanes && dispatch.tiles == lanes * tiles &&
@@ -590,7 +590,7 @@ void checkStepSplits(uint32_t queryHeads, kv::Layout layout) {
                     "the device picks a step's splits for other pages, or past those a lane takes alone");
         }
     }
-  for (const uint32_t lanes : {0U, SPLASH_MAXIMUM_BATCH_WIDTH + 1})
+  for (const uint32_t lanes : {0U, PLOUF_MAXIMUM_BATCH_WIDTH + 1})
     rejects([&] { (void)ops::PagedAttention::stepSlots(queryHeads, layout, lanes, kApple10On32Cores); },
             "invalid attention sequences", "a workspace of no lanes or more than a batch was sized");
   if (sparse) {
@@ -616,7 +616,7 @@ void checkStepSplits(uint32_t queryHeads, kv::Layout layout) {
               most(64, kCores) == 191 && most(4, 40) == (groups == 2 ? 163 : 131) &&
               most(64, 80) == (groups == 2 ? 256 : 223) && most(2, 80) == (groups == 2 ? 256 : 161),
           "a decode step's most splits are another count");
-  const std::vector<kv::ChunkedPrefillParams> lanes(8, sequenceOf(2048, SPLASH_TARGET_VERIFY_ROWS));
+  const std::vector<kv::ChunkedPrefillParams> lanes(8, sequenceOf(2048, PLOUF_TARGET_VERIFY_ROWS));
   require(plan(lanes, ops::StepKind::Decode, kCores, 16).dispatches()[0].slots == 16,
           "a decode step's splits pass its workspace");
   rejects([&] { (void)plan(lanes, ops::StepKind::Decode, kCores, 15); }, "no split of every lane's tiles",
@@ -664,23 +664,23 @@ struct Case final {
   uint32_t queryHeads;
   kv::Layout layout;
   uint32_t lanes;
-  std::array<uint32_t, SPLASH_MAXIMUM_BATCH_WIDTH> rows{};
-  std::array<uint32_t, SPLASH_MAXIMUM_BATCH_WIDTH> seeds{};
+  std::array<uint32_t, PLOUF_MAXIMUM_BATCH_WIDTH> rows{};
+  std::array<uint32_t, PLOUF_MAXIMUM_BATCH_WIDTH> seeds{};
   HostKvExtents pool;
-  SplashKvLayer layer{};
+  PloufKvLayer layer{};
   metal::MetalBuffer keys;
   metal::MetalBuffer values;
   metal::MetalBuffer queries;
   // Each lane's page table, and its page ids, which its table holds as
   // entries.
   std::vector<metal::MetalBuffer> tables;
-  std::array<std::vector<uint32_t>, SPLASH_MAXIMUM_BATCH_WIDTH> pages;
-  std::array<kv::ChunkedPrefillParams, SPLASH_MAXIMUM_BATCH_WIDTH> stores{};
+  std::array<std::vector<uint32_t>, PLOUF_MAXIMUM_BATCH_WIDTH> pages;
+  std::array<kv::ChunkedPrefillParams, PLOUF_MAXIMUM_BATCH_WIDTH> stores{};
   // QSA block masks (sparse layouts): maskWords words per row of the
   // command's rows, lane by lane; none when maskWords is 0.
   std::vector<uint32_t> mask;
   uint32_t maskWords = 0;
-  // Each lane's rows of the command (SplashLaneRows), which attentionRows
+  // Each lane's rows of the command (PloufLaneRows), which attentionRows
   // writes from `rows`.
   metal::MetalBuffer layoutRows{};
   // The command's packed projection rows, which the reduce reads each row's
@@ -691,7 +691,7 @@ struct Case final {
   [[nodiscard]] std::span<const kv::ChunkedPrefillParams> sequences() const { return std::span(stores).first(lanes); }
   // The command's rows: each lane's after the lanes before it.
   [[nodiscard]] ops::AttentionRows attentionRows() const {
-    auto *entries = static_cast<SplashLaneRows *>(layoutRows.contents());
+    auto *entries = static_cast<PloufLaneRows *>(layoutRows.contents());
     for (uint32_t lane = 0; lane < lanes; ++lane) entries[lane] = {rowBegin(lane), rows[lane]};
     return {layoutRows, rowBegin(lanes)};
   }
@@ -714,7 +714,7 @@ struct Case final {
 
   bool attends(uint32_t lane, uint32_t row, uint32_t token) const {
     if (!maskWords) return true;
-    const uint32_t block = token / SPLASH_ATTENTION_BLOCK_TOKENS;
+    const uint32_t block = token / PLOUF_ATTENTION_BLOCK_TOKENS;
     return mask[(uint64_t{rowBegin(lane)} + row) * maskWords + block / 32] >> (block % 32) & 1u;
   }
   // An element of the out-projection's input rows the reduce writes: lane's
@@ -745,22 +745,22 @@ struct Case final {
   uint32_t page(uint32_t lane, uint32_t token) const { return pages[lane][token / 32]; }
 
   float key(uint32_t lane, uint32_t head, uint32_t token, uint32_t dimension) const {
-    return stored(SPLASH_KV_KEYS, lane, head, token, dimension);
+    return stored(PLOUF_KV_KEYS, lane, head, token, dimension);
   }
   float value(uint32_t lane, uint32_t head, uint32_t token, uint32_t dimension) const {
-    return stored(SPLASH_KV_VALUES, lane, head, token, dimension);
+    return stored(PLOUF_KV_VALUES, lane, head, token, dimension);
   }
 
-  // A key or value as its page holds it (SPLASH_KV_KEYS or SPLASH_KV_VALUES).
+  // A key or value as its page holds it (PLOUF_KV_KEYS or PLOUF_KV_VALUES).
   float stored(uint32_t tensor, uint32_t lane, uint32_t head, uint32_t token, uint32_t dimension) const {
     const uint32_t id = page(lane, token), place = token % 32;
     const uint64_t index =
-        tensor == SPLASH_KV_KEYS ? splash_kv_key_element(head, place, dimension) : pool.valueElement(head, place, dimension);
+        tensor == PLOUF_KV_KEYS ? plouf_kv_key_element(head, place, dimension) : pool.valueElement(head, place, dimension);
     switch (layout.format) {
     case kv::Format::BFloat16: return bf16ToFloat(pool.slab<uint16_t>(kLayer, tensor, id)[index]);
     case kv::Format::Int8:
       return pool.slab<int8_t>(kLayer, tensor, id)[index] *
-             pool.slab<float>(kLayer, tensor + 1, id)[splash_kv_scale_element(head, place)];
+             pool.slab<float>(kLayer, tensor + 1, id)[plouf_kv_scale_element(head, place)];
     case kv::Format::Q4: break;  // 128-wide heads only (attention_variants_metal_test).
     case kv::Format::Nvfp4:
       return float(test::nvfp4::loadValue(pool.row<uint8_t>(kLayer, tensor, id, head, place),
@@ -804,11 +804,11 @@ struct Lane final {
 
 // The lanes' pages are mixed over three or more extents of the pool, boundary
 // pages first; oneExtent puts the same pages in one extent, of at most the
-// SPLASH_KV_PAGE_INDEX_MASK pages an entry indexes, which must give the same
+// PLOUF_KV_PAGE_INDEX_MASK pages an entry indexes, which must give the same
 // bits. `values` says how the history and rows are written.
 Case makeCase(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout layout, std::span<const Lane> lanes,
               bool oneExtent = false, Values values = Values::Given) {
-  std::array<uint32_t, SPLASH_MAXIMUM_BATCH_WIDTH> pageCounts{};
+  std::array<uint32_t, PLOUF_MAXIMUM_BATCH_WIDTH> pageCounts{};
   uint32_t allPages = 0, extent = 0;
   for (size_t lane = 0; lane < lanes.size(); ++lane) {
     pageCounts[lane] = (lanes[lane].history + lanes[lane].most() + 31) / 32;
@@ -824,7 +824,7 @@ Case makeCase(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout layo
                       : HostKvExtents(backend, poolLayout, spread.extentPages, spread.extents),
             {}, {}, {}, {}, {}, {}, {}, {}, 0};
   data.layer = data.pool.layer(kLayer);
-  data.layoutRows = allocate(backend, SPLASH_MAXIMUM_BATCH_WIDTH * sizeof(SplashLaneRows));
+  data.layoutRows = allocate(backend, PLOUF_MAXIMUM_BATCH_WIDTH * sizeof(PloufLaneRows));
   uint32_t firstPage = 0;
   for (size_t lane = 0; lane < lanes.size(); ++lane) {
     const auto [rows, history, seed, bound] = lanes[lane];
@@ -833,7 +833,7 @@ Case makeCase(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout layo
     data.seeds[lane] = seed;
     data.pages[lane].assign(ids.begin() + firstPage, ids.begin() + firstPage + pageCounts[lane]);
     firstPage += pageCounts[lane];
-    data.tables.push_back(allocate(backend, uint64_t{pageCounts[lane]} * sizeof(SplashKvPage)));
+    data.tables.push_back(allocate(backend, uint64_t{pageCounts[lane]} * sizeof(PloufKvPage)));
     data.pool.writeTable(data.pages[lane], data.tables.back());
     data.stores[lane] = ops::PagedAttention::chunkParams(history, most, (most + 31) / 32 * 32, pageCounts[lane]);
   }
@@ -846,12 +846,12 @@ Case makeCase(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout layo
     for (uint32_t token = 0; token < data.stores[lane].committed_tokens; ++token) {
       const uint32_t id = data.page(lane, token);
       for (uint32_t head = 0; head < layout.kvHeads; ++head) {
-        const uint64_t slot = splash_kv_scale_element(head, token % 32);
+        const uint64_t slot = plouf_kv_scale_element(head, token % 32);
         // INT8 scales differ from token to token, so that a scale read at
         // another token's place shows.
         if (layout.format == kv::Format::Int8) {
-          data.pool.slab<float>(kLayer, SPLASH_KV_KEY_SCALES, id)[slot] = 0.006f * (1 + float((token + head) % 9) / 16);
-          data.pool.slab<float>(kLayer, SPLASH_KV_VALUE_SCALES, id)[slot] =
+          data.pool.slab<float>(kLayer, PLOUF_KV_KEY_SCALES, id)[slot] = 0.006f * (1 + float((token + head) % 9) / 16);
+          data.pool.slab<float>(kLayer, PLOUF_KV_VALUE_SCALES, id)[slot] =
               0.007f * (1 + float((token * 5 + head) % 11) / 16);
         }
         // The BF16 and NVFP4 pages' values, those of the codes at fixed
@@ -863,11 +863,11 @@ Case makeCase(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout layo
               int((token * 53 + head * 79 + dimension * 29 + token * dimension * 5 + seed * 19) % 255) - 127;
           keyRow[dimension] = bf16ToFloat(floatToBf16(key * 0.006f));
           valueRow[dimension] = bf16ToFloat(floatToBf16(value * 0.007f));
-          const uint64_t keyIndex = splash_kv_key_element(head, token % 32, dimension);
+          const uint64_t keyIndex = plouf_kv_key_element(head, token % 32, dimension);
           const uint64_t valueIndex = data.pool.valueElement(head, token % 32, dimension);
           if (layout.format == kv::Format::Int8) {
-            data.pool.slab<int8_t>(kLayer, SPLASH_KV_KEYS, id)[keyIndex] = key;
-            data.pool.slab<int8_t>(kLayer, SPLASH_KV_VALUES, id)[valueIndex] = value;
+            data.pool.slab<int8_t>(kLayer, PLOUF_KV_KEYS, id)[keyIndex] = key;
+            data.pool.slab<int8_t>(kLayer, PLOUF_KV_VALUES, id)[valueIndex] = value;
           }
         }
         if (values == Values::Nvfp4RoundTrip) {
@@ -876,14 +876,14 @@ Case makeCase(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout layo
         }
         if (layout.format == kv::Format::BFloat16)
           for (uint32_t dimension = 0; dimension < 256; ++dimension) {
-            data.pool.slab<uint16_t>(kLayer, SPLASH_KV_KEYS, id)[splash_kv_key_element(head, token % 32, dimension)] =
+            data.pool.slab<uint16_t>(kLayer, PLOUF_KV_KEYS, id)[plouf_kv_key_element(head, token % 32, dimension)] =
                 floatToBf16(keyRow[dimension]);
-            data.pool.slab<uint16_t>(kLayer, SPLASH_KV_VALUES, id)[data.pool.valueElement(head, token % 32, dimension)] =
+            data.pool.slab<uint16_t>(kLayer, PLOUF_KV_VALUES, id)[data.pool.valueElement(head, token % 32, dimension)] =
                 floatToBf16(valueRow[dimension]);
           }
         if (layout.format == kv::Format::Nvfp4)
-          for (const uint32_t tensor : {SPLASH_KV_KEYS, SPLASH_KV_VALUES})
-            test::nvfp4::storeRow(tensor == SPLASH_KV_KEYS ? keyRow : valueRow,
+          for (const uint32_t tensor : {PLOUF_KV_KEYS, PLOUF_KV_VALUES})
+            test::nvfp4::storeRow(tensor == PLOUF_KV_KEYS ? keyRow : valueRow,
                                   data.pool.row<uint8_t>(kLayer, tensor, id, head, token % 32),
                                   data.pool.row<uint8_t>(kLayer, tensor + 1, id, head, token % 32));
       }
@@ -929,7 +929,7 @@ Case makeCase(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout layo
 // split's worth of pages, so long histories give each its own split count, and
 // the lanes past them take those histories in turn, a page later each turn, so
 // that each lane's history is its own and one extent indexes a full batch's
-// pages (at most SPLASH_KV_PAGE_INDEX_MASK), as checkLanes attends them over
+// pages (at most PLOUF_KV_PAGE_INDEX_MASK), as checkLanes attends them over
 // one extent too.
 std::vector<Lane> lanesOf(uint32_t count, uint32_t rows, uint32_t history) {
   std::vector<Lane> lanes;
@@ -944,7 +944,7 @@ std::vector<Lane> lanesOf(uint32_t count, uint32_t rows, uint32_t history) {
 // row of a page, blocks only one row attends and pages no row attends, and
 // their own block; earlier rows attend causally.
 void setQsaMasks(Case &data) {
-  constexpr uint32_t kTopBlocks = 40, kBlockTokens = SPLASH_ATTENTION_BLOCK_TOKENS,
+  constexpr uint32_t kTopBlocks = 40, kBlockTokens = PLOUF_ATTENTION_BLOCK_TOKENS,
                      kPageBlocks = kv::kPageTokens / kBlockTokens;
   uint32_t visible = 0;
   for (uint32_t lane = 0; lane < data.lanes; ++lane)
@@ -1066,12 +1066,12 @@ std::vector<std::vector<std::byte>> expectedBf16Store(const Case &data) {
       for (uint32_t row = 0; row < data.rows[lane]; ++row) {
         const uint32_t token = data.stores[lane].committed_tokens + row;
         const uint32_t id = data.page(lane, token);
-        const auto *page = data.pool.slab<uint16_t>(kLayer, tensor ? SPLASH_KV_VALUES : SPLASH_KV_KEYS, id);
+        const auto *page = data.pool.slab<uint16_t>(kLayer, tensor ? PLOUF_KV_VALUES : PLOUF_KV_KEYS, id);
         const uint32_t extent = id / data.pool.extentPages();
         for (uint32_t head = 0; head < data.layout.kvHeads; ++head)
           for (uint32_t d = 0; d < 256; ++d) {
             const uint64_t element = tensor ? data.pool.valueElement(head, token % 32, d)
-                                            : splash_kv_key_element(head, token % 32, d);
+                                            : plouf_kv_key_element(head, token % 32, d);
             const auto offset =
                 reinterpret_cast<const std::byte *>(page + element) - data.pool.bytes(extent).data();
             const uint64_t input = tensor ? data.valueIndex(lane, head, row, d) : data.keyIndex(lane, head, row, d);
@@ -1117,7 +1117,7 @@ void checkBf16StoreEdges(metal::MetalBackend &backend) {
 }
 
 // The page table and layer a lane's attention reads its K/V through.
-using AttendedKv = std::pair<metal::MetalBuffer, SplashKvLayer>;
+using AttendedKv = std::pair<metal::MetalBuffer, PloufKvLayer>;
 
 // How a run attends: the plan's workspace (its tile splits), only each
 // lane's last tile (lastTiles), which outputs each lane's last row alone, as
@@ -1189,7 +1189,7 @@ std::vector<uint16_t> run(metal::MetalBackend &backend, Case &data, const Run &h
   ops::AttentionRows command = data.attentionRows();
   // The device lists the splits of a decode step of several dense lanes.
   const bool listed = plan.stepSplits().has_value();
-  if (listed) command.splits = allocate(backend, sizeof(SplashAttentionSplits));
+  if (listed) command.splits = allocate(backend, sizeof(PloufAttentionSplits));
   std::vector<ops::AttentionHistory> histories(data.lanes, {data.layer});
   std::vector<metal::MetalBuffer> tables = data.tables;
   if (how.testBounds) {
@@ -1211,7 +1211,7 @@ std::vector<uint16_t> run(metal::MetalBackend &backend, Case &data, const Run &h
     uint32_t visible = 0;
     for (uint32_t lane = 0; lane < data.lanes; ++lane)
       visible = std::max(visible, data.stores[lane].committed_tokens + data.rows[lane]);
-    const uint32_t stride = visible / SPLASH_ATTENTION_BLOCK_TOKENS + 1;
+    const uint32_t stride = visible / PLOUF_ATTENTION_BLOCK_TOKENS + 1;
     const metal::MetalBuffer masks = allocate(backend, data.mask.size() * sizeof(uint32_t));
     std::memcpy(masks.contents(), data.mask.data(), masks.sizeBytes());
     blocks = {allocate(backend, uint64_t{data.lists()} * stride * sizeof(uint32_t)),
@@ -1243,7 +1243,7 @@ std::vector<uint16_t> run(metal::MetalBackend &backend, Case &data, const Run &h
   require(how.stage || attention == first + (listed ? 2 : 1),
           "the case's store, and the splits the device lists, should encode a dispatch each before the attention");
   // Each planned dispatch runs as a dispatch per run of its sequences that
-  // read their layer in one placement (SplashAttentionParams::kv): a split and
+  // read their layer in one placement (PloufAttentionParams::kv): a split and
   // a reduce each, on the planned dispatch's partial slots.
   const auto &dispatches = graph.dispatches();
   size_t encoded = attention;
@@ -1254,7 +1254,7 @@ std::vector<uint16_t> run(metal::MetalBackend &backend, Case &data, const Run &h
     ops::AttentionPlan::Dispatch run{.first = first};
     for (uint32_t s = first; s < past; ++s) run.add(plan.chunkShare(plan.sequences()[s]));
     const auto params = [&](const metal::ComputeDispatch &dispatch) {
-      SplashAttentionChunkParams read;
+      PloufAttentionChunkParams read;
       require(dispatch.bytes.size() == 1 && dispatch.bytes[0].sizeBytes == sizeof(read) &&
                   dispatch.threadsPerThreadgroup.x == data.layout.headDimension,
               "a chunk's dispatch holds other parameters or threads than its kernels take");
@@ -1269,7 +1269,7 @@ std::vector<uint16_t> run(metal::MetalBackend &backend, Case &data, const Run &h
       uint32_t place = 0, slot = 0;
       for (uint32_t d = 0; d < run.sequences; ++d) {
         const uint32_t lane = first + d;
-        const SplashAttentionSequence &sequence = attention.sequence[d];
+        const PloufAttentionSequence &sequence = attention.sequence[d];
         const ops::AttentionPlan::Dispatch share = plan.chunkShare(plan.sequences()[lane]);
         require(sequence.committed_tokens == data.stores[lane].committed_tokens &&
                     sequence.row_bound == data.stores[lane].chunk_tokens && !sequence.layout_row &&
@@ -1317,7 +1317,7 @@ std::vector<uint16_t> run(metal::MetalBackend &backend, Case &data, const Run &h
     const uint32_t end = planned.first + planned.sequences;
     uint32_t slot = 0;
     for (uint32_t first = planned.first, past = first; first < end; first = past) {
-      const SplashKvLayer layer = histories[first].kv;
+      const PloufKvLayer layer = histories[first].kv;
       if (plan.chunk) {
         while (past < end && histories[past].kv.offset == layer.offset &&
                histories[past].kv.extent_pages == layer.extent_pages)
@@ -1355,7 +1355,7 @@ std::vector<uint16_t> run(metal::MetalBackend &backend, Case &data, const Run &h
         uint32_t tile = 0, next = slot;
         for (uint32_t s = 0; s < run.sequences; ++s) {
           const uint32_t lane = run.first + s, skipped = plan.sequences()[lane].firstTile * 8;
-          const SplashAttentionSequence &sequence = params.sequence[s];
+          const PloufAttentionSequence &sequence = params.sequence[s];
           require(sequence.committed_tokens == data.stores[lane].committed_tokens + skipped &&
                       sequence.row_bound == data.stores[lane].chunk_tokens - skipped &&
                       sequence.layout_row == skipped &&
@@ -1365,7 +1365,7 @@ std::vector<uint16_t> run(metal::MetalBackend &backend, Case &data, const Run &h
                       sequence.split_count == plan.sequences()[lane].splits && sequence.first_tile == tile &&
                       sequence.first_slot == next && sequence.block_stride == blocks.stride &&
                       sequence.block_list ==
-                          (blocks.stride ? data.firstList(lane) + plan.sequences()[lane].firstTile * SPLASH_SPARSE_PARTS : 0),
+                          (blocks.stride ? data.firstList(lane) + plan.sequences()[lane].firstTile * PLOUF_SPARSE_PARTS : 0),
                   "recorded attention ABI does not describe the actual plan");
           const uint32_t tiles = kv::attentionTiles(sequence.row_bound);
           require(std::all_of(params.tile_sequence + tile, params.tile_sequence + tile + tiles,
@@ -1378,7 +1378,7 @@ std::vector<uint16_t> run(metal::MetalBackend &backend, Case &data, const Run &h
         // A host lists the splits of its dense dispatch's tiles, each once for
         // each of their parts: every part's first, then the second of those
         // that take two, and so on.
-        SplashAttentionSplits splits;
+        PloufAttentionSplits splits;
         require(dispatch.bytes[1].sizeBytes == sizeof(splits), "a dense dispatch binds no list of splits");
         std::memcpy(&splits, dispatch.bytes[1].data, sizeof(splits));
         const uint32_t parts = denseTileParts(data.queryHeads, data.layout);
@@ -1580,7 +1580,7 @@ void checkPasses(metal::MetalBackend &backend, uint32_t heads, kv::Layout layout
 // A prefill that reads its history staged, as one whose history has pages
 // that hold only their index does (ops::PagedAttention::addStageLayer): the
 // pool table it stages from has every third page of the history
-// SPLASH_KV_PAGE_ABSENT, whose bytes the host copies into staging first, as
+// PLOUF_KV_PAGE_ABSENT, whose bytes the host copies into staging first, as
 // the SSD reads fill them; the history's other pages, and after the store the
 // chunk's own pages, are copied on the GPU; and the attention through the
 // staged table and layer gives the pool's bits. Staging holds one layer in
@@ -1604,19 +1604,19 @@ void checkStagedPrefill(metal::MetalBackend &backend, uint32_t heads, kv::Layout
     std::ranges::fill(staging.bytes(extent), std::byte{0xa5});
   std::vector<uint32_t> stagedPages(pages);
   for (uint32_t page = 0; page < pages; ++page) stagedPages[page] = staging.pageCount() - 1 - page;
-  const metal::MetalBuffer stagedTable = allocate(backend, pages * sizeof(SplashKvPage)),
-                           poolTable = allocate(backend, pages * sizeof(SplashKvPage));
+  const metal::MetalBuffer stagedTable = allocate(backend, pages * sizeof(PloufKvPage)),
+                           poolTable = allocate(backend, pages * sizeof(PloufKvPage));
   staging.writeTable(stagedPages, stagedTable);
   std::memcpy(poolTable.contents(), data.tables[0].contents(), poolTable.sizeBytes());
   data.pool.reachThrough(poolTable);
   for (uint32_t page = 0; page < chunkFirst; page += 3) {
-    static_cast<SplashKvPage *>(poolTable.contents())[page] = SPLASH_KV_PAGE_ABSENT;
+    static_cast<PloufKvPage *>(poolTable.contents())[page] = PLOUF_KV_PAGE_ABSENT;
     const auto from = data.pool.layerSpans(data.pages[0][page], kLayer);
     const auto to = staging.layerSpans(stagedPages[page], 0);
     for (size_t tensor = 0; tensor < from.size(); ++tensor) std::ranges::copy(from[tensor], to[tensor].begin());
   }
   const std::vector<uint16_t> output = run(backend, data, {.stage = [&](metal::CommandGraph &graph) {
-                                                             const SplashKvLayer layer = staging.layer(0);
+                                                             const PloufKvLayer layer = staging.layer(0);
                                                              if (chunkFirst)
                                                                ops::PagedAttention::addStageLayer(
                                                                    graph, data.layer, poolTable, layer, stagedTable, 0,
@@ -1647,10 +1647,10 @@ void checkStagedPrefill(metal::MetalBackend &backend, uint32_t heads, kv::Layout
 // blocks of its committed history moved to places of a cache of at least two
 // extents in shuffled order (moveBlock, which leaves other bits in the pool),
 // every third entry and the blocks the step writes left to the page table
-// (SPLASH_ATTENTION_PAGED), attend as the lists alone did before the move,
+// (PLOUF_ATTENTION_PAGED), attend as the lists alone did before the move,
 // bit for bit. Locations past a list's count name no page of the cache.
 void checkLocations(metal::MetalBackend &backend, uint32_t heads, kv::Layout layout) {
-  constexpr uint32_t kBlockTokens = SPLASH_ATTENTION_BLOCK_TOKENS, kPageBlocks = kv::kPageTokens / kBlockTokens;
+  constexpr uint32_t kBlockTokens = PLOUF_ATTENTION_BLOCK_TOKENS, kPageBlocks = kv::kPageTokens / kBlockTokens;
   auto data = makeCase(backend, heads, layout, lanesOf(3, kLaneRows, 1023));
   setQsaMasks(data);
   // A decode step's lanes alone read located blocks.
@@ -1668,13 +1668,13 @@ void checkLocations(metal::MetalBackend &backend, uint32_t heads, kv::Layout lay
     kv::Layout cacheLayout = layout;
     cacheLayout.attentionLayers = kLayer + 1;
     const uint32_t extentPages = data.pool.extentPages();
-    // Each lane's one tile reads a list a part (SPLASH_SPARSE_PARTS).
-    const uint32_t lists = data.lanes * SPLASH_SPARSE_PARTS;
+    // Each lane's one tile reads a list a part (PLOUF_SPARSE_PARTS).
+    const uint32_t lists = data.lanes * PLOUF_SPARSE_PARTS;
     const uint32_t pages = (std::accumulate(counts, counts + lists, 0U) + kPageBlocks - 1) / kPageBlocks;
     cache.emplace(backend, cacheLayout, extentPages, std::max(2U, (pages + extentPages - 1) / extentPages));
     std::vector<uint32_t> cachePages(cache->pageCount());
     std::iota(cachePages.begin(), cachePages.end(), 0U);
-    cacheTable = allocate(backend, cachePages.size() * sizeof(SplashKvPage));
+    cacheTable = allocate(backend, cachePages.size() * sizeof(PloufKvPage));
     cache->writeTable(cachePages, cacheTable);
     slots.resize(cachePages.size() * kPageBlocks);
     std::iota(slots.begin(), slots.end(), 0U);
@@ -1686,17 +1686,17 @@ void checkLocations(metal::MetalBackend &backend, uint32_t heads, kv::Layout lay
     // to the page table stays there for both.
     std::map<std::pair<uint32_t, uint32_t>, uint32_t> moved;
     for (uint32_t list = 0; list < lists; ++list)
-      for (uint32_t entry = 0, lane = list / SPLASH_SPARSE_PARTS; entry < counts[list]; ++entry) {
-        const uint32_t block = lists_[uint64_t{list} * blocks.stride + entry] >> SPLASH_ATTENTION_BLOCK_ROW_BITS;
+      for (uint32_t entry = 0, lane = list / PLOUF_SPARSE_PARTS; entry < counts[list]; ++entry) {
+        const uint32_t block = lists_[uint64_t{list} * blocks.stride + entry] >> PLOUF_ATTENTION_BLOCK_ROW_BITS;
         uint32_t &location = located[uint64_t{list} * blocks.stride + entry];
-        const auto [place, first] = moved.try_emplace({lane, block}, SPLASH_ATTENTION_PAGED);
+        const auto [place, first] = moved.try_emplace({lane, block}, PLOUF_ATTENTION_PAGED);
         if (first && entry % 3 != 0 && (block + 1) * kBlockTokens <= data.stores[lane].committed_tokens) {
           place->second = slots[placed++];
           moveBlock(cacheLayout, kLayer, data.pool, data.page(lane, block * kBlockTokens), block % kPageBlocks,
                     *cache, place->second / kPageBlocks, place->second % kPageBlocks);
         }
         location = place->second;
-        paged += location == SPLASH_ATTENTION_PAGED;
+        paged += location == PLOUF_ATTENTION_PAGED;
       }
     blocks.locations = locations;
     blocks.locationPages = cacheTable;
@@ -1715,7 +1715,7 @@ void checkLocations(metal::MetalBackend &backend, uint32_t heads, kv::Layout lay
 // their scale on an INT8 page), and its others a step or more later: whatever
 // its first tokens weigh in the output, it takes its reference from them.
 void checkLateRows(metal::MetalBackend &backend, uint32_t heads, kv::Layout layout) {
-  constexpr uint32_t kRows = 9, kHistory = 1023, kBlockTokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+  constexpr uint32_t kRows = 9, kHistory = 1023, kBlockTokens = PLOUF_ATTENTION_BLOCK_TOKENS;
   // More blocks than a step of the chunk's tile reads, and fewer than two.
   constexpr uint32_t kApart = 40;
   const std::array lane{Lane{kRows, kHistory, 0}};
@@ -1735,13 +1735,13 @@ void checkLateRows(metal::MetalBackend &backend, uint32_t heads, kv::Layout layo
       const uint32_t id = data.page(0, token), place = token % kv::kPageTokens;
       for (uint32_t head = 0; head < layout.kvHeads; ++head) {
         if (layout.format == kv::Format::Int8)
-          data.pool.slab<float>(kLayer, SPLASH_KV_VALUE_SCALES, id)[splash_kv_scale_element(head, place)] = 0.0f;
+          data.pool.slab<float>(kLayer, PLOUF_KV_VALUE_SCALES, id)[plouf_kv_scale_element(head, place)] = 0.0f;
         else if (layout.format == kv::Format::Nvfp4)
-          test::nvfp4::storeRow(std::array<float, 256>{}, data.pool.row<uint8_t>(kLayer, SPLASH_KV_VALUES, id, head, place),
-                                data.pool.row<uint8_t>(kLayer, SPLASH_KV_VALUE_SCALES, id, head, place));
+          test::nvfp4::storeRow(std::array<float, 256>{}, data.pool.row<uint8_t>(kLayer, PLOUF_KV_VALUES, id, head, place),
+                                data.pool.row<uint8_t>(kLayer, PLOUF_KV_VALUE_SCALES, id, head, place));
         else
           for (uint32_t dimension = 0; dimension < 256; ++dimension)
-            data.pool.slab<uint16_t>(kLayer, SPLASH_KV_VALUES, id)[data.pool.valueElement(head, place, dimension)] = 0;
+            data.pool.slab<uint16_t>(kLayer, PLOUF_KV_VALUES, id)[data.pool.valueElement(head, place, dimension)] = 0;
       }
     }
   }
@@ -1831,7 +1831,7 @@ void checkPackedLanes(metal::MetalBackend &backend, uint32_t heads, kv::Layout l
                    end = data.stores[lane].committed_tokens + data.stores[lane].chunk_tokens;
     for (uint32_t token = first; token < end; ++token)
       for (uint32_t head = 0; head < layout.kvHeads; ++head)
-        for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor)
+        for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor)
           for (std::byte *byte : data.pool.tokenBytes(kLayer, tensor, data.page(lane, token), head, token % kv::kPageTokens))
             visit(reinterpret_cast<uint8_t &>(*byte), token);
   };
@@ -1996,7 +1996,7 @@ void checkProjection(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layo
   for (uint32_t s = 0, first = 0; s < sequences.size(); first += sequences[s++].page_table_entries) {
     pageIds.emplace_back(sequences[s].page_table_entries);
     std::iota(pageIds.back().begin(), pageIds.back().end(), first);
-    tables.push_back(allocate(backend, uint64_t{sequences[s].page_table_entries} * sizeof(SplashKvPage)));
+    tables.push_back(allocate(backend, uint64_t{sequences[s].page_table_entries} * sizeof(PloufKvPage)));
     pool.writeTable(pageIds.back(), tables.back());
   }
   uint32_t state = 0x2545F491U + queryHeads + rows;
@@ -2015,9 +2015,9 @@ void checkProjection(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layo
   const ops::NormWeights queryNorm = test::makeNormWeights(backend, kDim, float32, weight);
   const ops::NormWeights keyNorm = test::makeNormWeights(backend, kDim, float32, weight);
   // The sequences' rows, each after the ones before it.
-  const metal::MetalBuffer layoutRows = allocate(backend, sequences.size() * sizeof(SplashLaneRows));
+  const metal::MetalBuffer layoutRows = allocate(backend, sequences.size() * sizeof(PloufLaneRows));
   for (uint32_t s = 0, first = 0; s < sequences.size(); first += held[s++])
-    static_cast<SplashLaneRows *>(layoutRows.contents())[s] = {first, held[s]};
+    static_cast<PloufLaneRows *>(layoutRows.contents())[s] = {first, held[s]};
   const auto addProjection = [&](metal::CommandGraph &graph, const ops::NormWeights &keyWeights) {
     ops::PagedAttention::addProjection(graph, packed, queryNorm, keyWeights, ropeCos, ropeSin, queries,
                                        pool.layer(0), ops::laneTable({tables}), sequences, {layoutRows, rows},
@@ -2033,9 +2033,9 @@ void checkProjection(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layo
   const auto element = [&](size_t s, uint32_t token, uint32_t tensor, uint32_t head, uint32_t d) -> const std::byte * {
     const uint32_t id = pageIds[s][token / 32], slot = token % 32;
     const auto *page = pool.slab<std::byte>(0, tensor, id);
-    if (tensor == SPLASH_KV_KEY_SCALES || tensor == SPLASH_KV_VALUE_SCALES)
-      return page + splash_kv_scale_element(head, slot) * sizeof(float);
-    const uint64_t index = tensor == SPLASH_KV_KEYS ? splash_kv_key_element(head, slot, d) : pool.valueElement(head, slot, d);
+    if (tensor == PLOUF_KV_KEY_SCALES || tensor == PLOUF_KV_VALUE_SCALES)
+      return page + plouf_kv_scale_element(head, slot) * sizeof(float);
+    const uint64_t index = tensor == PLOUF_KV_KEYS ? plouf_kv_key_element(head, slot, d) : pool.valueElement(head, slot, d);
     return page + index * (int8 ? 1 : 2);
   };
   // A token's row of a tensor of NVFP4 pages: its codes or scales.
@@ -2046,7 +2046,7 @@ void checkProjection(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layo
     if (nvfp4) return test::nvfp4::loadValue(nvfp4Row(s, token, tensor, head), nvfp4Row(s, token, tensor + 1, head), d);
     const std::byte *at = element(s, token, tensor, head, d);
     if (int8) {
-      const std::byte *scale = element(s, token, tensor == SPLASH_KV_KEYS ? SPLASH_KV_KEY_SCALES : SPLASH_KV_VALUE_SCALES,
+      const std::byte *scale = element(s, token, tensor == PLOUF_KV_KEYS ? PLOUF_KV_KEY_SCALES : PLOUF_KV_VALUE_SCALES,
                                        head, 0);
       float factor = 0;
       std::memcpy(&factor, scale, sizeof(factor));
@@ -2065,7 +2065,7 @@ void checkProjection(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layo
     for (uint32_t row = held[index]; row < sequence.chunk_tokens; ++row)
       for (uint32_t head = 0; head < kvHeads; ++head) {
         const uint32_t token = sequence.committed_tokens + row;
-        for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor)
+        for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor)
           for (const std::byte *byte : pool.tokenBytes(0, tensor, pageIds[index][token / 32], head, token % 32))
             require(*byte == kPageFill, "the attention prepare stored a key, value or scale past its sequence's rows");
         for (uint32_t local = 0; local < group; ++local)
@@ -2127,17 +2127,17 @@ void checkProjection(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layo
           std::array<uint8_t, kDim / 2> codes{};
           std::array<uint8_t, kDim / test::nvfp4::kBlock> scales{};
           test::nvfp4::storeRow(values, codes.data(), scales.data());
-          require(std::equal(codes.begin(), codes.end(), nvfp4Row(index, token, SPLASH_KV_VALUES, h)) &&
-                      std::equal(scales.begin(), scales.end(), nvfp4Row(index, token, SPLASH_KV_VALUE_SCALES, h)),
+          require(std::equal(codes.begin(), codes.end(), nvfp4Row(index, token, PLOUF_KV_VALUES, h)) &&
+                      std::equal(scales.begin(), scales.end(), nvfp4Row(index, token, PLOUF_KV_VALUE_SCALES, h)),
                   "attention prepare NVFP4 values are not their blocks' codes and scales");
           for (uint32_t block = 0; block < keyBlockScales.size(); ++block)
-            keyBlockScales[block] = test::nvfp4::scaleOf(nvfp4Row(index, token, SPLASH_KV_KEY_SCALES, h)[block]);
+            keyBlockScales[block] = test::nvfp4::scaleOf(nvfp4Row(index, token, PLOUF_KV_KEY_SCALES, h)[block]);
         }
         if (int8) {
           float factor = 0;
-          std::memcpy(&factor, element(index, token, SPLASH_KV_KEY_SCALES, h, 0), sizeof(factor));
+          std::memcpy(&factor, element(index, token, PLOUF_KV_KEY_SCALES, h, 0), sizeof(factor));
           keyScale = factor;
-          std::memcpy(&factor, element(index, token, SPLASH_KV_VALUE_SCALES, h, 0), sizeof(factor));
+          std::memcpy(&factor, element(index, token, PLOUF_KV_VALUE_SCALES, h, 0), sizeof(factor));
           valueScale = factor;
           require(keyScale <= keyMaximum / 127 * (1 + 1e-6) && keyScale > 0,
                   "attention prepare key scale exceeds the largest key over 127");
@@ -2145,7 +2145,7 @@ void checkProjection(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layo
                   "attention prepare value scale is not the largest value over 127");
         }
         for (uint32_t d = 0; d < kDim; ++d) {
-          const double key = stored(index, token, SPLASH_KV_KEYS, h, d);
+          const double key = stored(index, token, PLOUF_KV_KEYS, h, d);
           if (nvfp4) {
             require(std::fabs(key - reference[d]) <= bound[d] + keyBlockScales[d / test::nvfp4::kBlock],
                     "attention prepare NVFP4 key differs from the fp64 reference by more than its half step");
@@ -2153,7 +2153,7 @@ void checkProjection(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layo
           }
           if (d >= 2 * kPairs && !int8) {
             uint16_t bits = 0;
-            std::memcpy(&bits, element(index, token, SPLASH_KV_KEYS, h, d), sizeof(bits));
+            std::memcpy(&bits, element(index, token, PLOUF_KV_KEYS, h, d), sizeof(bits));
             require(test::roundedOnceToBf16(bits, normalized[d]), "attention prepare key norm differs from the fp64 reference");
           } else {
             require(std::fabs(key - reference[d]) <= bound[d] + 0.51 * keyScale,
@@ -2162,12 +2162,12 @@ void checkProjection(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layo
           const uint16_t valueBits = source[kvHeads * kDim + d];
           if (int8) {
             const double expected = valueScale ? double(bf16ToFloat(valueBits)) / valueScale : 0;
-            require(std::fabs(stored(index, token, SPLASH_KV_VALUES, h, d) / (valueScale ? valueScale : 1) -
+            require(std::fabs(stored(index, token, PLOUF_KV_VALUES, h, d) / (valueScale ? valueScale : 1) -
                               std::nearbyint(expected)) <= 1,
                     "attention prepare value code is not the value's over its scale");
           } else {
             uint16_t bits = 0;
-            std::memcpy(&bits, element(index, token, SPLASH_KV_VALUES, h, d), sizeof(bits));
+            std::memcpy(&bits, element(index, token, PLOUF_KV_VALUES, h, d), sizeof(bits));
             require(bits == valueBits, "attention prepare value copy differs");
           }
         }
@@ -2212,7 +2212,7 @@ void bufferExtents(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout
   const auto staged = [&](uint32_t reach, uint64_t width) { return (lastStage + (kvHeads - 1) * 32 + reach) * width * 2; };
   const auto gateRows = [&](uint64_t count) { return ((count - 1) * packedWidth + uint64_t{queryHeads} * 2 * dimension) * 2; };
   const auto pageTable = [](const kv::ChunkedPrefillParams &chunk) {
-    return uint64_t{(chunk.committed_tokens + chunk.chunk_tokens + 31) / 32} * sizeof(SplashKvPage);
+    return uint64_t{(chunk.committed_tokens + chunk.chunk_tokens + 31) / 32} * sizeof(PloufKvPage);
   };
   // F32 norms, a GGUF's, which every geometry's projection kernels take.
   const ops::NormWeights queryNorm{allocate(backend, dimension * 4), true}, keyNorm{allocate(backend, dimension * 4), true};
@@ -2223,14 +2223,14 @@ void bufferExtents(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout
   const ops::LaneTable tables = ops::laneTable(
       {std::array{allocate(backend, pageTable(sequences[0])), allocate(backend, pageTable(sequences[1]))}});
   // The sequences' rows of the command: 37 from row 0, 8 from row 37.
-  const auto layoutOf = [&](std::initializer_list<SplashLaneRows> entries) {
-    const metal::MetalBuffer buffer = allocate(backend, entries.size() * sizeof(SplashLaneRows));
-    std::copy(entries.begin(), entries.end(), static_cast<SplashLaneRows *>(buffer.contents()));
+  const auto layoutOf = [&](std::initializer_list<PloufLaneRows> entries) {
+    const metal::MetalBuffer buffer = allocate(backend, entries.size() * sizeof(PloufLaneRows));
+    std::copy(entries.begin(), entries.end(), static_cast<PloufLaneRows *>(buffer.contents()));
     return buffer;
   };
   const metal::MetalBuffer laneRows = layoutOf({{0, 37}, {37, 8}});
   const ops::AttentionRows command{laneRows, rows};
-  constexpr uint64_t layoutBytes = 2 * sizeof(SplashLaneRows);
+  constexpr uint64_t layoutBytes = 2 * sizeof(PloufLaneRows);
   for (const bool key : {false, true})
     test::requireExtent(backend, (key ? keyNorm : queryNorm).buffer, dimension * 4, 4, "norm weight",
                         [&](metal::CommandGraph &graph, const metal::MetalBuffer &view) {
@@ -2244,9 +2244,9 @@ void bufferExtents(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout
                                {1, uint64_t{rows} * 32 * 4, 4, "attention RoPE cosine"},
                                {2, uint64_t{rows} * 32 * 4, 4, "attention RoPE sine"},
                                {3, staged(8, queryWidth), 2, "attention query"},
-                               {4, pageTable(sequences[0]), sizeof(SplashKvPage), "page table"},
-                               {5, pageTable(sequences[1]), sizeof(SplashKvPage), "page table"},
-                               {6, layoutBytes, sizeof(SplashLaneRows), "attention layout"}},
+                               {4, pageTable(sequences[0]), sizeof(PloufKvPage), "page table"},
+                               {5, pageTable(sequences[1]), sizeof(PloufKvPage), "page table"},
+                               {6, layoutBytes, sizeof(PloufLaneRows), "attention layout"}},
                        [&](metal::CommandGraph &graph, const Buffers &b) {
                          ops::PagedAttention::addProjection(graph, b[0], queryNorm, keyNorm, b[1], b[2], b[3],
                                                             {}, ops::laneTable({std::span(b).subspan(4, 2)}),
@@ -2270,9 +2270,9 @@ void bufferExtents(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout
                        Extents{{0, staged(reach(8), queryWidth), 2, "attention query"},
                                {1, plan.workspace().partialsBytes, 4, "attention partials"},
                                {2, plan.workspace().statisticsBytes, 4, "attention statistics"},
-                               {3, pageTable(sequences[0]), sizeof(SplashKvPage), "page table"},
-                               {4, pageTable(sequences[1]), sizeof(SplashKvPage), "page table"},
-                               {5, layoutBytes, sizeof(SplashLaneRows), "attention layout"},
+                               {3, pageTable(sequences[0]), sizeof(PloufKvPage), "page table"},
+                               {4, pageTable(sequences[1]), sizeof(PloufKvPage), "page table"},
+                               {5, layoutBytes, sizeof(PloufLaneRows), "attention layout"},
                                {6, gateRows(rows), 2, "attention gate"},
                                {7, uint64_t{rows} * width * 2, 2, "attention hidden"}},
                        [&](metal::CommandGraph &graph, const Buffers &b) {
@@ -2323,15 +2323,15 @@ void bufferExtents(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout
     // The splits the device lists of a dense step, which its list's dispatch
     // writes and each layer's reads.
     if (lanePlan.stepSplits()) {
-      laneExtents.push_back({6, sizeof(SplashAttentionSplits), 4, "attention splits"});
+      laneExtents.push_back({6, sizeof(PloufAttentionSplits), 4, "attention splits"});
       test::requireExtents(backend,
-                           Extents{{0, lanes.size() * sizeof(SplashLaneRows), 4, "attention layout"},
-                                   {1, sizeof(SplashAttentionSplits), 4, "attention splits"}},
+                           Extents{{0, lanes.size() * sizeof(PloufLaneRows), 4, "attention layout"},
+                                   {1, sizeof(PloufAttentionSplits), 4, "attention splits"}},
                            [&](metal::CommandGraph &graph, const Buffers &b) {
                              ops::PagedAttention::addStepSplits(graph, lanePlan, {b[0], 24, {}, b[1]});
                            });
     }
-    const metal::MetalBuffer list = allocate(backend, sizeof(SplashAttentionSplits));
+    const metal::MetalBuffer list = allocate(backend, sizeof(PloufAttentionSplits));
     for (const uint32_t past : {0U, 25U})
       rejects([&] {
         metal::CommandGraph graph;
@@ -2376,13 +2376,13 @@ void bufferExtents(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layout
 // entries, and a stage of no pages is refused.
 void stageEncoding(metal::MetalBackend &backend) {
   constexpr uint32_t firstPage = 5, pages = 7;
-  constexpr SplashKvLayer pool{256, 1u << 20}, staged{256, 0};
+  constexpr PloufKvLayer pool{256, 1u << 20}, staged{256, 0};
   for (const kv::FormatFacts &facts : kv::kFormatFacts) {
     const kv::Layout layout{.attentionLayers = 12, .kvHeads = 2, .headDimension = 256, .format = facts.format,
                             .valuesTokenMajor = true};
     if (!layout.valid()) continue;
-    const metal::MetalBuffer poolTable = test::sharedBuffer(backend, (firstPage + pages) * sizeof(SplashKvPage)),
-                             stagedTable = test::sharedBuffer(backend, (firstPage + pages) * sizeof(SplashKvPage));
+    const metal::MetalBuffer poolTable = test::sharedBuffer(backend, (firstPage + pages) * sizeof(PloufKvPage)),
+                             stagedTable = test::sharedBuffer(backend, (firstPage + pages) * sizeof(PloufKvPage));
     metal::CommandGraph graph;
     ops::PagedAttention::addStageLayer(graph, pool, poolTable, staged, stagedTable, firstPage, pages, layout);
     require(graph.dispatches().size() == 1, "a stage encoded other than one dispatch");
@@ -2391,20 +2391,20 @@ void stageEncoding(metal::MetalBackend &backend) {
                 stage.threadgroups.y == 1 && stage.threadgroups.z == 1 && stage.buffers.size() == 2 &&
                 stage.buffers[0].buffer.sameView(poolTable) && stage.buffers[1].buffer.sameView(stagedTable) &&
                 stage.bytes.size() == 1 && stage.bytes[0].index == 2 &&
-                stage.bytes[0].sizeBytes == sizeof(SplashKvStageParams),
+                stage.bytes[0].sizeBytes == sizeof(PloufKvStageParams),
             "a stage's dispatch does not take a threadgroup a page and both tables before its parameters");
-    SplashKvStageParams params;
+    PloufKvStageParams params;
     std::memcpy(&params, stage.bytes[0].data, sizeof(params));
     require(params.pool.extent_pages == pool.extent_pages && params.pool.offset == pool.offset &&
                 params.staged.extent_pages == staged.extent_pages && params.staged.offset == staged.offset &&
                 params.first_page == firstPage && params.data_bytes == layout.dataBytesPerLayerPage() &&
                 params.scale_bytes == layout.scaleBytesPerLayerPage(),
             "a stage's parameters do not place its layers, its first page and its tensors' bytes");
-    const uint64_t tableBytes = (firstPage + pages) * sizeof(SplashKvPage);
+    const uint64_t tableBytes = (firstPage + pages) * sizeof(PloufKvPage);
     test::requireExtents(backend,
                          std::initializer_list<test::BufferExtent>{
-                             {0, tableBytes, sizeof(SplashKvPage), "KV stage pool table"},
-                             {1, tableBytes, sizeof(SplashKvPage), "KV stage staged table"}},
+                             {0, tableBytes, sizeof(PloufKvPage), "KV stage pool table"},
+                             {1, tableBytes, sizeof(PloufKvPage), "KV stage staged table"}},
                          [&](metal::CommandGraph &encoded, const std::vector<metal::MetalBuffer> &b) {
                            ops::PagedAttention::addStageLayer(encoded, pool, b[0], staged, b[1], firstPage, pages,
                                                               layout);
@@ -2455,15 +2455,15 @@ void attentionBlocks(metal::MetalBackend &backend) {
   const auto buffer = [&](uint64_t bytes) { return test::sharedBuffer(backend, bytes); };
   // Staging for every sequence's rows of every head of the widest group.
   const metal::MetalBuffer staging = buffer(uint64_t{dense.kvHeads} * (64 + 32 + 32) * 12 * 256 * 2),
-                           table = buffer(64 * sizeof(SplashKvPage)), laneRows = buffer(3 * sizeof(SplashLaneRows));
+                           table = buffer(64 * sizeof(PloufKvPage)), laneRows = buffer(3 * sizeof(PloufLaneRows));
   const ops::LaneTable tables = ops::laneTable({std::array{table, table, table}});
   // The out-projection's rows and the packed rows' gates of the widest
   // geometry's 53 rows.
   const metal::MetalBuffer hidden = buffer(uint64_t{53} * 24 * 256 * 2),
                            packed = buffer(uint64_t{53} * (2 * 24 + 2 * 2) * 256 * 2);
   for (uint32_t s = 0, row = 0; s < sequences.size(); row += sequences[s++].chunk_tokens)
-    static_cast<SplashLaneRows *>(laneRows.contents())[s] = {row, sequences[s].chunk_tokens};
-  const uint32_t lists = first + tiles * SPLASH_SPARSE_PARTS;
+    static_cast<PloufLaneRows *>(laneRows.contents())[s] = {row, sequences[s].chunk_tokens};
+  const uint32_t lists = first + tiles * PLOUF_SPARSE_PARTS;
   const metal::MetalBuffer listBuffer = buffer(uint64_t{lists} * entries * 4), counts = buffer(lists * 4);
   // Locations of every list the dispatches read, and a page table for them.
   const metal::MetalBuffer locations = buffer(uint64_t{lists} * entries * 4), locationPages = buffer(64);
@@ -2500,7 +2500,7 @@ void attentionBlocks(metal::MetalBackend &backend) {
       rejects([&] {
         (void)ops::PagedAttention::addAttention(refused, plan, staging, partials, statistics, sequences, tables,
                                                 std::array<ops::AttentionHistory, 3>{},
-                                                {laneRows, 37 + 8 + 8, buffer((37 + 8 + 8) * sizeof(SplashTreeRow))},
+                                                {laneRows, 37 + 8 + 8, buffer((37 + 8 + 8) * sizeof(PloufTreeRow))},
                                                 {packed, hidden});
       }, "attention tree rows take whole blocks", "a prompt chunk's plan took tree rows");
       require(refused.empty(), "refused block lists or tree rows encoded a dispatch");
@@ -2587,10 +2587,10 @@ void attentionBlocks(metal::MetalBackend &backend) {
     const std::array treeLanes{sequences[1], sequences[2]};
     const auto treePlan = planOf(treeLanes, ops::StepKind::Decode, queryHeads, layout, kBf16,
                                  4 * ops::kAttentionSequenceSplits, kApple10On32Cores);
-    const metal::MetalBuffer treeRows = buffer(16 * sizeof(SplashTreeRow)), rowMasks = buffer(16 * 4),
-                             treeLayout = buffer(2 * sizeof(SplashLaneRows));
-    static_cast<SplashLaneRows *>(treeLayout.contents())[0] = {0, 8};
-    static_cast<SplashLaneRows *>(treeLayout.contents())[1] = {8, 8};
+    const metal::MetalBuffer treeRows = buffer(16 * sizeof(PloufTreeRow)), rowMasks = buffer(16 * 4),
+                             treeLayout = buffer(2 * sizeof(PloufLaneRows));
+    static_cast<PloufLaneRows *>(treeLayout.contents())[0] = {0, 8};
+    static_cast<PloufLaneRows *>(treeLayout.contents())[1] = {8, 8};
     const auto attendTree = [&](metal::CommandGraph &graph, ops::AttentionBlocks blocks) {
       std::array<ops::AttentionHistory, 2> histories{};
       for (uint32_t s = 0; s < 2; ++s) {
@@ -2613,15 +2613,15 @@ void attentionBlocks(metal::MetalBackend &backend) {
     rejects([&] { attendTree(unmasked, {listBuffer, counts, entries, first}); },
             "attention row masks buffer holds 0 bytes, needs 64", "tree rows took lists without row masks");
     require(unmasked.empty(), "tree rows' lists without row masks encoded a dispatch");
-    test::requireExtent(backend, listBuffer, uint64_t{first + tiles * SPLASH_SPARSE_PARTS} * entries * 4, 4, "attention block lists",
+    test::requireExtent(backend, listBuffer, uint64_t{first + tiles * PLOUF_SPARSE_PARTS} * entries * 4, 4, "attention block lists",
                         [&](metal::CommandGraph &graph, const metal::MetalBuffer &view) {
                           attend(graph, {view, counts, entries, first});
                         });
-    test::requireExtent(backend, counts, uint64_t{first + tiles * SPLASH_SPARSE_PARTS} * 4, 4, "attention block list counts",
+    test::requireExtent(backend, counts, uint64_t{first + tiles * PLOUF_SPARSE_PARTS} * 4, 4, "attention block list counts",
                         [&](metal::CommandGraph &graph, const metal::MetalBuffer &view) {
                           attend(graph, {listBuffer, view, entries, first});
                         });
-    test::requireExtent(backend, locations, uint64_t{first + tiles * SPLASH_SPARSE_PARTS} * entries * 4, 4, "attention block locations",
+    test::requireExtent(backend, locations, uint64_t{first + tiles * PLOUF_SPARSE_PARTS} * entries * 4, 4, "attention block locations",
                         [&](metal::CommandGraph &graph, const metal::MetalBuffer &view) {
                           attend(graph, {listBuffer, counts, entries, first, view, locationPages});
                         });
@@ -2639,7 +2639,7 @@ void attentionBlocks(metal::MetalBackend &backend) {
 // decode lane's under the step's lane cap or a last tile's part past its
 // bound, is empty, whatever its count held.
 void blockListsMatchMasks(metal::MetalBackend &backend) {
-  constexpr uint32_t rowBits = SPLASH_ATTENTION_BLOCK_ROW_BITS, blockTokens = SPLASH_ATTENTION_BLOCK_TOKENS;
+  constexpr uint32_t rowBits = PLOUF_ATTENTION_BLOCK_ROW_BITS, blockTokens = PLOUF_ATTENTION_BLOCK_TOKENS;
   constexpr uint32_t listRows = kv::kAttentionListRows;
   // The dispatch's lists start past list `first`.
   constexpr uint32_t first = 2;
@@ -2659,12 +2659,12 @@ void blockListsMatchMasks(metal::MetalBackend &backend) {
                  Case{4096, {{0, 70, 9000}, {70, 5, 0}}}, Case{5, {{0, 8, 4096}}}, Case{4104, {{0, 8, 1'009'992}}}}) {
     uint32_t maskRows = 0, words = 0, lists = 0;
     std::vector<ops::BlockListRows> sequences;
-    const metal::MetalBuffer laneRows = buffer(c.rows.size() * sizeof(SplashLaneRows));
+    const metal::MetalBuffer laneRows = buffer(c.rows.size() * sizeof(PloufLaneRows));
     for (uint32_t s = 0; s < c.rows.size(); ++s) {
       const Rows &rows = c.rows[s];
       maskRows = std::max(maskRows, rows.maskRow + rows.rows);
       words = std::max(words, (rows.firstPosition + rows.rows) / blockTokens / 32 + 3);
-      static_cast<SplashLaneRows *>(laneRows.contents())[s] = {rows.maskRow, rows.rows};
+      static_cast<PloufLaneRows *>(laneRows.contents())[s] = {rows.maskRow, rows.rows};
       sequences.push_back({s, rows.rows, rows.firstPosition, lists});
       lists += kv::attentionLists(rows.rows);
     }
@@ -2725,7 +2725,7 @@ void blockListsMatchMasks(metal::MetalBackend &backend) {
                         [&](metal::CommandGraph &encoded, const metal::MetalBuffer &view) {
                           ops::PagedAttention::addBlockLists(encoded, view, words, sequences, command, blocks);
                         });
-    test::requireExtent(backend, laneRows, c.rows.size() * sizeof(SplashLaneRows), sizeof(SplashLaneRows),
+    test::requireExtent(backend, laneRows, c.rows.size() * sizeof(PloufLaneRows), sizeof(PloufLaneRows),
                         "attention layout", [&](metal::CommandGraph &encoded, const metal::MetalBuffer &view) {
                           ops::PagedAttention::addBlockLists(encoded, mask, words, sequences,
                                                              {view, command.rows}, blocks);
@@ -2737,9 +2737,9 @@ void blockListsMatchMasks(metal::MetalBackend &backend) {
     // bound too, go from no list's counts to zero, and their entries stay
     // unwritten.
     constexpr uint32_t stride = 64, words = 1;
-    const metal::MetalBuffer laneRows = buffer(sizeof(SplashLaneRows)), mask = buffer(uint64_t{5} * words * 4),
+    const metal::MetalBuffer laneRows = buffer(sizeof(PloufLaneRows)), mask = buffer(uint64_t{5} * words * 4),
                              listBuffer = buffer(uint64_t{4} * stride * 4), counts = buffer(4 * 4);
-    *static_cast<SplashLaneRows *>(laneRows.contents()) = {0, 5};
+    *static_cast<PloufLaneRows *>(laneRows.contents()) = {0, 5};
     std::memset(mask.contents(), 0, mask.sizeBytes());
     for (uint32_t row = 0; row < 5; ++row) static_cast<uint32_t *>(mask.contents())[row * words] = 1U << row;
     std::memset(listBuffer.contents(), 0xff, listBuffer.sizeBytes());
@@ -2757,7 +2757,7 @@ void blockListsMatchMasks(metal::MetalBackend &backend) {
   const metal::MetalBuffer any = buffer(4096);
   const ops::BlockListRows rows{0, 8, 0, 0};
   const std::vector<ops::BlockListRows> one{rows}, none, empty{{0, 0, 0, 0}},
-      tooMany(SPLASH_MAXIMUM_BATCH_WIDTH + 1, rows);
+      tooMany(PLOUF_MAXIMUM_BATCH_WIDTH + 1, rows);
   metal::CommandGraph invalid;
   for (const auto &[sequences, words, stride] :
        {std::tuple{&none, 1U, 8U}, std::tuple{&tooMany, 1U, 8U}, std::tuple{&empty, 1U, 8U}, std::tuple{&one, 0U, 8U},
@@ -2781,20 +2781,20 @@ void ropeExtents(metal::MetalBackend &backend) {
                        std::initializer_list<test::BufferExtent>{
                            {0, rows.target_rows * 3 * 4, 4, "target RoPE position"},
                            {1, rows.draft_rows * 4, 4, "draft RoPE position"},
-                           {2, SPLASH_TARGET_ROPE_PAIRS * 4, 4, "target inverse frequency"},
-                           {3, SPLASH_DRAFT_ROPE_PAIRS * 4, 4, "draft inverse frequency"},
-                           {4, rows.target_rows * SPLASH_TARGET_ROPE_PAIRS * 4, 4, "target RoPE cosine"},
-                           {5, rows.target_rows * SPLASH_TARGET_ROPE_PAIRS * 4, 4, "target RoPE sine"},
-                           {6, rows.draft_rows * SPLASH_DRAFT_ROPE_PAIRS * 4, 4, "draft RoPE cosine"},
-                           {7, rows.draft_rows * SPLASH_DRAFT_ROPE_PAIRS * 4, 4, "draft RoPE sine"}},
+                           {2, PLOUF_TARGET_ROPE_PAIRS * 4, 4, "target inverse frequency"},
+                           {3, PLOUF_DRAFT_ROPE_PAIRS * 4, 4, "draft inverse frequency"},
+                           {4, rows.target_rows * PLOUF_TARGET_ROPE_PAIRS * 4, 4, "target RoPE cosine"},
+                           {5, rows.target_rows * PLOUF_TARGET_ROPE_PAIRS * 4, 4, "target RoPE sine"},
+                           {6, rows.draft_rows * PLOUF_DRAFT_ROPE_PAIRS * 4, 4, "draft RoPE cosine"},
+                           {7, rows.draft_rows * PLOUF_DRAFT_ROPE_PAIRS * 4, 4, "draft RoPE sine"}},
                        [&](metal::CommandGraph &graph, const std::vector<metal::MetalBuffer> &b) {
                          ops::RoPE::addTables(graph, b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], rows, 2048);
                        });
   test::requireExtents(backend,
                        std::initializer_list<test::BufferExtent>{
-                           {0, SPLASH_DRAFT_ROPE_PAIRS * 4, 4, "draft inverse frequency"},
-                           {1, rows.draft_rows * SPLASH_DRAFT_ROPE_PAIRS * 4, 4, "draft RoPE cosine"},
-                           {2, rows.draft_rows * SPLASH_DRAFT_ROPE_PAIRS * 4, 4, "draft RoPE sine"}},
+                           {0, PLOUF_DRAFT_ROPE_PAIRS * 4, 4, "draft inverse frequency"},
+                           {1, rows.draft_rows * PLOUF_DRAFT_ROPE_PAIRS * 4, 4, "draft RoPE cosine"},
+                           {2, rows.draft_rows * PLOUF_DRAFT_ROPE_PAIRS * 4, 4, "draft RoPE sine"}},
                        [&](metal::CommandGraph &graph, const std::vector<metal::MetalBuffer> &b) {
                          ops::RoPE::addDraftRangeTables(graph, b[0], b[1], b[2], rows.draft_rows, 6130, 2048);
                        });
@@ -2806,23 +2806,23 @@ void ropeExtents(metal::MetalBackend &backend) {
 void ropeRangeMatchesPositions(metal::MetalBackend &backend) {
   const auto buffer = [&](uint64_t bytes) { return test::sharedBuffer(backend, bytes); };
   constexpr uint32_t kMaximumRows = 2048;
-  const metal::MetalBuffer inverse = buffer(SPLASH_DRAFT_ROPE_PAIRS * 4);
+  const metal::MetalBuffer inverse = buffer(PLOUF_DRAFT_ROPE_PAIRS * 4);
   auto *frequencies = static_cast<float *>(inverse.contents());
-  for (uint32_t pair = 0; pair < SPLASH_DRAFT_ROPE_PAIRS; ++pair)
-    frequencies[pair] = std::pow(1.0e6F, -float(pair) / SPLASH_DRAFT_ROPE_PAIRS);
+  for (uint32_t pair = 0; pair < PLOUF_DRAFT_ROPE_PAIRS; ++pair)
+    frequencies[pair] = std::pow(1.0e6F, -float(pair) / PLOUF_DRAFT_ROPE_PAIRS);
   for (const auto [rows, start] : {std::pair{37U, 6130U}, std::pair{kMaximumRows, 260000U}}) {
     const metal::MetalBuffer targetPositions = buffer(3 * 4), draftPositions = buffer(rows * 4);
     std::memset(targetPositions.contents(), 0, 3 * 4);
     for (uint32_t row = 0; row < rows; ++row)
       static_cast<uint32_t *>(draftPositions.contents())[row] = start + row;
-    const metal::MetalBuffer targetTable = buffer(SPLASH_TARGET_ROPE_PAIRS * 4);
-    const uint64_t tableBytes = uint64_t{rows} * SPLASH_DRAFT_ROPE_PAIRS * 4;
+    const metal::MetalBuffer targetTable = buffer(PLOUF_TARGET_ROPE_PAIRS * 4);
+    const uint64_t tableBytes = uint64_t{rows} * PLOUF_DRAFT_ROPE_PAIRS * 4;
     const metal::MetalBuffer cosine = buffer(tableBytes), sine = buffer(tableBytes);
     const metal::MetalBuffer rangeCosine = buffer(tableBytes), rangeSine = buffer(tableBytes);
     metal::CommandGraph graph;
     ops::RoPE::addTables(graph, targetPositions, draftPositions,
-                         buffer(SPLASH_TARGET_ROPE_PAIRS * 4), inverse, targetTable,
-                         buffer(SPLASH_TARGET_ROPE_PAIRS * 4), cosine, sine, {1, rows, 1.0F}, kMaximumRows);
+                         buffer(PLOUF_TARGET_ROPE_PAIRS * 4), inverse, targetTable,
+                         buffer(PLOUF_TARGET_ROPE_PAIRS * 4), cosine, sine, {1, rows, 1.0F}, kMaximumRows);
     ops::RoPE::addDraftRangeTables(graph, inverse, rangeCosine, rangeSine, rows, start, kMaximumRows);
     static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
     require(std::memcmp(cosine.contents(), rangeCosine.contents(), tableBytes) == 0 &&
@@ -2846,7 +2846,7 @@ void ropeRangeMatchesPositions(metal::MetalBackend &backend) {
 // ceiling, where the angles are largest, with and without YaRN's frequencies.
 void ropeTargetScaling(metal::MetalBackend &backend) {
   const auto buffer = [&](uint64_t bytes) { return test::sharedBuffer(backend, bytes); };
-  constexpr uint32_t kPairs = SPLASH_TARGET_ROPE_PAIRS, kMaximumRows = 2048;
+  constexpr uint32_t kPairs = PLOUF_TARGET_ROPE_PAIRS, kMaximumRows = 2048;
   constexpr uint32_t kLast = kv::kMaximumLogicalTokens - 1;
   const std::vector<std::array<uint32_t, 3>> positions{
       {0, 0, 0}, {1, 1, 1}, {4097, 4097, 4097}, {262143, 262143, 262143}, {262144, 262144, 262144},
@@ -2854,7 +2854,7 @@ void ropeTargetScaling(metal::MetalBackend &backend) {
   const auto rows = static_cast<uint32_t>(positions.size());
   const metal::MetalBuffer targetPositions = buffer(rows * 3 * 4);
   std::memcpy(targetPositions.contents(), positions.data(), rows * 3 * 4);
-  const metal::MetalBuffer inverse = buffer(kPairs * 4), draft = buffer(SPLASH_DRAFT_ROPE_PAIRS * 4);
+  const metal::MetalBuffer inverse = buffer(kPairs * 4), draft = buffer(PLOUF_DRAFT_ROPE_PAIRS * 4);
   const uint64_t tableBytes = uint64_t{rows} * kPairs * 4;
   double largestError = 0.0;
   for (const model::RopeScaling scaling : {model::RopeScaling{}, model::RopeScaling{4.0, 262144}}) {
@@ -2914,7 +2914,7 @@ void checkPathCommit(metal::MetalBackend &backend, kv::Layout layout) {
   const std::string what = std::string("KV path commit ") + std::string(kv::formatName(layout.format)) + " kv" +
                            std::to_string(layout.kvHeads) + " d" + std::to_string(layout.headDimension) +
                            (layout.valuesTokenMajor ? " token-major values" : "");
-  constexpr uint32_t kLanes = SPLASH_MAXIMUM_BATCH_WIDTH, kRows = SPLASH_TARGET_VERIFY_ROWS;
+  constexpr uint32_t kLanes = PLOUF_MAXIMUM_BATCH_WIDTH, kRows = PLOUF_TARGET_VERIFY_ROWS;
   const std::vector<uint32_t> committed = test::tiled(std::array<uint32_t, 8>{0, 25, 63, 100, 7, 30, 130, 255}, kLanes);
   const std::vector<uint32_t> paths = test::tiled(
       std::array<uint32_t, 8>{0b1, 0b10001101, 0b1000001000100001, test::chainPath(kRows), test::chainPath(3),
@@ -2931,7 +2931,7 @@ void checkPathCommit(metal::MetalBackend &backend, kv::Layout layout) {
     const uint32_t count = (committed[lane] + kRows + kv::kPageTokens - 1) / kv::kPageTokens;
     pages[lane].assign(ids.begin() + next, ids.begin() + next + count);
     next += count;
-    tables[lane] = test::sharedBuffer(backend, count * sizeof(SplashKvPage));
+    tables[lane] = test::sharedBuffer(backend, count * sizeof(PloufKvPage));
     pool.writeTable(pages[lane], tables[lane]);
   }
   std::mt19937 random(layout.kvHeads * 131 + layout.headDimension + layout.valuesTokenMajor);
@@ -2956,7 +2956,7 @@ void checkPathCommit(metal::MetalBackend &backend, kv::Layout layout) {
       const uint32_t fromPage = pages[lane][from / kv::kPageTokens], toPage = pages[lane][to / kv::kPageTokens];
       for (uint32_t layer = 0; layer < layout.attentionLayers; ++layer)
         for (uint32_t head = 0; head < layout.kvHeads; ++head)
-          for (uint32_t tensor = SPLASH_KV_KEYS; tensor <= SPLASH_KV_VALUE_SCALES; ++tensor) {
+          for (uint32_t tensor = PLOUF_KV_KEYS; tensor <= PLOUF_KV_VALUE_SCALES; ++tensor) {
             const auto moved = pool.tokenBytes(layer, tensor, fromPage, head, from % kv::kPageTokens);
             const auto target = pool.tokenBytes(layer, tensor, toPage, head, to % kv::kPageTokens);
             for (size_t byte = 0; byte < moved.size(); ++byte)
@@ -2978,7 +2978,7 @@ void checkPathCommit(metal::MetalBackend &backend, kv::Layout layout) {
   rejects(
       [&] {
         metal::CommandGraph refused;
-        const ops::LaneTable shorter = ops::laneTable({std::array{test::sharedBuffer(backend, sizeof(SplashKvPage))}});
+        const ops::LaneTable shorter = ops::laneTable({std::array{test::sharedBuffer(backend, sizeof(PloufKvPage))}});
         ops::PagedAttention::addPathCommit(refused, layout, layout.pageSlots(), pool.extentPages(), shorter,
                                            std::array{31U}, 2, pathBuffer);
       },
@@ -2990,15 +2990,15 @@ void checkPathCommit(metal::MetalBackend &backend, kv::Layout layout) {
 // `rows` rows each, packed in turn as its selector lays them out, with the
 // parameters of their splits that the plan of `geometry` on `gpu` gives.
 struct DecodeStep final {
-  SplashAttentionStepParams params;
-  std::vector<SplashLaneRows> layout;
+  PloufAttentionStepParams params;
+  std::vector<PloufLaneRows> layout;
 };
 DecodeStep decodeStep(const Geometry &geometry, const ops::AttentionCalibration &gpu, uint32_t cap,
                       std::span<const uint32_t> histories, std::span<const uint32_t> rows) {
   std::vector<kv::ChunkedPrefillParams> lanes;
   for (const uint32_t history : histories) lanes.push_back(sequenceOf(history, cap));
   const auto plan = planOf(lanes, ops::StepKind::Decode, geometry.queryHeads, geometry.layout(kv::Format::Int8), kInt8,
-                           SPLASH_MAXIMUM_BATCH_WIDTH * kv::kAttentionMaximumSplits, gpu);
+                           PLOUF_MAXIMUM_BATCH_WIDTH * kv::kAttentionMaximumSplits, gpu);
   DecodeStep step{*plan.stepSplits(), {}};
   step.params.rows = std::accumulate(rows.begin(), rows.end(), 0U);
   for (uint32_t first = 0; const uint32_t held : rows) {
@@ -3030,11 +3030,11 @@ const DecodeStep kStepByHand{.params = {.tile = {.cores = 4, .resident = 4, .spl
 void checkStepLaw() {
   // 6 threadgroups of 2 pages over 4 cores keeping 4: a wave of 4 and one of
   // 2, each a split's time and its pages'.
-  SplashAttentionTileCosts tile = kStepByHand.params.tile;
+  PloufAttentionTileCosts tile = kStepByHand.params.tile;
   require(test::stepNanoseconds(tile, 6, 2) == 2 * (10 + 2 * 100) && test::stepNanoseconds(tile, 4, 2) == 10 + 2 * 100,
           "the law's waves take another time");
   // Over 2 cores, a wave's busiest core holds 2 threadgroups: each page 7 more.
-  SplashAttentionTileCosts halved = tile;
+  PloufAttentionTileCosts halved = tile;
   halved.cores = 2;
   require(test::stepNanoseconds(halved, 4, 2) == 10 + 2 * (100 + 7), "the law's busiest core takes another time");
   // A queue from 2 pages: past the resident threadgroups 2 / (2 + 2) of the
@@ -3059,7 +3059,7 @@ void checkStepLaw() {
         // Each core count's picks' times by lanes, from two on.
         std::map<uint32_t, std::vector<uint64_t>> times;
         for (const uint32_t cores : kCoresChecked)
-          for (uint32_t lanes = 2; lanes <= SPLASH_MAXIMUM_BATCH_WIDTH; ++lanes) {
+          for (uint32_t lanes = 2; lanes <= PLOUF_MAXIMUM_BATCH_WIDTH; ++lanes) {
             const std::vector<uint32_t> histories(lanes, history), rows(lanes, kLaneRows);
             const DecodeStep step = decodeStep(geometry, test::onCores(row, cores), kLaneRows, histories, rows);
             const test::ListedSplits picked = test::listedSplits(step.params, step.layout);
@@ -3069,7 +3069,7 @@ void checkStepLaw() {
               require(picked.splits[lane] <= step.params.most_splits[lane] && (history || picked.splits[lane] == 1),
                       what + ": lane " + std::to_string(lane) + " takes " + std::to_string(picked.splits[lane]) +
                           " splits, past its own most or past one of a page");
-            require(picked.slots <= std::min<uint32_t>(step.params.slots, SPLASH_ATTENTION_DISPATCH_SPLITS),
+            require(picked.slots <= std::min<uint32_t>(step.params.slots, PLOUF_ATTENTION_DISPATCH_SPLITS),
                     what + ": the step takes more slots than it holds");
             times[cores].push_back(picked.nanoseconds);
           }
@@ -3097,8 +3097,8 @@ void checkStepLaw() {
 // its grid within the host's.
 void checkListedSplits(metal::MetalBackend &backend) {
   struct Step final {
-    SplashAttentionStepParams params;
-    std::vector<SplashLaneRows> layout;
+    PloufAttentionStepParams params;
+    std::vector<PloufLaneRows> layout;
     std::string what;
   };
   // The step worked out by hand, which the device lists as the host does.
@@ -3120,8 +3120,8 @@ void checkListedSplits(metal::MetalBackend &backend) {
          {test::onCores(ops::kApple9Attention, 10), test::onCores(kApple10Row, kCores),
           test::onCores(ops::kApple9Attention, 60), test::onCores(ops::kApple9Attention, 80),
           test::onCores(kApple10Row, 64), test::onCores(kApple10Row, 80)})
-      for (uint32_t lanes = 2; lanes <= SPLASH_MAXIMUM_BATCH_WIDTH; ++lanes)
-        for (const uint32_t cap : {3U, kLaneRows, uint32_t{SPLASH_TARGET_VERIFY_ROWS}})
+      for (uint32_t lanes = 2; lanes <= PLOUF_MAXIMUM_BATCH_WIDTH; ++lanes)
+        for (const uint32_t cap : {3U, kLaneRows, uint32_t{PLOUF_TARGET_VERIFY_ROWS}})
           for (const uint32_t history : {0U, 2048U, 200'000U}) {
             std::vector<uint32_t> same(lanes, history), own(lanes), full(lanes, cap), few(lanes, 1U), some(lanes);
             few[0] = cap;
@@ -3210,13 +3210,13 @@ void checkListedSplits(metal::MetalBackend &backend) {
   for (uint32_t round = 0; round < 2000; ++round) {
     Step hostile = steps[random() % real];
     const auto any = [&](std::initializer_list<uint32_t> values) { return values.begin()[random() % values.size()]; };
-    SplashAttentionStepParams &params = hostile.params;
-    hostile.layout.resize(SPLASH_MAXIMUM_BATCH_WIDTH, {0xffff'fff0U, 0xffff'ffffU});
+    PloufAttentionStepParams &params = hostile.params;
+    hostile.layout.resize(PLOUF_MAXIMUM_BATCH_WIDTH, {0xffff'fff0U, 0xffff'ffffU});
     switch (round % 8) {
     case 0: hostile.layout[random() % params.lanes].rows = any({params.lane_cap + 1, 17, 4096, 0x8000'0000U, 0xffff'ffffU}); break;
     case 1: hostile.layout[random() % params.lanes].first = any({params.rows, 0x7fff'ffffU, 0xffff'ffffU}); break;
     case 2: params.slots = any({0, 1, params.lanes - 1, params.lanes, 255, 257, 0xffff'ffffU}); break;
-    case 3: params.lanes = any({0, SPLASH_MAXIMUM_BATCH_WIDTH + 1, 0xffff'ffffU}); break;
+    case 3: params.lanes = any({0, PLOUF_MAXIMUM_BATCH_WIDTH + 1, 0xffff'ffffU}); break;
     case 4: params.lane_cap = any({0, 1, 17, 0xffff'ffffU}); break;
     case 5: params.parts = any({0, 3, 8, 0xffff'ffffU}); break;
     case 6: params.tile = {any({0, 1}), any({0, 1}), any({0, 48'000}), any({0, 8000}), any({0, 7200}), any({0, 1, 200})}; break;
@@ -3228,30 +3228,30 @@ void checkListedSplits(metal::MetalBackend &backend) {
     steps.push_back(std::move(hostile));
   }
   // Each step's list between guards, and its rows.
-  constexpr uint64_t guard = 64, stride = (sizeof(SplashAttentionSplits) + 2 * guard + 15) / 16 * 16,
-                     rowsStride = SPLASH_MAXIMUM_BATCH_WIDTH * sizeof(SplashLaneRows);
+  constexpr uint64_t guard = 64, stride = (sizeof(PloufAttentionSplits) + 2 * guard + 15) / 16 * 16,
+                     rowsStride = PLOUF_MAXIMUM_BATCH_WIDTH * sizeof(PloufLaneRows);
   const metal::MetalBuffer lists = allocate(backend, steps.size() * stride), layouts = allocate(backend, steps.size() * rowsStride);
   std::memset(lists.contents(), 0xa5, lists.sizeBytes());
   metal::CommandGraph graph;
   for (size_t index = 0; index < steps.size(); ++index) {
-    std::ranges::copy(steps[index].layout, static_cast<SplashLaneRows *>(layouts.contents()) + index * SPLASH_MAXIMUM_BATCH_WIDTH);
+    std::ranges::copy(steps[index].layout, static_cast<PloufLaneRows *>(layouts.contents()) + index * PLOUF_MAXIMUM_BATCH_WIDTH);
     graph.add("attention_step_splits",
               {backend.view(layouts, index * rowsStride, rowsStride),
-               backend.view(lists, index * stride + guard, sizeof(SplashAttentionSplits))},
-              steps[index].params, {1, 1, 1}, {SPLASH_ATTENTION_MAXIMUM_SPLITS, 1, 1});
+               backend.view(lists, index * stride + guard, sizeof(PloufAttentionSplits))},
+              steps[index].params, {1, 1, 1}, {PLOUF_ATTENTION_MAXIMUM_SPLITS, 1, 1});
   }
   (void)backend.submitCommandAsync(graph.dispatches()).wait();
   for (size_t index = 0; index < steps.size(); ++index) {
     const auto &[params, layout, what] = steps[index];
     const auto *bytes = static_cast<const uint8_t *>(lists.contents()) + index * stride;
     for (uint64_t byte = 0; byte < guard; ++byte)
-      require(bytes[byte] == 0xa5 && bytes[guard + sizeof(SplashAttentionSplits) + byte] == 0xa5,
+      require(bytes[byte] == 0xa5 && bytes[guard + sizeof(PloufAttentionSplits) + byte] == 0xa5,
               "a list of splits was written past its buffer: " + what);
-    const auto &list = *reinterpret_cast<const SplashAttentionSplits *>(bytes + guard);
+    const auto &list = *reinterpret_cast<const PloufAttentionSplits *>(bytes + guard);
     const test::ListedSplits expected = test::listedSplits(params, layout);
     const uint32_t listed = list.threadgroups[1];
-    require(listed <= SPLASH_ATTENTION_LISTED_SPLITS && expected.slots <= std::min<uint32_t>(params.slots, SPLASH_ATTENTION_DISPATCH_SPLITS) &&
-                listed <= std::max(expected.slots * std::clamp<uint32_t>(params.parts, 1, SPLASH_ATTENTION_DENSE_PARTS), 1U),
+    require(listed <= PLOUF_ATTENTION_LISTED_SPLITS && expected.slots <= std::min<uint32_t>(params.slots, PLOUF_ATTENTION_DISPATCH_SPLITS) &&
+                listed <= std::max(expected.slots * std::clamp<uint32_t>(params.parts, 1, PLOUF_ATTENTION_DENSE_PARTS), 1U),
             "a list's grid passes its workspace: " + what);
     require(list.threadgroups[0] == params.kv_heads && list.threadgroups[2] == 1 &&
                 listed == std::max<size_t>(expected.places.size(), 1),
@@ -3326,7 +3326,7 @@ void checkNvfp4Codec(metal::MetalBackend &backend) {
                "PASS\n";
 }
 
-// The store of NVFP4 pages (splash_store_kv_slot) of rows whose blocks hold,
+// The store of NVFP4 pages (plouf_store_kv_slot) of rows whose blocks hold,
 // in turn: random values of many binades; a largest magnitude of 6 times
 // every scale; the E2M1 midpoints at a scale and one BF16 ulp either side;
 // magnitudes below the smallest scale's and all-zero blocks; magnitudes
@@ -3405,12 +3405,12 @@ void checkNvfp4Store(metal::MetalBackend &backend, uint32_t queryHeads, kv::Layo
   for (uint32_t lane = 0; lane < data.lanes; ++lane)
     for (uint32_t row = 0; row < data.rows[lane]; ++row)
       for (uint32_t head = 0; head < layout.kvHeads; ++head)
-        for (const uint32_t tensor : {SPLASH_KV_KEYS, SPLASH_KV_VALUES}) {
+        for (const uint32_t tensor : {PLOUF_KV_KEYS, PLOUF_KV_VALUES}) {
           std::array<float, 256> staged{};
           fill(staged);
           for (uint32_t d = 0; d < 256; ++d) {
             const uint16_t bits = floatToBf16(staged[d]);
-            if (tensor == SPLASH_KV_KEYS) keys[data.keyIndex(lane, head, row, d)] = bits;
+            if (tensor == PLOUF_KV_KEYS) keys[data.keyIndex(lane, head, row, d)] = bits;
             else values[data.valueIndex(lane, head, row, d)] = bits;
             staged[d] = bf16ToFloat(bits);
           }
@@ -3514,7 +3514,7 @@ void checkKernels(metal::MetalBackend &backend) {
   constexpr std::array<uint32_t, capped.size()> cappedRows{1, 16, 9, 3, 12, 2, 16, 7};
   for (const Geometry geometry : kGeometries)
     for (const kv::Format format : test::familyKvFormats(geometry))
-      for (bool float32 : splash::test::familyNorms(geometry)) {
+      for (bool float32 : plouf::test::familyNorms(geometry)) {
         for (const std::span<const kv::ChunkedPrefillParams> sequences :
              {std::span<const kv::ChunkedPrefillParams>(lanes), std::span<const kv::ChunkedPrefillParams>(chunk),
               std::span<const kv::ChunkedPrefillParams>(mixed)})
@@ -3540,7 +3540,7 @@ void checkGeometry(metal::MetalBackend &backend, const Geometry &geometry, kv::F
         std::vector<Lane>{{13, 4093, 0}, {1, 0, 1}, {40, 1023, 2}, {77, 6145, 3}, {5, 300, 4}, {32, 31, 5},
                           {2, 2047, 6}, {9, 64, 7}}})
     checkLastTiles(backend, heads, layout, lanesOfTails);
-  for (const uint32_t lanes : test::checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH)) {
+  for (const uint32_t lanes : test::checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH)) {
     checkLanes(backend, heads, layout, 0, lanes);
     checkLanes(backend, heads, layout, 1023, lanes);
   }

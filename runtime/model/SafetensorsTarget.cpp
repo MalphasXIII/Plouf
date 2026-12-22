@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // The native rows of a table that streams from a checkpoint, its shards'
@@ -166,4 +166,4 @@ std::optional<TargetImages::StreamedTable> SafetensorsTargetLoader::streamTable(
       rows.format, tableRecord(*plan)};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

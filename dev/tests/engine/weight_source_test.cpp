@@ -24,9 +24,9 @@
 #include <utility>
 #include <vector>
 
-using namespace splash::model;
-using splash::test::rejects;
-using splash::test::require;
+using namespace plouf::model;
+using plouf::test::rejects;
+using plouf::test::require;
 
 namespace {
 
@@ -56,7 +56,7 @@ void aWriteToTheOpenFileIsRejected(const std::filesystem::path &path) {
 void aNewFileAtThePathChangesNothing(const std::filesystem::path &path) {
   const WeightSource source(path);
   const auto replacement = path.parent_path() / "replacement";
-  splash::test::writeFile(replacement, std::vector<uint8_t>(kBytes.size(), 0));
+  plouf::test::writeFile(replacement, std::vector<uint8_t>(kBytes.size(), 0));
   std::filesystem::rename(replacement, path);
   source.checkUnchanged();
   std::array<uint8_t, 1> byte{};
@@ -71,7 +71,7 @@ void aNewFileAtThePathChangesNothing(const std::filesystem::path &path) {
 void readsBlocksAsPlain(const std::filesystem::path &path) {
   std::vector<uint8_t> bytes(kBlockReadBytes + 3 * 4096 + 100);
   for (size_t i = 0; i < bytes.size(); ++i) bytes[i] = static_cast<uint8_t>(i * 131 + i / 251);
-  splash::test::writeFile(path, bytes);
+  plouf::test::writeFile(path, bytes);
   const WeightSource source(path);
   const std::vector<std::pair<uint64_t, uint64_t>> spans{
       {5, 64}, {4096 - 30, 72}, {bytes.size() - 72, 72}, {bytes.size() - 1, 1}, {1, kBlockReadBytes + 2 * 4096}};
@@ -123,7 +123,7 @@ std::vector<bool> cachedPages(const std::filesystem::path &path, bool drop) {
 void readsThroughTheFileCache(const std::filesystem::path &path) {
   std::vector<uint8_t> bytes(8 * 16384);
   for (size_t i = 0; i < bytes.size(); ++i) bytes[i] = static_cast<uint8_t>(i * 151 + i / 509);
-  splash::test::writeFile(path, bytes);
+  plouf::test::writeFile(path, bytes);
   {
     const int file = open(path.c_str(), O_RDONLY);
     require(file >= 0 && !fsync(file), "sync the cache fixture");
@@ -164,7 +164,7 @@ void readsThroughTheFileCache(const std::filesystem::path &path) {
   require(!wrong, "a cached read differs from the file's bytes");
 
   const auto replacement = path.parent_path() / "cached-replacement";
-  splash::test::writeFile(replacement, bytes);
+  plouf::test::writeFile(replacement, bytes);
   std::filesystem::rename(replacement, path);
   require(!reopenWeightSource(uncached, WeightReads::Cached), "a source was opened again on the file that replaced it");
   uncached.checkUnchanged();
@@ -239,7 +239,7 @@ void readsAsTheHostAllows(const std::filesystem::path &path) {
   constexpr uint64_t kPage = 16384;
   std::vector<uint8_t> bytes(8 * kPage);
   for (size_t i = 0; i < bytes.size(); ++i) bytes[i] = static_cast<uint8_t>(i * 37 + i / 1021);
-  splash::test::writeFile(path, bytes);
+  plouf::test::writeFile(path, bytes);
   const WeightSource uncached(path);
   const std::shared_ptr<const WeightSource> cached = reopenWeightSource(uncached, WeightReads::Cached);
   require(cached != nullptr, "the fixture was not opened again");
@@ -328,7 +328,7 @@ void aFailingSourceIsNamed(const std::filesystem::path &path) {
 
 void expertPagesBackOff(const std::filesystem::path &path) {
   constexpr uint64_t page = 16384;
-  splash::test::writeFile(path, std::vector<uint8_t>(4 * page));
+  plouf::test::writeFile(path, std::vector<uint8_t>(4 * page));
   WeightSource file(path, WeightReads::Cached);
   const FileCacheSample room{true, 2 * page, 3 * page, 2 * page};
   std::optional<FileCacheSample> sample = room;
@@ -355,12 +355,12 @@ void expertPagesBackOff(const std::filesystem::path &path) {
 
 int main() {
   try {
-    const splash::test::TemporaryDirectory directory("splash-weight-source");
+    const plouf::test::TemporaryDirectory directory("plouf-weight-source");
     const auto path = directory.path() / "source.bin";
-    splash::test::writeFile(path, kBytes);
+    plouf::test::writeFile(path, kBytes);
     readsTensorDataAfterItsOffset(path);
     aWriteToTheOpenFileIsRejected(path);
-    splash::test::writeFile(path, kBytes);
+    plouf::test::writeFile(path, kBytes);
     aNewFileAtThePathChangesNothing(path);
     readsBlocksAsPlain(directory.path() / "blocks.bin");
     readsThroughTheFileCache(directory.path() / "cached.bin");

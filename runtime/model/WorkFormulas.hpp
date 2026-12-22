@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 
-namespace splash::model {
+namespace plouf::model {
 
 // How far one attention layer's rows reach back: every key; the last windowTokens, the row's own included
 // (QwenHybridLayout::slidingWindow, one more than kv::Layout::windowTokens; learned sinks are logits, not keys);
@@ -49,4 +49,4 @@ struct AttentionReach final {
   return attentionPairs({}, position, rows);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

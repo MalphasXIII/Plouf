@@ -32,8 +32,8 @@ using namespace gguf_reference;
 
 namespace {
 
-namespace ops = splash::ops;
-using splash::metal::MetalBackend;
+namespace ops = plouf::ops;
+using plouf::metal::MetalBackend;
 
 // The draft fixture: two layers of width 256, two KV heads.
 model::DFlashDraftLayout tinyDraftLayout() {
@@ -94,7 +94,7 @@ void checkImage(const std::vector<uint8_t> &image, const model::gguf::Image &pla
 // another shape is refused.
 void checkMaskEmbedding(MetalBackend &backend, const std::filesystem::path &root,
                         const model::DFlashDraftLayout &layout) {
-  const splash::test::TemporaryDirectory directory("splash-draft-mask");
+  const plouf::test::TemporaryDirectory directory("plouf-draft-mask");
   for (const auto &entry : std::filesystem::directory_iterator(root))
     if (entry.path().extension() == ".safetensors")
       std::filesystem::copy_file(entry.path(), directory.path() / entry.path().filename());
@@ -105,7 +105,7 @@ void checkMaskEmbedding(MetalBackend &backend, const std::filesystem::path &root
     std::memcpy(mask.data() + uint64_t{column} * 2, &bits, 2);
   }
   const std::filesystem::path path = directory.path() / "mask_embedding.safetensors";
-  splash::test::writeSyntheticShard(path, {{"mask_embedding", "BF16", {layout.hiddenSize}, mask}});
+  plouf::test::writeSyntheticShard(path, {{"mask_embedding", "BF16", {layout.hiddenSize}, mask}});
   model::WeightImages images(backend, "mask fixture");
   model::DraftCheckpointLoader loader(backend, images, directory.path(), layout);
   check(loader.hasMaskEmbedding(), "the loader finds the mask embedding the checkpoint ships");
@@ -113,23 +113,23 @@ void checkMaskEmbedding(MetalBackend &backend, const std::filesystem::path &root
   check(draft.maskEmbedding && bytesOf(model::contentsOf(draft.maskEmbedding)) == mask,
         "the draft reads the mask embedding as shipped");
   // Two lanes of poisoned draft input rows.
-  const uint32_t lanes = 2, rows = lanes * SPLASH_DRAFT_QUERY_ROWS;
+  const uint32_t lanes = 2, rows = lanes * PLOUF_DRAFT_QUERY_ROWS;
   const auto input =
-      backend.allocateBuffer(rows * rowBytes, splash::metal::BufferStorage::Shared, "draft input rows");
+      backend.allocateBuffer(rows * rowBytes, plouf::metal::BufferStorage::Shared, "draft input rows");
   std::memset(input.contents(), 0xA5, rows * rowBytes);
-  splash::metal::CommandGraph graph;
+  plouf::metal::CommandGraph graph;
   ops::Embedding::addDraftMaskRows(graph, draft.maskEmbedding, input, layout.hiddenSize, lanes);
   (void)backend.submitCommandAsync(graph.dispatches()).wait();
   const std::vector<uint8_t> written = bytesOf(model::contentsOf(input));
   bool set = true;
   for (uint32_t row = 0; row < rows; ++row) {
     const auto begin = written.begin() + row * rowBytes;
-    set = set && (row % SPLASH_DRAFT_QUERY_ROWS
+    set = set && (row % PLOUF_DRAFT_QUERY_ROWS
                       ? std::equal(mask.begin(), mask.end(), begin)
                       : std::all_of(begin, begin + rowBytes, [](uint8_t byte) { return byte == 0xA5; }));
   }
   check(set, "each lane's mask rows take the mask embedding, its anchor row as it was");
-  splash::test::writeSyntheticShard(path, {{"mask_embedding", "BF16", {layout.hiddenSize / 2}, {}}});
+  plouf::test::writeSyntheticShard(path, {{"mask_embedding", "BF16", {layout.hiddenSize / 2}, {}}});
   std::string reason;
   try {
     const model::SafetensorsCheckpoint checkpoint(directory.path());
@@ -143,12 +143,12 @@ void checkMaskEmbedding(MetalBackend &backend, const std::filesystem::path &root
 
 // Why the draft fails to plan once `tensor` replaces the tensor of its name;
 // empty where it plans.
-std::string draftRefusal(const model::DFlashDraftLayout &layout, const splash::test::SyntheticTensor &tensor) {
-  const splash::test::TemporaryDirectory directory("splash-draft-refused");
-  std::vector<splash::test::SyntheticTensor> tensors = splash::test::draftTensors(layout);
-  for (splash::test::SyntheticTensor &stored : tensors)
+std::string draftRefusal(const model::DFlashDraftLayout &layout, const plouf::test::SyntheticTensor &tensor) {
+  const plouf::test::TemporaryDirectory directory("plouf-draft-refused");
+  std::vector<plouf::test::SyntheticTensor> tensors = plouf::test::draftTensors(layout);
+  for (plouf::test::SyntheticTensor &stored : tensors)
     if (stored.name == tensor.name) stored = tensor;
-  splash::test::writeSyntheticShard(directory.path() / "model.safetensors", tensors);
+  plouf::test::writeSyntheticShard(directory.path() / "model.safetensors", tensors);
   try {
     const model::SafetensorsCheckpoint checkpoint(directory.path());
     static_cast<void>(model::planDraftImages(checkpoint, layout));
@@ -179,11 +179,11 @@ void checkQuantizedDraft(const model::DFlashDraftLayout &layout) {
 // The packed assistant keeps its convolutions and selector as BF16 sources.
 // Check every Q4_K plane, including the order of the three fused projections.
 void checkPackedDraft(MetalBackend &backend, model::DFlashDraftLayout layout) {
-  using splash::test::SyntheticTensor;
-  splash::test::TemporaryDirectory directory("splash-draft-packed");
+  using plouf::test::SyntheticTensor;
+  plouf::test::TemporaryDirectory directory("plouf-draft-packed");
   const auto path = directory.path() / "model.safetensors";
   std::vector<SyntheticTensor> tensors;
-  for (const auto &tensor : splash::test::draftTensors(layout)) {
+  for (const auto &tensor : plouf::test::draftTensors(layout)) {
     if (tensor.name != "fc.weight" && !tensor.name.ends_with("_proj.weight")) {
       tensors.push_back(tensor);
       continue;
@@ -200,7 +200,7 @@ void checkPackedDraft(MetalBackend &backend, model::DFlashDraftLayout layout) {
     tensors.push_back({tensor.name + "_offset", "F16", {rows, 1}, std::move(offsets)});
   }
   layout.fractionalQ4 = true;
-  splash::test::writeSyntheticShard(path, tensors);
+  plouf::test::writeSyntheticShard(path, tensors);
   {
     model::WeightImages images(backend, "packed draft");
     model::DraftCheckpointLoader loader(backend, images, directory.path(), layout);
@@ -234,7 +234,7 @@ void checkPackedDraft(MetalBackend &backend, model::DFlashDraftLayout layout) {
           "all and only the attention, MLP and context projections load as Q4_K");
   }
   const auto refuses = [&](const std::string &name) {
-    splash::test::writeSyntheticShard(path, tensors);
+    plouf::test::writeSyntheticShard(path, tensors);
     std::string reason;
     try {
       const model::SafetensorsCheckpoint checkpoint(directory.path());
@@ -274,14 +274,14 @@ int main(int argc, char **argv) {
         const auto &image = contents[index];
         loaded.push_back(bytesOf(image.bytes));
         checkImage(loaded.back(), plans[index], checkpoint, expected);
-        const auto buffer = backend.allocateBuffer(plans[index].bytes, splash::metal::BufferStorage::Shared, "image");
+        const auto buffer = backend.allocateBuffer(plans[index].bytes, plouf::metal::BufferStorage::Shared, "image");
         std::memset(buffer.contents(), 0xFF, plans[index].bytes);
         model::writeGgufImage(backend, buffer, plans[index]);
         check(bytesOf(model::contentsOf(buffer)) == loaded.back(), plans[index].name + ": every byte written");
         checkGolden(hashes, std::string(image.component), image.bytes, std::string(image.component) + ": golden");
       }
       images.release();
-      splash::test::restoreWeights(images);
+      plouf::test::restoreWeights(images);
       for (size_t index = 0; index < loaded.size(); ++index)
         check(bytesOf(images.contents()[index].bytes) == loaded[index],
               std::string(images.contents()[index].component) + ": restored");

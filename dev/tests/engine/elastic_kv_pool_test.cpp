@@ -10,14 +10,14 @@
 
 namespace {
 
-using splash::engine::KvPool;
-using splash::kv::PageCopy;
-using splash::kv::PageForm;
-using splash::metal::AllocationFailure;
-using splash::test::TestKvStorage;
+using plouf::engine::KvPool;
+using plouf::kv::PageCopy;
+using plouf::kv::PageForm;
+using plouf::metal::AllocationFailure;
+using plouf::test::TestKvStorage;
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 void release(KvPool &pool, const std::vector<uint32_t> &pages,
              bool prefix = false) {
@@ -62,7 +62,7 @@ void testRunwayIsAllocatedThroughThePool() {
     bool refused = false;
     try {
         KvPool refusedPool(blocked, 4);
-    } catch (const splash::metal::MetalAllocationError &error) {
+    } catch (const plouf::metal::MetalAllocationError &error) {
         refused = error.failure() == AllocationFailure::EngineBudget;
     }
     require(refused, "a refused runway did not fail with the budget's cause");
@@ -99,14 +99,14 @@ void testRunwayHoldHoldsTheRunway() {
 void testRunningOutOfPageIdsIsTheBudgetsRefusal() {
     TestKvStorage storage(8, 100, 4);
     KvPool pool(storage, 8);
-    const splash::engine::KvPageAcquisition acquired = pool.acquirePages(9);
+    const plouf::engine::KvPageAcquisition acquired = pool.acquirePages(9);
     require(!acquired.granted() && acquired.failure == AllocationFailure::EngineBudget && acquired.pages.empty() &&
                 pool.freePageCount() == 8,
             "an acquisition past the last page id was not refused as the budget refuses, or kept pages");
-    const splash::engine::KvPageAcquisition held = pool.acquirePages(8);
+    const plouf::engine::KvPageAcquisition held = pool.acquirePages(8);
     require(held.granted(), "the pages within the ids were not handed out");
     const std::vector<uint32_t> moving{held.pages[0]};
-    const splash::engine::KvPageMoveResult moved = pool.movePages(moving, PageForm::Index);
+    const plouf::engine::KvPageMoveResult moved = pool.movePages(moving, PageForm::Index);
     require(!moved.granted() && moved.failure == AllocationFailure::EngineBudget && moved.moves.empty(),
             "a move past the last page id was not refused as the budget refuses");
     require(pool.fillRunway(PageForm::Index).failure == AllocationFailure::EngineBudget &&

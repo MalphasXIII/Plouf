@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Synthetic nonzero allocations for planner/status tests. Production obtains
 // these values from the loaded model and plannedRuntimeMemory().
@@ -62,4 +62,4 @@ requireMemoryPlan(const DeviceCapabilities &device,
   return std::move(*result.plan);
 }
 
-} // namespace splash::test
+} // namespace plouf::test

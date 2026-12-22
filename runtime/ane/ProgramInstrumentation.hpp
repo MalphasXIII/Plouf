@@ -5,11 +5,11 @@
 #include <string>
 #include <utility>
 
-namespace splash::ane {
+namespace plouf::ane {
 
 // Faults tests inject into Programs, to check how their users meet the
 // service's failures. Only the instrumented build of Program.mm
-// (SPLASH_ANE_INSTRUMENTATION) defines this; production binaries never link
+// (PLOUF_ANE_INSTRUMENTATION) defines this; production binaries never link
 // it.
 class ProgramInstrumentation final {
 public:
@@ -52,4 +52,4 @@ public:
   static void arm(Faults faults);
 };
 
-} // namespace splash::ane
+} // namespace plouf::ane

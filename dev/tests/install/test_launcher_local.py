@@ -35,7 +35,7 @@ class LocalServeTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(mock.patch.dict(os.environ))
-        os.environ.pop("SPLASH_PORT", None)
+        os.environ.pop("PLOUF_PORT", None)
         os.environ["HF_HUB_CACHE"] = str(self.root / "cache")
         # The preparation the launcher runs records whose each pin is in its
         # home's Application Support (paths.PIN_OWNERS): the test's, not the
@@ -131,7 +131,7 @@ class LocalServeTests(unittest.TestCase):
             Path(server_arguments(execute.call_args.args[1])[0]), selection
         )
 
-    def test_local_gguf_is_prepared_by_splash_python_and_served_without_the_hub(self):
+    def test_local_gguf_is_prepared_by_plouf_python_and_served_without_the_hub(self):
         target = self.gguf()
         draft = draft_dir(self.root / "my draft", MOE)
         result, execute = self.serve(
@@ -255,7 +255,7 @@ class LocalServeTests(unittest.TestCase):
         self.assertEqual(
             error.getvalue(), f"error: cannot prepare {target}: it does not exist\n"
         )
-        record = json.loads((self.root / "run/serve-8000.json").read_text())
+        record = json.loads((self.root / "run/serve-8050.json").read_text())
         self.assertEqual(
             record["failure"], {"kind": "model", "message": "it does not exist"}
         )

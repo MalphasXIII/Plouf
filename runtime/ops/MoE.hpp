@@ -18,7 +18,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // How a MoE block's router weights the top-k experts it selects, the
 // highest scores first and the lower expert id among equal scores: Softmax,
@@ -50,13 +50,13 @@ struct CompiledMoeRouting final {
   std::string_view activationSuffix = "";
 };
 inline constexpr std::array kCompiledMoeRoutings{
-    CompiledMoeRouting{MoeRouter::Softmax, 1, true, SPLASH_MOE_WIDE_EXPERT_SLOTS, "", ""},
+    CompiledMoeRouting{MoeRouter::Softmax, 1, true, PLOUF_MOE_WIDE_EXPERT_SLOTS, "", ""},
     // Flint's: a sigmoid router, and an ungated shared expert twice the
     // routed experts' width.
-    CompiledMoeRouting{MoeRouter::SigmoidNormalized, 2, false, SPLASH_MOE_EXPERT_SLOTS, "_sigmoid_s2", "_s2"},
+    CompiledMoeRouting{MoeRouter::SigmoidNormalized, 2, false, PLOUF_MOE_EXPERT_SLOTS, "_sigmoid_s2", "_s2"},
     // A sigmoid router selecting by score plus a per-expert bias, no shared
     // expert, and SwiGLU softcapped at 4 (gate) and 25 (up).
-    CompiledMoeRouting{MoeRouter::SigmoidNormalized, 0, false, SPLASH_MOE_EXPERT_SLOTS, "_sigmoid_biased_s0", "_s0",
+    CompiledMoeRouting{MoeRouter::SigmoidNormalized, 0, false, PLOUF_MOE_EXPERT_SLOTS, "_sigmoid_biased_s0", "_s0",
                        true, 4, 25, "_softcap4_25"},
 };
 
@@ -125,7 +125,7 @@ struct MoeShape final {
   // The router's scores per row: the expert slots of the select and group
   // kernels that route the block (metal/abi/MoE.h), one thread each.
   [[nodiscard]] constexpr uint32_t routerWidth() const noexcept {
-    return experts > SPLASH_MOE_EXPERT_SLOTS ? SPLASH_MOE_WIDE_EXPERT_SLOTS : SPLASH_MOE_EXPERT_SLOTS;
+    return experts > PLOUF_MOE_EXPERT_SLOTS ? PLOUF_MOE_WIDE_EXPERT_SLOTS : PLOUF_MOE_EXPERT_SLOTS;
   }
   // Routed experts followed by the shared slices.
   [[nodiscard]] constexpr uint32_t routesPerToken() const noexcept {
@@ -527,7 +527,7 @@ struct MoeBuffers final {
   metal::MetalBuffer output;
   MoeScratch scratch;
   // A decode step's `lanes` lanes: each lane's rows of the step, a
-  // SplashLaneRows a lane, as the draft selector lays them out on the device
+  // PloufLaneRows a lane, as the draft selector lays them out on the device
   // (ops::DraftSelector::addVerifyRows), packed from row 0. Its routing
   // routes its lanes' rows alone, no row of no lane
   // (moe_group_routes_verified*), and a streamed load predicts the next MoE
@@ -550,7 +550,7 @@ struct MoeCombine final {
 
 // Routes and executes grouped experts from immutable weight views.
 struct MoE final {
-  // The plan of a step of 1 to SPLASH_PREFILL_TOKEN_BUDGET rows.
+  // The plan of a step of 1 to PLOUF_PREFILL_TOKEN_BUDGET rows.
   [[nodiscard]] static MoePlan plan(MoeShape shape, uint32_t rows, MoeConfig config);
   // A step's routing (addRouting: the router, the selection and the
   // grouping into tiles), the load of its streamed experts, and its routed
@@ -620,4 +620,4 @@ struct MoE final {
   [[nodiscard]] static uint32_t expertLoadGroups(const MoeExpertLoadParams &params) noexcept;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

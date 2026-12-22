@@ -26,7 +26,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 class KvBlockCache;
 
@@ -44,7 +44,7 @@ public:
   // `poolLayers` through `poolTable`), streams through `stream` over the
   // attention layers `layers` the command runs.
   SpilledKvReads(KvHistoryStream &stream, uint32_t sequence, std::shared_ptr<const KvPageSources> sources,
-                 uint32_t pages, metal::MetalBuffer poolTable, std::span<const SplashKvLayer> poolLayers,
+                 uint32_t pages, metal::MetalBuffer poolTable, std::span<const PloufKvLayer> poolLayers,
                  AttentionLayers layers);
   // Ends a run end() did not.
   ~SpilledKvReads();
@@ -95,7 +95,7 @@ private:
   uint32_t sequence_ = 0;
   uint32_t pages_ = 0;
   metal::MetalBuffer poolTable_;
-  std::span<const SplashKvLayer> poolLayers_;
+  std::span<const PloufKvLayer> poolLayers_;
   AttentionLayers layers_;
   // Whether this run encoded reads that end() has not ended.
   bool running_ = false;
@@ -106,4 +106,4 @@ private:
   uint64_t readBytes_ = 0;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

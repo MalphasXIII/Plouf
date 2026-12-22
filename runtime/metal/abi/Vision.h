@@ -8,17 +8,17 @@
 #endif
 
 // The epsilon of each vision tower's LayerNorms, which its GGUF must state:
-// Qwen3.5's and Inkling 2's; unsuffixed, as SPLASH_RMS_EPSILON.
-#define SPLASH_VISION_NORM_EPSILON 1e-6
-#define SPLASH_INKLING_VISION_NORM_EPSILON 1e-5
+// Qwen3.5's and Inkling 2's; unsuffixed, as PLOUF_RMS_EPSILON.
+#define PLOUF_VISION_NORM_EPSILON 1e-6
+#define PLOUF_INKLING_VISION_NORM_EPSILON 1e-5
 // The base of Inkling 2's axial RoPE, transformers' default, which a
 // config states only as rope_parameters.rope_theta.
-#define SPLASH_INKLING_VISION_ROPE_THETA 10000.0
+#define PLOUF_INKLING_VISION_ROPE_THETA 10000.0
 // Muse Glimmer 1.5's LayerNorms' epsilon, which its mmproj states, and its
 // axial RoPE's base, which its projector type fixes and its config states as
 // rope_parameters.rope_theta.
-#define SPLASH_MUSE_GLIMMER_VISION_NORM_EPSILON 1e-5
-#define SPLASH_MUSE_GLIMMER_VISION_ROPE_THETA 10000.0
+#define PLOUF_MUSE_GLIMMER_VISION_NORM_EPSILON 1e-5
+#define PLOUF_MUSE_GLIMMER_VISION_ROPE_THETA 10000.0
 
 struct VisionGridParams {
   uint32_t grid_height;

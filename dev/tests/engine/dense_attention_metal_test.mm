@@ -49,15 +49,15 @@
 
 namespace {
 
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::ops::DenseAttention;
-using splash::ops::DenseAttentionTensors;
-using splash::ops::HeadTensor;
-using splash::test::bf16ToFloat;
-using splash::test::floatToBf16;
-using splash::test::require;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::ops::DenseAttention;
+using plouf::ops::DenseAttentionTensors;
+using plouf::ops::HeadTensor;
+using plouf::test::bf16ToFloat;
+using plouf::test::floatToBf16;
+using plouf::test::require;
 
 constexpr uint32_t kHeads = 16;
 constexpr uint32_t kKeyTile = 128;
@@ -86,7 +86,7 @@ struct Tensor final {
   MetalBuffer view;
 
   Tensor(MetalBackend &backend, uint64_t count, uint64_t tailCount)
-      : elements(count), tail(tailCount), allocation(splash::test::sharedBuffer(backend, (elements + tail) * 2)),
+      : elements(count), tail(tailCount), allocation(plouf::test::sharedBuffer(backend, (elements + tail) * 2)),
         view(backend.view(allocation, 0, elements * 2)) {
     std::fill_n(data(), elements + tail, kNan);
   }
@@ -398,10 +398,10 @@ void runWindow(MetalBackend &backend, const Case &c, Kind kind, uint32_t first, 
 void requireExtents(MetalBackend &backend) {
   constexpr uint32_t rows = 45, d = 72, qk = 80;
   const uint32_t padded = DenseAttention::paddedKeys(rows);
-  const MetalBuffer q = splash::test::sharedBuffer(backend, uint64_t{kHeads} * padded * qk * 2);
-  const MetalBuffer k = splash::test::sharedBuffer(backend, uint64_t{kHeads} * padded * qk * 2);
-  const MetalBuffer v = splash::test::sharedBuffer(backend, uint64_t{kHeads} * padded * d * 2);
-  const MetalBuffer out = splash::test::sharedBuffer(backend, uint64_t{rows} * kHeads * d * 2);
+  const MetalBuffer q = plouf::test::sharedBuffer(backend, uint64_t{kHeads} * padded * qk * 2);
+  const MetalBuffer k = plouf::test::sharedBuffer(backend, uint64_t{kHeads} * padded * qk * 2);
+  const MetalBuffer v = plouf::test::sharedBuffer(backend, uint64_t{kHeads} * padded * d * 2);
+  const MetalBuffer out = plouf::test::sharedBuffer(backend, uint64_t{rows} * kHeads * d * 2);
   const auto encode = [&](CommandGraph &graph, const MetalBuffer &queries, const MetalBuffer &keys,
                           const MetalBuffer &values, const MetalBuffer &output) {
     DenseAttention::add(graph,
@@ -412,7 +412,7 @@ void requireExtents(MetalBackend &backend) {
   const auto plane = [&](uint32_t extentRows, uint32_t width) {
     return ((uint64_t{kHeads} - 1) * padded * width + (uint64_t{extentRows} - 1) * width + width) * 2;
   };
-  using splash::test::requireExtent;
+  using plouf::test::requireExtent;
   requireExtent(backend, q, plane(DenseAttention::paddedQueries(rows), qk), 2, "dense attention query",
                 [&](CommandGraph &g, const MetalBuffer &view) { encode(g, view, k, v, out); });
   requireExtent(backend, k, plane(padded, qk), 2, "dense attention key",

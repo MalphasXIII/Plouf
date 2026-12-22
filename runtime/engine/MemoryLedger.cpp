@@ -11,7 +11,7 @@
 #include <tuple>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 namespace {
 
@@ -1111,4 +1111,4 @@ void MemoryLedger::note(const ClaimSpec &spec, const Need *need, std::string_vie
   log_(line.str());
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

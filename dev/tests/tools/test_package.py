@@ -44,7 +44,7 @@ class PackageTests(unittest.TestCase):
             root = Path(temporary)
             for folder, names in (
                 *package.SOURCE_FOLDERS,
-                ("build", ("splash", "splash.metallib")),
+                ("build", ("plouf", "plouf.metallib")),
             ):
                 (root / folder).mkdir(parents=True)
                 for name in names:
@@ -79,7 +79,7 @@ class PackageTests(unittest.TestCase):
                     package.main(["--version", version, "--macos-min", "26.4"])
                 self.assertEqual(run.call_count, 7)
                 with tarfile.open(
-                    root / f"dist/splash-{version}-arm64-macos26.tar.gz"
+                    root / f"dist/plouf-{version}-arm64-macos26.tar.gz"
                 ) as archive:
                     for member in archive.getmembers():
                         self.assertNotIn("download-token", member.name)
@@ -130,7 +130,7 @@ class PackageTests(unittest.TestCase):
             saved = root / "dist/saved"
             saved.parent.mkdir()
             saved.write_text("earlier checksum\n")
-            digest = saved.parent / "splash-1.5.0-arm64-macos26.tar.gz.sha256"
+            digest = saved.parent / "plouf-1.5.0-arm64-macos26.tar.gz.sha256"
             digest.hardlink_to(saved)
             for version, edited, untracked in (
                 ("1.5.0", False, False),
@@ -194,9 +194,9 @@ class PackageTests(unittest.TestCase):
             completions.mkdir()
             completion_names = {
                 "models",
-                "_splash",
-                "splash.bash",
-                "splash.fish",
+                "_plouf",
+                "plouf.bash",
+                "plouf.fish",
             }
             for name in completion_names:
                 (completions / name).write_text(f"fixture {name}\n")
@@ -216,6 +216,7 @@ class PackageTests(unittest.TestCase):
                     "server",
                     "engine",
                     "LICENSE",
+                    "NOTICE",
                     "THIRD_PARTY_NOTICES",
                     "release.json",
                 },
@@ -281,7 +282,7 @@ class PackageTests(unittest.TestCase):
             )
 
     def test_runtime_keeps_the_interpreter_no_script_and_its_own_bytecode(self):
-        # The release archive and Splash.app ship the stage as it is: neither
+        # The release archive and Plouf.app ship the stage as it is: neither
         # filters it, and the app's signature seals it.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "source"
@@ -346,7 +347,7 @@ class PackageTests(unittest.TestCase):
             )
             # pip installs every pin into the stage, whatever the build Mac's
             # user site-packages hold, and the smoke tests run the stage as
-            # Splash does, without them and writing no bytecode.
+            # Plouf does, without them and writing no bytecode.
             pip, *smoke, _ = (call.args[0] for call in runs.call_args_list)
             self.assertEqual(pip[1:5], ["-s", "-m", "pip", "install"])
             self.assertEqual(len(smoke), 3)
@@ -391,7 +392,7 @@ class PackageTests(unittest.TestCase):
                     namespace = {"__file__": str(prefix / "install/paths.py")}
                     exec(compile(source, "paths.py", "exec"), namespace)
                     self.assertTrue(namespace["PACKAGED"])
-                    self.assertEqual(namespace["BINARY"], prefix / "engine/splash")
+                    self.assertEqual(namespace["BINARY"], prefix / "engine/plouf")
                     self.assertEqual(namespace["PYTHON"], prefix / "python/bin/python3")
                     results.append((namespace["MODELS"], namespace["RUNTIME"]))
                 self.assertEqual(results[0], results[1])
@@ -404,7 +405,7 @@ class PackageTests(unittest.TestCase):
                 tempfile.TemporaryDirectory() as tmp,
             ):
                 root = Path(tmp)
-                (root / "splash.rb").write_text("fixture")
+                (root / "plouf.rb").write_text("fixture")
                 (root / "Formula").mkdir()
                 calls = []
                 configs = set()
@@ -429,10 +430,10 @@ class PackageTests(unittest.TestCase):
                 self.assertFalse(config.exists())
                 self.assertEqual(calls[-1][0], "untap")
                 tap = calls[-1][1]
-                self.assertTrue(tap.startswith("splash-check/package-"))
+                self.assertTrue(tap.startswith("plouf-check/package-"))
                 trusts = [call for call in calls if call[0] == "trust"]
                 expected = (
-                    [("trust", "--formula", f"{tap}/splash")] if supports_trust else []
+                    [("trust", "--formula", f"{tap}/plouf")] if supports_trust else []
                 )
                 self.assertEqual(trusts, expected)
 
@@ -441,7 +442,7 @@ class PackageTests(unittest.TestCase):
             "1.0", "https://example.org/release.tar.gz", "a" * 64, "26.4"
         )
         self.assertIn("depends_on macos: :tahoe", text)
-        self.assertIn("depends_on SplashMacOSRequirement", text)
+        self.assertIn("depends_on PloufMacOSRequirement", text)
         self.assertIn(
             'satisfy(build_env: false) { OS.mac? && MacOS.full_version >= "26.4" }',
             text,
@@ -455,7 +456,7 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("pip install", text)
         self.assertNotIn("download-token", text)
         self.assertIn('"$@"', text)
-        self.assertIn('chmod 0755, bin/"splash"', text)
+        self.assertIn('chmod 0755, bin/"plouf"', text)
 
     @unittest.skipUnless(shutil.which("ruby"), "Ruby is needed to exercise the formula")
     def test_formula_checks_minimum_os_without_running_install(self):
@@ -483,7 +484,7 @@ module MacOS
   def self.full_version; Version.new(ENV.fetch("TEST_VERSION")); end
 end
 eval STDIN.read
-puts SplashMacOSRequirement.check
+puts PloufMacOSRequirement.check
 """
         formula = package.formula(
             "1.0", "https://example.org/a.tar.gz", "a" * 64, "26.4"
@@ -512,18 +513,18 @@ puts SplashMacOSRequirement.check
 
     @unittest.skipUnless(shutil.which("ruby"), "Ruby is needed to exercise the formula")
     def test_formula_completion_links_survive_upgrading_an_existing_keg(self):
-        with tempfile.TemporaryDirectory(prefix="splash formula ") as temporary:
+        with tempfile.TemporaryDirectory(prefix="plouf formula ") as temporary:
             root = Path(temporary)
             brew = root / "homebrew prefix"
-            previous = brew / "Cellar/splash/old"
-            prefix = brew / "Cellar/splash/new"
-            opt = brew / "opt/splash"
+            previous = brew / "Cellar/plouf/old"
+            prefix = brew / "Cellar/plouf/new"
+            opt = brew / "opt/plouf"
             opt.parent.mkdir(parents=True)
             opt.symlink_to(previous)
             completion_entries = (
-                ("share/zsh/site-functions/_splash", "_splash"),
-                ("etc/bash_completion.d/splash", "splash.bash"),
-                ("share/fish/vendor_completions.d/splash.fish", "splash.fish"),
+                ("share/zsh/site-functions/_plouf", "_plouf"),
+                ("etc/bash_completion.d/plouf", "plouf.bash"),
+                ("share/fish/vendor_completions.d/plouf.fish", "plouf.fish"),
             )
             old_assets = previous / "libexec/install/completions"
             old_assets.mkdir(parents=True)
@@ -542,15 +543,15 @@ puts SplashMacOSRequirement.check
             source = root / "source"
             assets = source / "install/completions"
             assets.mkdir(parents=True)
-            for name in ("_splash", "splash.bash", "splash.fish"):
+            for name in ("_plouf", "plouf.bash", "plouf.fish"):
                 (assets / name).write_text(f"fixture {name}\n")
             (assets / "models").write_text("#!/bin/sh\nprintf '%s\\n' new/model\n")
             (assets / "models").chmod(0o755)
             prefix.mkdir()
-            formula = root / "splash.rb"
+            formula = root / "plouf.rb"
             formula.write_text(
                 package.formula(
-                    "test", "https://example.org/splash.tar.gz", "a" * 64, "26.4"
+                    "test", "https://example.org/plouf.tar.gz", "a" * 64, "26.4"
                 )
             )
             # Match Homebrew's parent realpath and relative install_symlink
@@ -599,7 +600,7 @@ class Formula
   def odie(message); raise message; end
 end
 load ARGV[0]
-Splash.new(Pathname(ARGV[1]), Pathname(ARGV[2])).install
+Plouf.new(Pathname(ARGV[1]), Pathname(ARGV[2])).install
 """
             subprocess.run(
                 ["ruby", "-e", driver, str(formula), str(prefix), str(opt)],
@@ -642,16 +643,16 @@ class InstallerTests(unittest.TestCase):
         self.bin = self.root / "bin"
         for folder in (self.root / "home", self.releases, self.bin):
             folder.mkdir()
-        self.app = self.root / "home/Library/Application Support/Splash/app"
-        self.command = self.bin / "splash"
+        self.app = self.root / "home/Library/Application Support/Plouf/app"
+        self.command = self.bin / "plouf"
 
     def publish(
         self,
         version,
         help_status=0,
-        completions=("splash.bash", "_splash", "splash.fish"),
+        completions=("plouf.bash", "_plouf", "plouf.fish"),
     ):
-        name = f"splash-{version}-arm64-macos26"
+        name = f"plouf-{version}-arm64-macos26"
         staging = self.root / "staging"
         release = staging / name
         (release / "python/bin").mkdir(parents=True)
@@ -670,13 +671,13 @@ class InstallerTests(unittest.TestCase):
         interpreter.chmod(0o755)
         (release / "install/launcher.py").write_text("# stub\n")
         (release / "engine").mkdir()
-        (release / "engine/splash").write_text("# stub\n")
+        (release / "engine/plouf").write_text("# stub\n")
         if completions:
             assets = release / "install/completions"
             assets.mkdir()
             for asset in completions:
                 (assets / asset).write_text(
-                    f"SPLASH_COMPLETION_TEST_VERSION='{version}'\n"
+                    f"PLOUF_COMPLETION_TEST_VERSION='{version}'\n"
                 )
             helper = assets / "models"
             helper.write_text("#!/bin/sh\nprintf '%s\\n' fixture/model\n")
@@ -699,9 +700,9 @@ class InstallerTests(unittest.TestCase):
             env={
                 "PATH": str(self.root / "commands") + os.pathsep + os.environ["PATH"],
                 "HOME": str(self.root / "home"),
-                "SPLASH_TOKEN": "test-token",
-                "SPLASH_BIN_DIR": str(self.bin),
-                "SPLASH_BASE_URL": self.releases.as_uri(),
+                "PLOUF_TOKEN": "test-token",
+                "PLOUF_BIN_DIR": str(self.bin),
+                "PLOUF_BASE_URL": self.releases.as_uri(),
             },
             capture_output=True,
             text=True,
@@ -716,14 +717,14 @@ class InstallerTests(unittest.TestCase):
         return Path(os.readlink(self.app / "current")).name
 
     def completion_version(self):
-        script = self.app / "current/install/completions/splash.bash"
+        script = self.app / "current/install/completions/plouf.bash"
         result = subprocess.run(
             [
                 "/bin/bash",
                 "--noprofile",
                 "--norc",
                 "-c",
-                'source "$1"; printf "%s" "$SPLASH_COMPLETION_TEST_VERSION"',
+                'source "$1"; printf "%s" "$PLOUF_COMPLETION_TEST_VERSION"',
                 "bash",
                 str(script),
             ],
@@ -735,7 +736,7 @@ class InstallerTests(unittest.TestCase):
 
     def assertKeepsFirstVersion(self, result, command):
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(self.current(), "splash-1.0-arm64-macos26")
+        self.assertEqual(self.current(), "plouf-1.0-arm64-macos26")
         self.assertEqual(self.command.read_text(), command)
         self.assertEqual(self.completion_version(), "1.0")
 
@@ -743,8 +744,8 @@ class InstallerTests(unittest.TestCase):
         self.publish("1.0")
         first = self.install()
         self.assertEqual(first.returncode, 0, first.stderr)
-        self.assertEqual(self.installed(), ["splash-1.0-arm64-macos26"])
-        self.assertEqual(self.current(), "splash-1.0-arm64-macos26")
+        self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos26"])
+        self.assertEqual(self.current(), "plouf-1.0-arm64-macos26")
         self.assertIn("app/current/install/launcher.py", self.command.read_text())
         self.assertIn(
             'app/current/python/bin/python3" -s -u "', self.command.read_text()
@@ -752,19 +753,19 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue(os.access(self.command, os.X_OK))
         self.assertEqual(self.completion_version(), "1.0")
         self.assertIn(
-            'source "$HOME/Library/Application Support/Splash/app/current/install/completions/splash.bash"',
+            'source "$HOME/Library/Application Support/Plouf/app/current/install/completions/plouf.bash"',
             first.stdout,
         )
         self.assertIn(
-            'source "$HOME/Library/Application Support/Splash/app/current/install/completions/splash.fish"',
+            'source "$HOME/Library/Application Support/Plouf/app/current/install/completions/plouf.fish"',
             first.stdout,
         )
         self.assertIn("Zsh needs compinit initialized", first.stdout)
         self.publish("2.0")
         upgrade = self.install()
         self.assertEqual(upgrade.returncode, 0, upgrade.stderr)
-        self.assertEqual(self.installed(), ["splash-2.0-arm64-macos26"])
-        self.assertEqual(self.current(), "splash-2.0-arm64-macos26")
+        self.assertEqual(self.installed(), ["plouf-2.0-arm64-macos26"])
+        self.assertEqual(self.current(), "plouf-2.0-arm64-macos26")
         self.assertEqual(self.completion_version(), "2.0")
         self.assertTrue(
             os.access(self.app / "current/install/completions/models", os.X_OK)
@@ -777,23 +778,23 @@ class InstallerTests(unittest.TestCase):
         self.publish("2.0")
         lock_path = self.app.parent / "runtime/serve.lock"
         with lock_path.open("a+") as lock:
-            lock.write('{"pid":123,"model":"test/model","port":8000}')
+            lock.write('{"pid":123,"model":"test/model","port":8050}')
             lock.flush()
             for mode in (fcntl.LOCK_EX, fcntl.LOCK_SH):
                 with self.subTest(lock_mode=mode):
                     fcntl.flock(lock, mode | fcntl.LOCK_NB)
                     blocked = self.install()
                     self.assertKeepsFirstVersion(blocked, command)
-                    self.assertIn("stop the running Splash server", blocked.stderr)
-                    self.assertEqual(self.installed(), ["splash-1.0-arm64-macos26"])
+                    self.assertIn("stop the running Plouf server", blocked.stderr)
+                    self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos26"])
                     fcntl.flock(lock, fcntl.LOCK_UN)
         self.assertEqual(self.install().returncode, 0)
-        self.assertEqual(self.current(), "splash-2.0-arm64-macos26")
+        self.assertEqual(self.current(), "plouf-2.0-arm64-macos26")
 
     def test_running_incomplete_same_version_is_not_replaced(self):
         self.publish("1.0")
         self.assertEqual(self.install().returncode, 0)
-        release = self.app / "splash-1.0-arm64-macos26"
+        release = self.app / "plouf-1.0-arm64-macos26"
         (release / "release.json").unlink()
         marker = release / "in-use"
         marker.write_text("preserve")
@@ -801,7 +802,7 @@ class InstallerTests(unittest.TestCase):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             blocked = self.install()
         self.assertEqual(blocked.returncode, 1, blocked.stderr)
-        self.assertIn("stop the running Splash server", blocked.stderr)
+        self.assertIn("stop the running Plouf server", blocked.stderr)
         self.assertEqual(marker.read_text(), "preserve")
         self.assertFalse((release / "release.json").exists())
         self.assertEqual(self.current(), release.name)
@@ -813,7 +814,7 @@ class InstallerTests(unittest.TestCase):
         commands = self.root / "commands"
         commands.mkdir()
         proof = self.root / "lock-proof"
-        old = self.app / "splash-1.0-arm64-macos26"
+        old = self.app / "plouf-1.0-arm64-macos26"
         lock = self.app.parent / "runtime/serve.lock"
         shim = commands / "rm"
         shim.write_text(
@@ -846,7 +847,7 @@ class InstallerTests(unittest.TestCase):
         (folder / "pathlib.py").write_text("raise SystemExit(0)\n")
         result = self.install(cwd=folder)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.current(), "splash-1.0-arm64-macos26")
+        self.assertEqual(self.current(), "plouf-1.0-arm64-macos26")
 
     def test_an_upgrade_cut_short_leaves_no_version_a_rerun_takes_for_downloaded(
         self,
@@ -876,8 +877,8 @@ class InstallerTests(unittest.TestCase):
         self.install()
         rerun = self.install()
         self.assertEqual(rerun.returncode, 0, rerun.stderr)
-        self.assertEqual(self.current(), "splash-2.0-arm64-macos26")
-        self.assertTrue((self.app / "current/engine/splash").is_file())
+        self.assertEqual(self.current(), "plouf-2.0-arm64-macos26")
+        self.assertTrue((self.app / "current/engine/plouf").is_file())
 
     def test_older_release_without_completions_does_not_print_a_broken_source_command(
         self,
@@ -886,22 +887,22 @@ class InstallerTests(unittest.TestCase):
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("source ", result.stdout)
-        self.assertEqual(self.current(), "splash-1.0-arm64-macos26")
+        self.assertEqual(self.current(), "plouf-1.0-arm64-macos26")
 
     def test_release_without_fish_completion_still_offers_bash_and_zsh(self):
-        self.publish("1.0", completions=("splash.bash", "_splash"))
+        self.publish("1.0", completions=("plouf.bash", "_plouf"))
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("completions/splash.bash", result.stdout)
-        self.assertIn("completions/_splash", result.stdout)
-        self.assertNotIn("splash.fish", result.stdout)
+        self.assertIn("completions/plouf.bash", result.stdout)
+        self.assertIn("completions/_plouf", result.stdout)
+        self.assertNotIn("plouf.fish", result.stdout)
 
     def test_failed_same_version_check_preserves_absolute_and_relative_current(self):
         self.publish("1.0")
         first = self.install()
         self.assertEqual(first.returncode, 0, first.stderr)
         command = self.command.read_text()
-        release = self.app / "splash-1.0-arm64-macos26"
+        release = self.app / "plouf-1.0-arm64-macos26"
         (release / "python/bin/python3").write_text("#!/bin/sh\nexit 1\n")
         current = self.app / "current"
 
@@ -911,7 +912,7 @@ class InstallerTests(unittest.TestCase):
                 current.symlink_to(target)
                 failed = self.install()
                 self.assertKeepsFirstVersion(failed, command)
-                self.assertIn("fails 'splash --help'", failed.stderr)
+                self.assertIn("fails 'plouf --help'", failed.stderr)
                 self.assertEqual(os.readlink(current), target)
                 self.assertTrue(release.is_dir())
                 self.assertEqual(current.resolve(strict=True), release.resolve())
@@ -920,7 +921,7 @@ class InstallerTests(unittest.TestCase):
         self.publish("1.0", help_status=1)
         failed = self.install()
         self.assertEqual(failed.returncode, 1, failed.stderr)
-        self.assertIn("fails 'splash --help'", failed.stderr)
+        self.assertIn("fails 'plouf --help'", failed.stderr)
         self.assertEqual(self.installed(), [])
         self.assertFalse((self.app / "current").exists())
         self.assertFalse(self.command.exists())
@@ -934,8 +935,8 @@ class InstallerTests(unittest.TestCase):
         self.publish("2.0", help_status=1)
         smoke = self.install()
         self.assertKeepsFirstVersion(smoke, command)
-        self.assertIn("fails 'splash --help'", smoke.stderr)
-        self.assertEqual(self.installed(), ["splash-1.0-arm64-macos26"])
+        self.assertIn("fails 'plouf --help'", smoke.stderr)
+        self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos26"])
 
         self.publish("3.0")
         foreign = "#!/bin/sh\necho not the installer's\n"
@@ -943,16 +944,16 @@ class InstallerTests(unittest.TestCase):
         conflict = self.install()
         self.assertKeepsFirstVersion(conflict, foreign)
         self.assertIn("was not created by this installer", conflict.stderr)
-        self.assertEqual(self.installed(), ["splash-1.0-arm64-macos26"])
+        self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos26"])
         self.command.write_text(command)
 
-        (self.bin / "splash.tmp").mkdir()
+        (self.bin / "plouf.tmp").mkdir()
         blocked = self.install()
         self.assertKeepsFirstVersion(blocked, command)
         self.assertIn("could not write", blocked.stderr)
         self.assertEqual(
             self.installed(),
-            ["splash-1.0-arm64-macos26", "splash-3.0-arm64-macos26"],
+            ["plouf-1.0-arm64-macos26", "plouf-3.0-arm64-macos26"],
         )
 
     def test_printed_tester_instructions_install_from_the_published_repo(self):
@@ -966,7 +967,7 @@ class InstallerTests(unittest.TestCase):
         hub.mkdir()
 
         def upload(path_or_fileobj, path_in_repo, repo_id):
-            self.assertEqual(repo_id, "owner/splash-releases")
+            self.assertEqual(repo_id, "owner/plouf-releases")
             data = path_or_fileobj
             if not isinstance(data, bytes):
                 data = Path(data).read_bytes()
@@ -984,7 +985,7 @@ class InstallerTests(unittest.TestCase):
             "config = arguments[arguments.index('--config') + 1]\n"
             "header = (sys.stdin if config == '-' else open(config)).read()\n"
             "if 'Authorization: Bearer test-token' not in header: sys.exit(22)\n"
-            "prefix = 'https://huggingface.co/owner/splash-releases/resolve/main/'\n"
+            "prefix = 'https://huggingface.co/owner/plouf-releases/resolve/main/'\n"
             "if not arguments[-1].startswith(prefix): sys.exit(22)\n"
             f"source = open({str(hub)!r} + '/' + arguments[-1][len(prefix):], 'rb')\n"
             "target = sys.stdout.buffer\n"
@@ -1005,21 +1006,21 @@ class InstallerTests(unittest.TestCase):
                     api.return_value.upload_file.side_effect = upload
                     publish_test.main(
                         ["--version", version, "--macos-min", "26.4"]
-                        + ["--repo", "owner/splash-releases", *options]
+                        + ["--repo", "owner/plouf-releases", *options]
                     )
                 result = subprocess.run(
                     ["/bin/sh", "-c", printed.getvalue().split("run:\n", 1)[1]],
                     env={
                         "PATH": str(commands) + os.pathsep + os.environ["PATH"],
                         "HOME": str(self.root / "home"),
-                        "SPLASH_TOKEN": "test-token",
-                        "SPLASH_BIN_DIR": str(self.bin),
+                        "PLOUF_TOKEN": "test-token",
+                        "PLOUF_BIN_DIR": str(self.bin),
                     },
                     capture_output=True,
                     text=True,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(self.current(), f"splash-{version}-arm64-macos26")
+                self.assertEqual(self.current(), f"plouf-{version}-arm64-macos26")
                 self.assertIn(
                     "app/current/install/launcher.py", self.command.read_text()
                 )

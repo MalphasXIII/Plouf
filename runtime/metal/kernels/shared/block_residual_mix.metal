@@ -302,17 +302,17 @@ kernel void block_residual_mix_messages(
 // `current` holds it. `lanes` holds each lane's state before its rows.
 MIX_INLINE float4 mix_convolved_quad(device const bfloat *input, device const float *taps,
                                      device const bfloat *residual, device float *current,
-                                     device const SplashLaneRows *layout, device const SplashTreeRow *tree,
+                                     device const PloufLaneRows *layout, device const PloufTreeRow *tree,
                                      device bfloat *tape, constant ulong *lanes,
                                      constant BlockResidualMixConvolutionParams &params, uint row, uint quad) {
   constant ShortConvolutionParams &c = params.convolution;
-  const uint s = splash_lane_of_row(layout, c.sequences, row);
+  const uint s = plouf_lane_of_row(layout, c.sequences, row);
   if (s == ~0u || quad >= params.mix.hidden / 4)
     return mix_quad(current + ulong(row) * params.mix.hidden, params.mix, quad);
   const uint first = layout[s].first;
   const ulong column = c.state_column + 4 * quad;
   device const bfloat *sequence = input + c.input_column + ulong(first) * c.input_stride + 4 * quad;
-  device const bfloat *state = splash_lane_buffer<const bfloat>(lanes, s) + column;
+  device const bfloat *state = plouf_lane_buffer<const bfloat>(lanes, s) + column;
   const int depth = int(tree[row].depth);
   const auto back = [&](int k) __attribute__((always_inline)) {
     const int t = short_convolution_back(tree[row].ancestors, depth, k);
@@ -338,7 +338,7 @@ kernel void block_residual_mix_norm_convolved(
     device const float *queries [[buffer(2)]], device const float *norm [[buffer(3)]],
     device bfloat *output [[buffer(4)]], device const bfloat *input [[buffer(5)]],
     device const float *taps [[buffer(6)]], device const bfloat *residual [[buffer(7)]],
-    device const SplashLaneRows *layout [[buffer(8)]], device const SplashTreeRow *tree [[buffer(9)]],
+    device const PloufLaneRows *layout [[buffer(8)]], device const PloufTreeRow *tree [[buffer(9)]],
     device bfloat *tape [[buffer(10)]], constant BlockResidualMixConvolutionParams &params [[buffer(11)]],
     constant ulong *lanes [[buffer(12)]], uint row [[threadgroup_position_in_grid]],
     uint quad [[thread_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]],
@@ -356,7 +356,7 @@ kernel void block_residual_mix_convolved(
     device const float *queries [[buffer(2)]], device float *output [[buffer(3)]],
     device MessageGateRow *gates [[buffer(4)]], device const bfloat *input [[buffer(5)]],
     device const float *taps [[buffer(6)]], device const bfloat *residual [[buffer(7)]],
-    device const SplashLaneRows *layout [[buffer(8)]], device const SplashTreeRow *tree [[buffer(9)]],
+    device const PloufLaneRows *layout [[buffer(8)]], device const PloufTreeRow *tree [[buffer(9)]],
     device bfloat *tape [[buffer(10)]], constant BlockResidualMixConvolutionParams &params [[buffer(11)]],
     constant ulong *lanes [[buffer(12)]], uint row [[threadgroup_position_in_grid]],
     uint quad [[thread_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]],

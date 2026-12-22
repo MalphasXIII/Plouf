@@ -9,7 +9,7 @@
 #include <memory>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // Writes one page through a file of `budget`, as another writer of the tier
 // would, overdrawing a budget that had less.
@@ -43,4 +43,4 @@ public:
   std::shared_ptr<model::DiskBudget> budget;
 };
 
-} // namespace splash::test
+} // namespace plouf::test

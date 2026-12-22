@@ -63,11 +63,11 @@
 
 namespace {
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using namespace splash::ops;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using namespace plouf::ops;
 
 // A decode lane's rows: the narrow cap's, or a verify block's where the build
 // defines TARGET_SAMPLING_LANE_ROWS (target-sampling-16), whose rows past the
@@ -75,32 +75,32 @@ using namespace splash::ops;
 // and a lane's constraint-mask rows (metal/abi/Sampling.h), one more than a
 // verify block's most rows.
 #ifndef TARGET_SAMPLING_LANE_ROWS
-#define TARGET_SAMPLING_LANE_ROWS splash::ops::kNarrowLaneRows
+#define TARGET_SAMPLING_LANE_ROWS plouf::ops::kNarrowLaneRows
 #endif
 constexpr uint32_t kRows = TARGET_SAMPLING_LANE_ROWS;
-constexpr uint32_t kMaskRows = SPLASH_TARGET_VERIFY_ROWS + 1;
+constexpr uint32_t kMaskRows = PLOUF_TARGET_VERIFY_ROWS + 1;
 // A lane's tree rows (the selector's draws and next probabilities of each),
 // and the uniforms before its child tests: a verify block's.
-constexpr uint32_t kBlock = SPLASH_TARGET_VERIFY_ROWS;
-constexpr uint32_t kPositions = SPLASH_DRAFT_PROPOSAL_TOKENS;
-constexpr uint32_t kLanes = SPLASH_MAXIMUM_BATCH_WIDTH;
-constexpr uint32_t kUniforms = SPLASH_SAMPLING_UNIFORMS;
-constexpr uint32_t kCandidates = SPLASH_DRAFT_CANDIDATES;
-constexpr uint32_t kChildren = SPLASH_TREE_CHILDREN;
+constexpr uint32_t kBlock = PLOUF_TARGET_VERIFY_ROWS;
+constexpr uint32_t kPositions = PLOUF_DRAFT_PROPOSAL_TOKENS;
+constexpr uint32_t kLanes = PLOUF_MAXIMUM_BATCH_WIDTH;
+constexpr uint32_t kUniforms = PLOUF_SAMPLING_UNIFORMS;
+constexpr uint32_t kCandidates = PLOUF_DRAFT_CANDIDATES;
+constexpr uint32_t kChildren = PLOUF_TREE_CHILDREN;
 constexpr float kFloatMax = std::numeric_limits<float>::max();
 // Both stop tokens sit below every spike of fillRow; their other places are
-// SPLASH_NO_TOKEN.
+// PLOUF_NO_TOKEN.
 constexpr StopTokens kStopTokens{1, 2};
 
-using splash::test::chainRow;
-using splash::test::checkedLanes;
-using splash::test::penaltyMatches;
-using splash::test::referencePenalty;
-using splash::test::rejects;
-using splash::test::rowsEnd;
-using splash::test::require;
-using splash::test::tiled;
-using splash::test::unselectableLogit;
+using plouf::test::chainRow;
+using plouf::test::checkedLanes;
+using plouf::test::penaltyMatches;
+using plouf::test::referencePenalty;
+using plouf::test::rejects;
+using plouf::test::rowsEnd;
+using plouf::test::require;
+using plouf::test::tiled;
+using plouf::test::unselectableLogit;
 
 // As many stop tokens as the kernels compare, two in the first shard of the
 // vocabulary and two in the last, so a lane that excludes them skips them in
@@ -148,7 +148,7 @@ static_assert(kLanes <= 64, "a lane mask holds every lane");
 std::vector<uint64_t> laneMasks(uint32_t lanes) {
   const uint64_t all = ~uint64_t{0} >> (64 - lanes);
   std::vector<uint64_t> masks;
-  if (lanes <= SPLASH_DEFAULT_LANES) {
+  if (lanes <= PLOUF_DEFAULT_LANES) {
     for (uint64_t mask = 0; mask <= all; ++mask) masks.push_back(mask);
     return masks;
   }
@@ -188,7 +188,7 @@ StepRows layOut(const SamplingBuffers &buffers, std::span<const LaneRows> rows) 
     most = std::max(most, rows[lane].rows);
   }
   const auto lanes = static_cast<uint32_t>(rows.size()), end = static_cast<uint32_t>(rowsEnd(rows));
-  return {lanes, end, most > kNarrowLaneRows ? SPLASH_TARGET_VERIFY_ROWS : verifyLaneCap(end, lanes)};
+  return {lanes, end, most > kNarrowLaneRows ? PLOUF_TARGET_VERIFY_ROWS : verifyLaneCap(end, lanes)};
 }
 
 // The row each of `lanes` lanes' first token after a prompt is selected
@@ -324,12 +324,12 @@ std::vector<uint32_t> referenceBest(const float *row, uint32_t vocabulary,
   return order;
 }
 
-// The row's best admitted token, or SPLASH_NO_TOKEN when no admitted logit is
+// The row's best admitted token, or PLOUF_NO_TOKEN when no admitted logit is
 // selectable.
 uint32_t referenceArgmax(const float *row, uint32_t vocabulary,
                          Admission admits = {}) {
   const std::vector<uint32_t> best = referenceBest(row, vocabulary, 1, admits);
-  return best.empty() ? SPLASH_NO_TOKEN : best.front();
+  return best.empty() ? PLOUF_NO_TOKEN : best.front();
 }
 
 // How close a top_p cut may lie to a token's preceding mass, relative to the
@@ -511,11 +511,11 @@ MetalBuffer penaltyTable(MetalBackend &backend, uint32_t vocabulary) {
     std::span<uint32_t> words = tableRow(table, vocabulary, slot);
     for (uint32_t token = 0; token < vocabulary; ++token) {
       const uint32_t draw = random.next() % 64;
-      uint32_t word = draw < 8 + 6 * slot ? SPLASH_PENALTY_PROMPT_BIT : 0U;
+      uint32_t word = draw < 8 + 6 * slot ? PLOUF_PENALTY_PROMPT_BIT : 0U;
       if (draw % 3 == 0)
         word += 1 + draw % (slot + 3);
       if (draw == 63 && token % 7 == 0)
-        word = (word & SPLASH_PENALTY_PROMPT_BIT) + (1U << 20);
+        word = (word & PLOUF_PENALTY_PROMPT_BIT) + (1U << 20);
       words[token] = word;
     }
   }
@@ -548,9 +548,9 @@ void requirePenalizedRows(const Batch &batch, const std::vector<float> &original
       const float before = original[origin + token];
       const float after = logits[origin + token];
       const uint32_t word = words.empty() ? 0U : words[token];
-      const uint32_t count = (word & SPLASH_PENALTY_COUNT_MASK) +
+      const uint32_t count = (word & PLOUF_PENALTY_COUNT_MASK) +
                              (verify ? draftedCount(inputs, row, token) : 0U);
-      const bool prompt = (word & SPLASH_PENALTY_PROMPT_BIT) != 0;
+      const bool prompt = (word & PLOUF_PENALTY_PROMPT_BIT) != 0;
       const bool matches = penalties.active()
                                ? penaltyMatches(after, before, count, prompt, penalties)
                                : std::memcmp(&after, &before, sizeof(float)) == 0;
@@ -764,7 +764,7 @@ void speculativeExactness(MetalBackend &backend, uint32_t samplingMask) {
     std::span<const uint32_t> words = tableRow(table, vocabulary, kSlots[lane]);
     std::vector<uint32_t> counts(vocabulary);
     for (uint32_t token = 0; token < vocabulary; ++token)
-      counts[token] = words[token] & SPLASH_PENALTY_COUNT_MASK;
+      counts[token] = words[token] & PLOUF_PENALTY_COUNT_MASK;
     uint32_t *inputs = batch.inputTokens() + lane * kRows;
     float *uniforms = batch.uniforms() + lane * kUniforms;
     inputs[0] = 5 + lane;
@@ -779,7 +779,7 @@ void speculativeExactness(MetalBackend &backend, uint32_t samplingMask) {
       for (uint32_t token = 0; token < vocabulary; ++token)
         penalized[token] = referencePenalty(
             logits[token], counts[token],
-            (words[token] & SPLASH_PENALTY_PROMPT_BIT) != 0, penalties[lane]);
+            (words[token] & PLOUF_PENALTY_PROMPT_BIT) != 0, penalties[lane]);
       const std::vector<uint32_t> order =
           referenceBest(penalized.data(), vocabulary, 8);
       require(penalized[order[0]] - penalized[order[1]] > 1e-4F,
@@ -849,7 +849,7 @@ void strictThinkingEnds(MetalBackend &backend) {
   const std::array<uint32_t, lanes> endRow{2, 2, 1, 1}, endToken{close, close, alsoEnds, alsoEnds};
   std::array<std::array<uint32_t, kRows>, lanes> chosen{};
   for (uint32_t lane = 0; lane < lanes; ++lane) {
-    policies[lane].excludesStopTokens = ends[lane].close != SPLASH_NO_TOKEN;
+    policies[lane].excludesStopTokens = ends[lane].close != PLOUF_NO_TOKEN;
     batch.inputTokens()[lane * kRows] = 7 + lane;
     for (uint32_t row = 0; row < kRows; ++row) {
       float *logits = batch.row(lane * kRows + row);
@@ -872,7 +872,7 @@ void strictThinkingEnds(MetalBackend &backend) {
   const auto *retained = static_cast<const uint32_t *>(acceptance.retainedCounts.contents());
   const auto *accepted = static_cast<const uint32_t *>(acceptance.acceptedCounts.contents());
   for (uint32_t lane = 0; lane < lanes; ++lane) {
-    const bool strict = ends[lane].close != SPLASH_NO_TOKEN;
+    const bool strict = ends[lane].close != PLOUF_NO_TOKEN;
     const uint32_t kept = strict ? endRow[lane] + 1 : kRows;
     const std::string label = "lane " + std::to_string(lane);
     // A cut path's every retained token is a proposal it accepted.
@@ -915,11 +915,11 @@ void extremes(MetalBackend &backend) {
     float *row = batch.logits();
     for (uint32_t token = 0; token < vocabulary; ++token) {
       row[token] = -3.0F + float(token % 17) * 0.1F;
-      words[token] = token % 5 == 0 ? SPLASH_PENALTY_PROMPT_BIT : 0U;
+      words[token] = token % 5 == 0 ? PLOUF_PENALTY_PROMPT_BIT : 0U;
     }
     for (const uint32_t token : saturating) {
       row[token] = c.saturatingLogit + float(token % 3);
-      words[token] = SPLASH_PENALTY_PROMPT_BIT;
+      words[token] = PLOUF_PENALTY_PROMPT_BIT;
     }
     // The mask leaves only the saturating tokens.
     std::fill(batch.masks(), batch.masks() + batch.maskWords(), 0U);
@@ -997,7 +997,7 @@ void bufferExtents(MetalBackend &backend) {
   };
   const auto requireExtents = [&](std::initializer_list<Extent> extents, const auto &encode) {
     for (const Extent &extent : extents)
-      splash::test::requireExtent(backend, batch.buffers.*extent.member, extent.bytes, extent.element, extent.what,
+      plouf::test::requireExtent(backend, batch.buffers.*extent.member, extent.bytes, extent.element, extent.what,
                                   [&](CommandGraph &graph, const MetalBuffer &buffer) {
                                     SamplingBuffers changed = batch.buffers;
                                     changed.*extent.member = buffer;
@@ -1006,11 +1006,11 @@ void bufferExtents(MetalBackend &backend) {
   };
   // The workspaces of `rows` selected rows.
   const auto workspace = [](uint64_t rows) {
-    return std::array<uint64_t, 6>{rows * SPLASH_TARGET_SAMPLING_SHARDS * 4,
-                                   rows * SPLASH_TARGET_SAMPLING_SHARDS * 4,
-                                   rows * SPLASH_TARGET_SAMPLING_SHARDS * sizeof(TargetShardMass),
+    return std::array<uint64_t, 6>{rows * PLOUF_TARGET_SAMPLING_SHARDS * 4,
+                                   rows * PLOUF_TARGET_SAMPLING_SHARDS * 4,
+                                   rows * PLOUF_TARGET_SAMPLING_SHARDS * sizeof(TargetShardMass),
                                    rows * sizeof(TargetVocabularyRow),
-                                   rows * SPLASH_TARGET_VOCABULARY_RANGES * sizeof(TargetVocabularyRange),
+                                   rows * PLOUF_TARGET_VOCABULARY_RANGES * sizeof(TargetVocabularyRange),
                                    rows * 4};
   };
 
@@ -1040,7 +1040,7 @@ void bufferExtents(MetalBackend &backend) {
                     {&SamplingBuffers::treeRows, (2 * kRows + 3 + 1) * sizeof(TreeRow), sizeof(TreeRow),
                      "verify tree row"}},
                    [&](CommandGraph &graph, const SamplingBuffers &buffers) { encode(graph, buffers, table); });
-    splash::test::requireExtent(backend, table, 3 * logitsRow, 4, "penalty table",
+    plouf::test::requireExtent(backend, table, 3 * logitsRow, 4, "penalty table",
                                 [&](CommandGraph &graph, const MetalBuffer &words) {
                                   encode(graph, batch.buffers, words);
                                 });
@@ -1075,7 +1075,7 @@ void bufferExtents(MetalBackend &backend) {
          {&SamplingBuffers::treeDraws, lanes * kBlock * kChildren, 1, "draft tree draw"},
          {&SamplingBuffers::treeNext, lanes * kBlock * kCandidates * 4, 4, "draft tree next"}},
         [&](CommandGraph &graph, const SamplingBuffers &buffers) { encode(graph, buffers, table); });
-    splash::test::requireExtent(backend, table, 2 * logitsRow, 4, "penalty table",
+    plouf::test::requireExtent(backend, table, 2 * logitsRow, 4, "penalty table",
                                 [&](CommandGraph &graph, const MetalBuffer &words) {
                                   encode(graph, batch.buffers, words);
                                 });
@@ -1092,7 +1092,7 @@ void bufferExtents(MetalBackend &backend) {
            {&AcceptanceBuffers::acceptedCounts, lanes * 4, 4, "accepted count"},
            {&AcceptanceBuffers::retainedRows, lanes * 4, 4, "retained rows"},
            {&AcceptanceBuffers::laneRows, lanes * sizeof(LaneRows), sizeof(LaneRows), "lane rows"}})
-    splash::test::requireExtent(backend, acceptance.*member, bytes, element, what,
+    plouf::test::requireExtent(backend, acceptance.*member, bytes, element, what,
                                 [&](CommandGraph &graph, const MetalBuffer &buffer) {
                                   AcceptanceBuffers changed = acceptance;
                                   changed.*member = buffer;
@@ -1620,7 +1620,7 @@ void targetTop1(MetalBackend &backend, uint32_t vocabulary, uint32_t lanes) {
 // last place far ahead, so a lane that keeps them selects it, and accepts it
 // where its draft proposed it, and acceptance cuts its tokens after it; the
 // other lanes take the row's best remaining token. A list of two stop tokens
-// pads its other places with SPLASH_NO_TOKEN, which excludes no token.
+// pads its other places with PLOUF_NO_TOKEN, which excludes no token.
 void excludedStopTokens(MetalBackend &backend, uint32_t vocabulary) {
   const auto stops = shardEdgeStopTokens(vocabulary);
   Sampling sampling(vocabulary);
@@ -1633,12 +1633,12 @@ void excludedStopTokens(MetalBackend &backend, uint32_t vocabulary) {
     for (uint32_t token = 0; token < vocabulary; ++token)
       values[token] = -4.0F + float(token % 7) * 0.01F;
     values[best(row)] = 8.0F;
-    for (uint32_t place = 0; place < SPLASH_STOP_TOKENS; ++place)
-      values[stops.ids[place]] = place + 1 == SPLASH_STOP_TOKENS ? 12.0F : 10.5F;
+    for (uint32_t place = 0; place < PLOUF_STOP_TOKENS; ++place)
+      values[stops.ids[place]] = place + 1 == PLOUF_STOP_TOKENS ? 12.0F : 10.5F;
   }
   float *uniforms = batch.uniforms();
   const uint32_t *tokens = batch.outputTokens();
-  const uint32_t leading = stops.ids[SPLASH_STOP_TOKENS - 1];
+  const uint32_t leading = stops.ids[PLOUF_STOP_TOKENS - 1];
   const auto stop = [&](uint32_t token) { return stops.contains(token); };
 
   for (const bool excludes : {false, true}) {
@@ -1724,10 +1724,10 @@ void excludedStopTokens(MetalBackend &backend, uint32_t vocabulary) {
   // Two stop tokens lead every row and token 0 follows them: a greedy lane
   // that ignores end-of-sequence skips the two and selects token 0, which a
   // padding of zeros would skip too.
-  const StopTokens two{leading, stops.ids[SPLASH_STOP_TOKENS - 2]};
+  const StopTokens two{leading, stops.ids[PLOUF_STOP_TOKENS - 2]};
   for (uint32_t row = 0; row < batch.rows; ++row) {
     float *values = batch.row(row);
-    for (uint32_t place = 0; place + 2 < SPLASH_STOP_TOKENS; ++place) values[stops.ids[place]] = -4.0F;
+    for (uint32_t place = 0; place + 2 < PLOUF_STOP_TOKENS; ++place) values[stops.ids[place]] = -4.0F;
     values[0] = 10.0F;
   }
   const std::vector<SamplingPolicy> greedy(kLanes, {32, 0.0F, 1.0F, false, true});
@@ -1765,7 +1765,7 @@ void excludedTokens(MetalBackend &backend, uint32_t vocabulary) {
   };
   const auto exclusions = [](const CommandGraph &graph) {
     return std::ranges::count(graph.dispatches(), std::string("decode_sample_exclude"),
-                              &splash::metal::ComputeDispatch::pipelineName);
+                              &plouf::metal::ComputeDispatch::pipelineName);
   };
   float *uniforms = batch.uniforms();
   const uint32_t *tokens = batch.outputTokens();
@@ -1813,7 +1813,7 @@ void excludedTokens(MetalBackend &backend, uint32_t vocabulary) {
         static_cast<void>(backend.submitCommandAsync(verify.dispatches()).wait());
         for (uint32_t row = 0; row < lanes * kRows; ++row) {
           const SamplingPolicy &policy = policies[row / kRows];
-          const bool excluding = policy.excludedToken != SPLASH_NO_TOKEN;
+          const bool excluding = policy.excludedToken != PLOUF_NO_TOKEN;
           if (!policy.samples())
             require(tokens[row] == (excluding ? best(row) : excluded),
                     "a greedy verify row mishandled the excluded token");
@@ -1848,7 +1848,7 @@ void excludedTokens(MetalBackend &backend, uint32_t vocabulary) {
       CommandGraph initial;
       sampling.addInitial(initial, {&policy, 1}, batch.buffers, initialRows(1, kRows - 1), stops, {});
       static_cast<void>(backend.submitCommandAsync(initial.dispatches()).wait());
-      require(tokens[kRows - 1] == SPLASH_NO_TOKEN,
+      require(tokens[kRows - 1] == PLOUF_NO_TOKEN,
               "a first token whose mask admits only its excluded token is " + std::to_string(tokens[kRows - 1]));
       fill();
       batch.poison();
@@ -1856,7 +1856,7 @@ void excludedTokens(MetalBackend &backend, uint32_t vocabulary) {
       sampling.addVerify(verify, {&policy, 1}, batch.buffers, layOut(batch.buffers, blocks(1)), stops, {});
       static_cast<void>(backend.submitCommandAsync(verify.dispatches()).wait());
       for (uint32_t row = 0; row < kRows; ++row)
-        require(tokens[row] == SPLASH_NO_TOKEN,
+        require(tokens[row] == PLOUF_NO_TOKEN,
                 "verify row " + std::to_string(row) + " whose mask admits only its excluded token selected " +
                     std::to_string(tokens[row]));
     }
@@ -1868,7 +1868,7 @@ void excludedTokens(MetalBackend &backend, uint32_t vocabulary) {
 // header's start) excludes it in exactly the rows whose context, the lane's
 // tokens (excludedAfterRead) and then the draft tokens on the row's path past
 // its anchor, ends with those tokens, as the CPU reads the whole context: for
-// every length of them from 1 to SPLASH_EXCLUSION_CONTEXT_TOKENS and every
+// every length of them from 1 to PLOUF_EXCLUSION_CONTEXT_TOKENS and every
 // start of them the lane's tokens end with, on a tree whose sibling paths
 // complete them or do not, greedy and sampled, as the first token after a
 // prompt and in verify rows, beside lanes that exclude theirs in every row
@@ -1882,7 +1882,7 @@ void excludedAfterHeaders(MetalBackend &backend, uint32_t vocabulary) {
   const Batch batch = makeBatch(backend, vocabulary, kLanes);
   const uint32_t excluded = vocabulary - 7, other = vocabulary - 20;
   // The tokens before the excluded one; no row's best is one of them.
-  std::array<uint32_t, SPLASH_EXCLUSION_CONTEXT_TOKENS> before{};
+  std::array<uint32_t, PLOUF_EXCLUSION_CONTEXT_TOKENS> before{};
   for (uint32_t at = 0; at < before.size(); ++at)
     before[at] = vocabulary - 19 + at;
   const auto best = [&](uint32_t row) { return 5 + row * 7919 % (vocabulary - 32); };
@@ -1896,7 +1896,7 @@ void excludedAfterHeaders(MetalBackend &backend, uint32_t vocabulary) {
     uint32_t read;
   };
   std::vector<std::pair<uint32_t, uint32_t>> starts;
-  for (uint32_t length = 1; length <= SPLASH_EXCLUSION_CONTEXT_TOKENS; ++length)
+  for (uint32_t length = 1; length <= PLOUF_EXCLUSION_CONTEXT_TOKENS; ++length)
     for (uint32_t read = 0; read <= length; ++read)
       starts.emplace_back(length, read);
   // The lane's tokens through its anchor: another, then the first `read`.
@@ -1925,7 +1925,7 @@ void excludedAfterHeaders(MetalBackend &backend, uint32_t vocabulary) {
       uint32_t *inputs = batch.inputTokens() + lane * kRows;
       inputs[0] = laneTokens(laneCase).back();
       for (uint32_t row = 0; row < kRows; ++row) {
-        tree[lane * kRows + row] = {ancestors[row], static_cast<uint16_t>(row ? parents[row] : SPLASH_TREE_ROOT),
+        tree[lane * kRows + row] = {ancestors[row], static_cast<uint16_t>(row ? parents[row] : PLOUF_TREE_ROOT),
                                     static_cast<uint16_t>(depths[row])};
         if (row)
           inputs[row] = rowToken(laneCase, row);
@@ -1976,7 +1976,7 @@ void excludedAfterHeaders(MetalBackend &backend, uint32_t vocabulary) {
     }
   };
   const auto dispatches = [](const CommandGraph &graph, const char *name) {
-    return std::ranges::count(graph.dispatches(), std::string(name), &splash::metal::ComputeDispatch::pipelineName);
+    return std::ranges::count(graph.dispatches(), std::string(name), &plouf::metal::ComputeDispatch::pipelineName);
   };
   const auto check = [&](std::span<const LaneCase> lanes, uint32_t row, uint32_t lane, bool first,
                          const std::string &where) {
@@ -2066,7 +2066,7 @@ void thinkingCutoffs(MetalBackend &backend, uint32_t vocabulary) {
   // Ends of one token, of fewer than a verify's rows and of more than a
   // verify block's; their other tokens repeat five that no row prefers.
   std::vector<std::vector<uint32_t>> ends;
-  for (const uint32_t length : {1U, 3U, SPLASH_TARGET_VERIFY_ROWS + 3}) {
+  for (const uint32_t length : {1U, 3U, PLOUF_TARGET_VERIFY_ROWS + 3}) {
     std::vector<uint32_t> &end = ends.emplace_back();
     for (uint32_t index = 0; index + 1 < length; ++index)
       end.push_back(vocabulary - 6 - index % 5);
@@ -2086,7 +2086,7 @@ void thinkingCutoffs(MetalBackend &backend, uint32_t vocabulary) {
   float *uniforms = batch.uniforms();
   const auto dispatches = [](const CommandGraph &graph, const char *pipeline) {
     return std::ranges::count(graph.dispatches(), std::string(pipeline),
-                              &splash::metal::ComputeDispatch::pipelineName);
+                              &plouf::metal::ComputeDispatch::pipelineName);
   };
   const auto cutoffDispatches = [&](const CommandGraph &graph) {
     return dispatches(graph, "decode_sample_thinking_cutoff");
@@ -2343,7 +2343,7 @@ void thinkingCutoffs(MetalBackend &backend, uint32_t vocabulary) {
                 ThinkingCutoff{0, whole, alsoEnds}, ThinkingCutoff{0, whole.last(1), alsoEnds, true}},
             kLanes);
   const std::vector<uint32_t> replaced =
-      tiled(std::array<uint32_t, 8>{0, 3, SPLASH_TREE_CHAIN_TOKENS, 0, 0, 3, SPLASH_TREE_CHAIN_TOKENS, 0}, kLanes);
+      tiled(std::array<uint32_t, 8>{0, 3, PLOUF_TREE_CHAIN_TOKENS, 0, 0, 3, PLOUF_TREE_CHAIN_TOKENS, 0}, kLanes);
   for (uint32_t lane = 0; lane < kLanes; ++lane)
     require(drafting[lane].replacedProposals() == replaced[lane], "an end counted the wrong replaced proposals");
 
@@ -2454,7 +2454,7 @@ void ties(MetalBackend &backend) {
         logits[token] = -12.0F + random.unit();
       for (const uint32_t token : tied) {
         logits[token] = saturated ? 45.0F + float(token % 5) : 2.0F;
-        words[token] = saturated ? SPLASH_PENALTY_PROMPT_BIT : 0U;
+        words[token] = saturated ? PLOUF_PENALTY_PROMPT_BIT : 0U;
       }
       for (uint32_t index = 0; index < c.above; ++index)
         logits[5 + index * 13] = 5.0F + float(index);
@@ -2688,7 +2688,7 @@ void extremeSearches(MetalBackend &backend) {
   // which repetition scales into the tail, and some of its spikes.
   std::span<uint32_t> words = tableRow(table, vocabulary, tableRows[0]);
   for (uint32_t token = 0; token < vocabulary; token += 4)
-    words[token] = SPLASH_PENALTY_PROMPT_BIT;
+    words[token] = PLOUF_PENALTY_PROMPT_BIT;
   Random random(0x65787472);
   for (uint32_t row = 0; row < kRows; ++row)
     fillRow(batch.row(row), vocabulary, random);
@@ -2774,7 +2774,7 @@ void nonFiniteRowsSelectTheSentinel(MetalBackend &backend) {
   const PenaltyTable penalties{
       allocate(backend, uint64_t{vocabulary} * sizeof(uint32_t)), penaltyRows};
   std::memset(penalties.words.contents(), 0, penalties.words.sizeBytes());
-  static_cast<uint32_t *>(penalties.words.contents())[29] = SPLASH_PENALTY_PROMPT_BIT;
+  static_cast<uint32_t *>(penalties.words.contents())[29] = PLOUF_PENALTY_PROMPT_BIT;
   for (SamplingPolicy policy : {SamplingPolicy{1, 0.0F, 1.0F, false},
                                 SamplingPolicy{20, 1.0F, 0.9F, false}}) {
     for (const float logit : {std::numeric_limits<float>::quiet_NaN(),
@@ -2835,7 +2835,7 @@ void argmaxSlices(MetalBackend &backend) {
   constexpr std::array<float, 8> kAscending{
       std::numeric_limits<float>::quiet_NaN(), -INFINITY, -kFloatMax, -1.5F,
       -0.0F, 0.0F, 1.0F, INFINITY};
-  constexpr uint32_t kShards = SPLASH_TARGET_SAMPLING_SHARDS;
+  constexpr uint32_t kShards = PLOUF_TARGET_SAMPLING_SHARDS;
   const std::array<SamplingPolicy, 4> policies{
       SamplingPolicy{1, 0.0F, 1.0F, false, false}, SamplingPolicy{1, 0.0F, 1.0F, true, false},
       SamplingPolicy{1, 0.0F, 1.0F, false, true}, SamplingPolicy{1, 0.0F, 1.0F, true, true}};
@@ -2916,7 +2916,7 @@ void treeSelections(MetalBackend &backend) {
     for (uint32_t row = 0; row < kRows; ++row) {
       depth[row] = row ? depth[parents[row]] + 1 : 0;
       ancestors[row] = (row ? ancestors[parents[row]] : 0U) | (1U << row);
-      tree[lane * kRows + row] = {ancestors[row], static_cast<uint16_t>(row ? parents[row] : SPLASH_TREE_ROOT),
+      tree[lane * kRows + row] = {ancestors[row], static_cast<uint16_t>(row ? parents[row] : PLOUF_TREE_ROOT),
                                   static_cast<uint16_t>(depth[row])};
     }
   const MetalBuffer table = penaltyTable(backend, vocabulary);
@@ -2947,11 +2947,11 @@ void treeSelections(MetalBackend &backend) {
     const std::span<uint32_t> words = tableRow(table, vocabulary, tableRows[lane]);
     for (uint32_t row = 0; row < kRows; ++row)
       for (uint32_t token = 0; token < vocabulary; ++token) {
-        uint32_t count = words[token] & SPLASH_PENALTY_COUNT_MASK;
+        uint32_t count = words[token] & PLOUF_PENALTY_COUNT_MASK;
         for (uint32_t path = ancestors[row] & ~1U; path; path &= path - 1)
           count += inputs[std::countr_zero(path)] == token ? 1U : 0U;
         const uint64_t at = (uint64_t{lane} * kRows + row) * vocabulary + token;
-        require(penaltyMatches(batch.logits()[at], original[at], count, (words[token] & SPLASH_PENALTY_PROMPT_BIT) != 0,
+        require(penaltyMatches(batch.logits()[at], original[at], count, (words[token] & PLOUF_PENALTY_PROMPT_BIT) != 0,
                                penalties),
                 "tree row " + std::to_string(row) + " counted other draft tokens than its path's");
       }
@@ -3646,7 +3646,7 @@ void childTestsOnTrees(MetalBackend &backend, const SamplingPolicy &policy, bool
         const uint32_t parent = row < kTreeRows ? parents[row] : row - 1;
         ancestors[row] = (row ? ancestors[parent] : 0U) | (1U << row);
         depths[row] = row ? depths[parent] + 1 : 0;
-        tree[row] = {ancestors[row], static_cast<uint16_t>(row ? parent : SPLASH_TREE_ROOT),
+        tree[row] = {ancestors[row], static_cast<uint16_t>(row ? parent : PLOUF_TREE_ROOT),
                      static_cast<uint16_t>(depths[row])};
       }
       inputs[0] = 1;
@@ -3757,7 +3757,7 @@ void childTestsUnderAFloor(MetalBackend &backend, const SamplingPolicy &policy, 
       setChildren(batch, lane, 0, 0, top);
       static_cast<uint32_t *>(trees.treeSizes.contents())[lane] = kTreeRows;
       tokens[lane * kBlock] = 1;
-      rows[lane * kBlock] = {1, SPLASH_TREE_ROOT, 0};
+      rows[lane * kBlock] = {1, PLOUF_TREE_ROOT, 0};
       float estimate = 1.0F;
       for (uint32_t branch = 0; branch < 2; ++branch) {
         const uint32_t index = top.draws[branch], row = 1 + branch;
@@ -3849,8 +3849,8 @@ void childTestsUnderAFloor(MetalBackend &backend, const SamplingPolicy &policy, 
 // one with probability 4.7e-4 (the chi-square tail past nu + 5 sqrt(2 nu)),
 // all five below 2.4e-3; the seeds are fixed, so a passing run repeats.
 void childTestsOfTheSelectorsDraws(MetalBackend &backend, const SamplingPolicy &policy) {
-  constexpr uint32_t vocabulary = 1003, kRuns = 1500, kTreeRows = 3, kProposals = SPLASH_DRAFT_PROPOSAL_TOKENS;
-  constexpr uint32_t kRank = SPLASH_DRAFT_SELECTOR_RANK;
+  constexpr uint32_t vocabulary = 1003, kRuns = 1500, kTreeRows = 3, kProposals = PLOUF_DRAFT_PROPOSAL_TOKENS;
+  constexpr uint32_t kRank = PLOUF_DRAFT_SELECTOR_RANK;
   Sampling sampling(vocabulary);
   const DraftSelector selector(vocabulary);
   const Batch batch = makeBatch(backend, vocabulary, kLanes);
@@ -3882,9 +3882,9 @@ void childTestsOfTheSelectorsDraws(MetalBackend &backend, const SamplingPolicy &
   trees.candidates = batch.buffers.candidates;
   trees.unary = allocate(backend, workspace.unaryBytes);
   trees.selectorHidden = bfloat(uint64_t{kLanes} * kProposals * kRank);
-  trees.chainTokens = allocate(backend, uint64_t{kLanes} * SPLASH_TREE_CHAIN_TOKENS * sizeof(uint32_t));
+  trees.chainTokens = allocate(backend, uint64_t{kLanes} * PLOUF_TREE_CHAIN_TOKENS * sizeof(uint32_t));
   trees.chainRates =
-      allocate(backend, uint64_t{kLanes} * SPLASH_TREE_CHAIN_TOKENS * SPLASH_TREE_AGREEMENTS * sizeof(float));
+      allocate(backend, uint64_t{kLanes} * PLOUF_TREE_CHAIN_TOKENS * PLOUF_TREE_AGREEMENTS * sizeof(float));
   trees.treeTokens = allocate(backend, uint64_t{kLanes} * kBlock * sizeof(uint32_t));
   trees.trees = allocate(backend, uint64_t{kLanes} * kBlock * sizeof(TreeRow));
   trees.treeScores = allocate(backend, uint64_t{kLanes} * kBlock * 2 * sizeof(float));
@@ -3925,7 +3925,7 @@ void childTestsOfTheSelectorsDraws(MetalBackend &backend, const SamplingPolicy &
                        uint64_t{random.next()} << 32 | random.next()});
     CommandGraph layout;
     selector.add(layout, trees, codebooks, DraftLogits::of({}, vocabulary, vocabulary, kLanes), lanes,
-                 SPLASH_DRAFT_SAMPLING_MOST_SHARDS);
+                 PLOUF_DRAFT_SAMPLING_MOST_SHARDS);
     DraftSelector::addVerifyRows(layout, trees, step);
     static_cast<void>(backend.submitCommandAsync(layout.dispatches()).wait());
     // Each row's logits: its tree row's, the anchor's, a child's or a
@@ -3978,7 +3978,7 @@ void penaltyWords() {
   // A prompt of 1, 3, 3, 7, then the generated 3, 5, 5, 0.
   const std::vector<uint32_t> history{1, 3, 3, 7, 3, 5, 5, 0};
   Sampling::rebuildPenaltyWords(words, history, 4, std::nullopt, true);
-  constexpr uint32_t kPrompt = SPLASH_PENALTY_PROMPT_BIT;
+  constexpr uint32_t kPrompt = PLOUF_PENALTY_PROMPT_BIT;
   require(words == std::vector<uint32_t>{1, kPrompt, 0, kPrompt + 1, 0, 2, 0,
                                          kPrompt},
           "penalty words with prompt bits differ");

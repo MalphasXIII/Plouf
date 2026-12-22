@@ -1,7 +1,7 @@
 #include "engine/KvPageTier.hpp"
 
-namespace splash::engine {
+namespace plouf::engine {
 
 template class BasicKvPageTier<kv::PageStorage>;
 
-} // namespace splash::engine
+} // namespace plouf::engine

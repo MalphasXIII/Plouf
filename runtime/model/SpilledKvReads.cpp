@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 
 SpilledKvReads::SpilledKvReads(KvBlockCache &cache, std::vector<std::shared_ptr<const KvPageSources>> lanes,
                                metal::MetalBuffer locations)
@@ -13,7 +13,7 @@ SpilledKvReads::SpilledKvReads(KvBlockCache &cache, std::vector<std::shared_ptr<
 
 SpilledKvReads::SpilledKvReads(KvHistoryStream &stream, uint32_t sequence,
                                std::shared_ptr<const KvPageSources> sources, uint32_t pages,
-                               metal::MetalBuffer poolTable, std::span<const SplashKvLayer> poolLayers,
+                               metal::MetalBuffer poolTable, std::span<const PloufKvLayer> poolLayers,
                                AttentionLayers layers)
     : stream_(&stream), sources_{std::move(sources)}, sequence_(sequence), pages_(pages),
       poolTable_(std::move(poolTable)), poolLayers_(poolLayers), layers_(layers) {
@@ -79,4 +79,4 @@ void SpilledKvReads::end() {
   stagedLayer_.reset();
 }
 
-} // namespace splash::model
+} // namespace plouf::model

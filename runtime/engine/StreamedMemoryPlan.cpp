@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 // The context every target keeps resident: the streamed stores take the rest
@@ -118,7 +118,7 @@ KvSpillPlan planSpill(const StreamedMemoryInputs &in, uint64_t floors) {
                    .densePages = static_cast<uint32_t>(pagesOf(shape.denseHistoryTokens)),
                    .windowPages = kSpillWindowPages,
                    .groupPages = in.groupPages},
-      .hotFloorBytes = extentsBytes(layout, shape.requiredSlots(1) >> SPLASH_ATTENTION_LOCATION_BLOCK_BITS,
+      .hotFloorBytes = extentsBytes(layout, shape.requiredSlots(1) >> PLOUF_ATTENTION_LOCATION_BLOCK_BITS,
                                     layout.kvBytesPerModelPage()),
       .indexRunwayBytes = layout.mostOverExtents(
           [&](uint32_t extentPages) { return uint64_t{extentPages} * layout.indexBytesPerModelPage(); })};
@@ -158,7 +158,7 @@ KvSpillPlan planSpill(const StreamedMemoryInputs &in, uint64_t floors) {
   spill.laneSlots = shape.laneSlots();
   spill.hotFloorBytes = spill.hotTargetBytes = spillFloors.hotFloorBytes;
   spill.hotLimitBytes = extentsBytes(
-      layout, shape.requiredSlots(in.lanes) >> SPLASH_ATTENTION_LOCATION_BLOCK_BITS,
+      layout, shape.requiredSlots(in.lanes) >> PLOUF_ATTENTION_LOCATION_BLOCK_BITS,
       layout.kvBytesPerModelPage());
   spill.indexRunwayBytes = spillFloors.indexRunwayBytes;
   spill.stagingBytes = spillFloors.stagingBytes(spill.floorTokens, spill.stagingBuffers);
@@ -374,4 +374,4 @@ StreamedMemoryResult planStreamedMemory(const StreamedMemoryInputs &in) {
   }
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

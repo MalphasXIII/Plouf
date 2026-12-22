@@ -79,7 +79,7 @@ IDLE_SAMPLE_SECONDS = 10
 GPU_IDLE_SAMPLES, GPU_IDLE_PERIOD, GPU_IDLE_WAIT_SECONDS = 5, 2.0, 600
 # The processes of the top of `ps -r` a snapshot keeps.
 PS_LINES = 15
-PRINT_CONSTANTS = "splash-benchmark-print-build-id-constants:\n\t@printf '%s\\n' $(BUILD_ID_CONSTANT_ARGS)\n"
+PRINT_CONSTANTS = "plouf-benchmark-print-build-id-constants:\n\t@printf '%s\\n' $(BUILD_ID_CONSTANT_ARGS)\n"
 
 
 class RunError(RuntimeError):
@@ -151,7 +151,7 @@ def command_output(command: list[str], **kwargs) -> str:
 def tree_build_id(tree: Path) -> str:
     """The build id of the tree's sources, as its own build_identity.py
     derives it with the constants its own Makefile passes, verified against
-    the build's generated header and stamp and embedded in build/splash."""
+    the build's generated header and stamp and embedded in build/plouf."""
     with tempfile.NamedTemporaryFile("w", suffix=".mk") as extra:
         extra.write(PRINT_CONSTANTS)
         extra.flush()
@@ -166,7 +166,7 @@ def tree_build_id(tree: Path) -> str:
                 "Makefile",
                 "-f",
                 extra.name,
-                "splash-benchmark-print-build-id-constants",
+                "plouf-benchmark-print-build-id-constants",
             ],
             capture_output=True,
             text=True,
@@ -190,7 +190,7 @@ def tree_build_id(tree: Path) -> str:
             str(tree / "build/engine/build-identity.json"),
             *listed.stdout.splitlines(),
             "--binary",
-            str(tree / "build/splash"),
+            str(tree / "build/plouf"),
         ],
         capture_output=True,
         text=True,
@@ -332,7 +332,7 @@ class Server:
             "--port",
             str(port),
             "--binary",
-            "build/splash",
+            "build/plouf",
             "--api-key",
             clients.API_KEY,
             "--no-webui",
@@ -514,7 +514,7 @@ def parse_args(argv=None):
     )
     parser.add_argument("--machine", required=True, choices=MACHINES)
     parser.add_argument(
-        "--model", required=True, help="the model as splash serve --model takes it"
+        "--model", required=True, help="the model as plouf serve --model takes it"
     )
     parser.add_argument("--revision")
     parser.add_argument("--draft-model")
@@ -730,7 +730,7 @@ def main(argv=None) -> int:
                 f"port {args.port} already answers: a stale server would serve this run",
                 "port",
             )
-        binary = tree / "build/splash"
+        binary = tree / "build/plouf"
         meta["binary_sha256"] = sha256(binary)
         meta["binary_mtime"] = binary.stat().st_mtime
         meta["build_id"] = tree_build_id(tree)

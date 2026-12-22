@@ -26,16 +26,16 @@
 #include <string>
 #include <utility>
 
-using splash::model::alignWeightOffset;
-using splash::model::ExpertChunkLayout;
-using splash::model::ExpertSlotPlanes;
-using splash::model::kExpertElasticChunkBytes;
-using splash::model::kExpertFloorShare;
-using splash::model::kWeightFileAlignment;
-using splash::model::streamedExpertChunkLayout;
-using splash::model::wholeExpertChunkLayout;
-using splash::test::rejects;
-using splash::test::require;
+using plouf::model::alignWeightOffset;
+using plouf::model::ExpertChunkLayout;
+using plouf::model::ExpertSlotPlanes;
+using plouf::model::kExpertElasticChunkBytes;
+using plouf::model::kExpertFloorShare;
+using plouf::model::kWeightFileAlignment;
+using plouf::model::streamedExpertChunkLayout;
+using plouf::model::wholeExpertChunkLayout;
+using plouf::test::rejects;
+using plouf::test::require;
 
 namespace {
 

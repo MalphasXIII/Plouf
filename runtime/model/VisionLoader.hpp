@@ -10,7 +10,7 @@
 #include <memory>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 // Source adapter for the vision tower: the tower's tensors of a safetensors
 // checkpoint or a GGUF mmproj for Qwen, Inkling or Muse Glimmer,
@@ -62,4 +62,4 @@ struct VisionTowerWeights final {
 // projector's matrices where it has three (Muse Glimmer's) alone.
 void requireVisionLayout(const ops::VisionLayout &layout);
 
-} // namespace splash::model
+} // namespace plouf::model

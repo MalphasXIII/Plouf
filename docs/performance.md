@@ -1,11 +1,13 @@
+> [Upstream archive](https://github.com/MalphasXIII/Plouf/blob/4250b8664936b2cfb21d556bea517c9dfe1961a8/docs/performance.md). Versions and performance figures here refer to the original project. Names and commands have been adapted for Plouf.
+
 # Performance
 
-[Back to Splash](../README.md#performance)
+[Back to Plouf](../README.md#performance)
 
-## Splash 1.0 launch benchmarks
+## Upstream 1.0 launch benchmarks
 
-Measured for the Splash 1.0 release (September 2026) on an M5 Pro (16-core
-GPU, 48 GB), serving the Qwen3.8-27B and Qwen3.6-35B-A3B Splash packages:
+Measured for the Upstream 1.0 release (September 2026) on an M5 Pro (16-core
+GPU, 48 GB), serving the Qwen3.8-27B and Qwen3.6-35B-A3B Plouf packages:
 selected SPEED-Bench coding prompts over HTTP, a 1,024-token output limit,
 reasoning on (medium for the 27B). The ratio in each cell is against the
 next-fastest engine we measured. At the time, the MLX 4-bit models prepared to
@@ -22,9 +24,9 @@ which [GGUF against llama.cpp](#gguf-against-llamacpp) measures.
 | Cached time to first token · 32K replay | 123 ms (6.6×) | 282 ms (7.3×) |
 | Aggregate decode · 4 concurrent short prompts | 357 tok/s (2.0×) | 170 tok/s (3.9×) |
 
-Splash 1.0 led on every measure at every prompt length we tested, and the lead
+Upstream 1.0 led on every measure at every prompt length we tested, and the lead
 grew with load: 3.8× at four concurrent 32K requests on the 35B. The
-[launch post](https://inco.ai/blog/splash/) has the method and the full
+[launch post](https://github.com/MalphasXIII/Plouf/blob/4250b8664936b2cfb21d556bea517c9dfe1961a8/docs/performance.md#L27) has the method and the full
 comparison against oMLX, Lily, uzu, and Ollama.
 
 For repeatable measurements on your Mac, see [local benchmarks](validate.md#local-benchmarks);
@@ -33,22 +35,22 @@ to time other engines on it the same way, see
 
 ## GGUF against llama.cpp
 
-We compared Splash with llama.cpp (e6ab7c1, Metal) on the same Unsloth
+We compared Plouf with llama.cpp (e6ab7c1, Metal) on the same Unsloth
 UD-Q4_K_M files. For accuracy, both read the same text, 16,384 positions of
 prose, code and chat, and at each position we compared the tokens they rank
 first:
 
 | Same token ranked first | Qwen3.8-27B | Qwen3.6-35B-A3B |
 | --- | ---: | ---: |
-| Splash and llama.cpp | 99.30–99.45% | 97.83–98.14% |
+| Plouf and llama.cpp | 99.30–99.45% | 97.83–98.14% |
 | llama.cpp on the CPU and on Metal | 97.8% | 96.5–96.9% |
 | llama.cpp one token at a time and batched | 99.65–99.75% | 97.95% |
 
 The positions where they differ are near-ties: there, llama.cpp's two best
 tokens are a median 0.03–0.10 nats apart, against 2.6–2.7 nats over all
-positions. Splash's perplexity is 0.1–0.4% (27B) and 0.1–0.9% (35B) above
+positions. Plouf's perplexity is 0.1–0.4% (27B) and 0.1–0.9% (35B) above
 llama.cpp's; llama.cpp's CPU backend is 1.7–1.8% above its Metal on the 27B.
-Splash's figures cover an M5 Pro and an M3 Max with `--kv-format bf16` and
+Plouf's figures cover an M5 Pro and an M3 Max with `--kv-format bf16` and
 `--disable-ane`; the INT8 cache with bf16 queries (`--activations bf16`)
 gives 99.23–99.25% and 97.92–97.94% on the M5 Pro.
 
@@ -59,13 +61,13 @@ with the MTP draft Unsloth ships:
 
 | Decode tok/s | M5 Pro, 20-core GPU | M3 Max, 40-core GPU |
 | --- | ---: | ---: |
-| Qwen3.6-35B-A3B · Splash | 175 | 209 |
+| Qwen3.6-35B-A3B · Plouf | 175 | 209 |
 | Qwen3.6-35B-A3B · llama.cpp | 69 | 66 |
-| Qwen3.8-27B · Splash | 74 | 92 |
+| Qwen3.8-27B · Plouf | 74 | 92 |
 | Qwen3.8-27B · llama.cpp | 16 | 17 |
 | Qwen3.8-27B · llama.cpp with MTP | 27 | 20 |
 
-Splash decodes 2.5–3.2× as fast as llama.cpp on the 35B and 4.5–5.3× on
+Plouf decodes 2.5–3.2× as fast as llama.cpp on the 35B and 4.5–5.3× on
 the 27B (2.7–4.6× against its MTP); the ratios are of the unrounded rates.
 Prefilling a 2,048-token chunk, it runs at 559 tok/s against 374 on the 27B
 and 3,662 against 1,968 on the 35B on the M5 Pro, and at 245 against 193 and
@@ -102,7 +104,7 @@ prompt is about 33K, and at 64K it compacted repeatedly and stopped), so serve
 the 27B with `--language-only` for them; with `--disable-ane` and
 `--max-cache-disk 0` as well it advertises 102,393 tokens.
 
-Splash grows into free memory only while macOS reports no memory pressure and
+Plouf grows into free memory only while macOS reports no memory pressure and
 its spare memory, the free, file-backed and purgeable pages and half of what
 compressing other applications would free, keeps a reserve of 7% of the Mac's
 memory (2 to 7 GiB) and a 1 GiB margin, 3 GiB on these Macs. It gives cached
@@ -127,9 +129,9 @@ Ternary-Bonsai-2-27B PQ2_0 to six clients' mixed traffic for 30 minutes, a
 `25G` a day on a 256 GB Mac: once it is spent, the cache writes nothing and
 keeps to memory until the budget refills.
 
-See [the low-bit GGUF measurements](https://github.com/incoai/splash/pull/160)
+See [the low-bit GGUF measurements](https://github.com/MalphasXIII/Plouf/blob/4250b8664936b2cfb21d556bea517c9dfe1961a8/docs/performance.md#L130)
 for the workloads, memory pressure, SSD settings and limitations, and
-[the Bonsai measurements](https://github.com/incoai/splash/pull/166) for PQ2_0.
+[the Bonsai measurements](https://github.com/MalphasXIII/Plouf/blob/4250b8664936b2cfb21d556bea517c9dfe1961a8/docs/performance.md#L132) for PQ2_0.
 
 ## Smaller GGUFs on 16 GB Macs
 

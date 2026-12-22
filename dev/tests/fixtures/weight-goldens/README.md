@@ -7,7 +7,7 @@
   NVFP4's native rows) (`gguf-reference`). They pin the CPU reference
   (`dev/tests/engine/GgufFormatReference.hpp`) to the reference GGUF
   implementation at commit 7ab4ee7 (Q2_0 too), and PQ2_0, which it lacks, to
-  commit 01ae597 of a fork that adds it, so no Splash change touches them.
+  commit 01ae597 of a fork that adds it, so no Plouf change touches them.
 - `gguf_quantization`: the reference GGUF implementation's
   `quantize_row_q8_0_ref` of the reference's Q8_0 fixture values (`q8_0`,
   `gguf-reference`), which pins the reference's Q8_0 quantization, the
@@ -35,13 +35,13 @@ to change them:
    failing line, and the vision and draft drivers come first.
 
    ```sh
-   make build/splash.metallib build/engine-tests/vision-preparation \
+   make build/plouf.metallib build/engine-tests/vision-preparation \
      build/engine-tests/draft-preparation build/engine-tests/gguf-preparation
    python3 dev/tests/engine/run_vision_preparation.py build/engine-tests/vision-preparation \
      dev/tests/fixtures/weight-goldens/goldens.json
    MTL_SHADER_VALIDATION=1 python3 dev/tests/engine/run_draft_preparation.py \
-     build/engine-tests/draft-preparation build/splash.metallib dev/tests/fixtures/weight-goldens/goldens.json
-   MTL_SHADER_VALIDATION=1 build/engine-tests/gguf-preparation build/splash.metallib \
+     build/engine-tests/draft-preparation build/plouf.metallib dev/tests/fixtures/weight-goldens/goldens.json
+   MTL_SHADER_VALIDATION=1 build/engine-tests/gguf-preparation build/plouf.metallib \
      dev/tests/fixtures/weight-goldens/goldens.json dev/tests/fixtures/mlx-quantization/fixture.json
    ```
 
@@ -56,7 +56,7 @@ The dequantization and quantization hashes change only with the fixtures
 themselves. Regenerate them with a libggml-base built from the reference GGUF
 implementation at commit 7ab4ee7 (for PQ2_0, from commit 01ae597 of a fork that
 adds it; its other formats decode as 7ab4ee7's):
-`SPLASH_GGML_ORACLE=<libggml-base.dylib> build/engine-tests/gguf-reference dev/tests/fixtures/weight-goldens/goldens.json dev/tests/fixtures/mlx-quantization/fixture.json`
+`PLOUF_GGML_ORACLE=<libggml-base.dylib> build/engine-tests/gguf-reference dev/tests/fixtures/weight-goldens/goldens.json dev/tests/fixtures/mlx-quantization/fixture.json`
 compares the reference with that library and prints its hash of each format
 and of the Q8_0 quantization.
 

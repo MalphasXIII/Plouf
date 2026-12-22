@@ -22,7 +22,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 // A reference of the two layouts an oQh v2 tensor passes through, FITQ's tile and oQh v2's tq_words, written out
 // from their definitions. It shares no code with runtime/metal/kernels/common/trellis.h, whose decode
@@ -199,7 +199,7 @@ inline auto oqhTarget(const std::filesystem::path &directory, uint32_t experts =
   g.packedFullWidth = 2 * g.attentionWidth + 2 * g.attentionKvHeads * g.attentionHeadDimension;
   g.indexerHeads = 4;
   g.indexerHeadDimension = 128;
-  auto shard = splash::test::mlxTargetTensors(g, [](const auto &) { return std::pair{4, 64}; });
+  auto shard = plouf::test::mlxTargetTensors(g, [](const auto &) { return std::pair{4, 64}; });
   const std::string gdn = "language_model.model.layers.0.linear_attn.";
   const std::string layer = "language_model.model.layers.1.";
   const std::string mlp = layer + "mlp.", index = layer + "self_attn.indexer.";
@@ -236,9 +236,9 @@ inline auto oqhTarget(const std::filesystem::path &directory, uint32_t experts =
   for (const char *norm : {"q_layernorm", "k_layernorm"})
     shard.push_back({index + norm + ".weight", "BF16", {128}});
   const auto root = directory / "oqh";
-  splash::test::writeSyntheticShard(root / "model.safetensors", shard);
+  plouf::test::writeSyntheticShard(root / "model.safetensors", shard);
   return std::tuple{g, root, std::move(manifest)};
 }
 #endif
 
-} // namespace splash::test
+} // namespace plouf::test

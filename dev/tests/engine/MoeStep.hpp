@@ -3,7 +3,7 @@
 #include "metal/CommandGraph.hpp"
 #include "ops/MoE.hpp"
 
-namespace splash::test {
+namespace plouf::test {
 
 // One step of a MoE block as the runtime composes it (QwenTarget's layers):
 // its routing, a streamed block's load beside its resident experts' passes,
@@ -19,4 +19,4 @@ inline void addMoeStep(metal::CommandGraph &graph, const ops::MoeBuffers &buffer
   ops::MoE::addRouted(graph, buffers, weights, plan);
 }
 
-} // namespace splash::test
+} // namespace plouf::test

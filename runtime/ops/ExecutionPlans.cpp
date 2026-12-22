@@ -14,7 +14,7 @@
 #include <tuple>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 ExecutionPlans::ExecutionPlans(const DeviceCapabilities &device, Int8Activations int8Activations)
     : taken_(std::make_shared<Int8PathsTaken>()), linear_(device, int8Activations, StepKind::Prefill, taken_),
@@ -102,8 +102,8 @@ std::vector<uint32_t> ExecutionPlans::prefillRowClasses(std::optional<std::pair<
     const uint8_t downTiles = c.int8Passes ? 1 : c.downColumnTiles;
     return std::tuple{c.expertTile, c.int8Passes, c.matrixTile, c.chainedPasses, downTiles, c.trellisWide};
   };
-  std::set warmedPasses{expertPasses(SPLASH_PREFILL_TOKEN_BUDGET)};
-  for (uint32_t rows = 1; rows <= SPLASH_PREFILL_TOKEN_BUDGET; ++rows) {
+  std::set warmedPasses{expertPasses(PLOUF_PREFILL_TOKEN_BUDGET)};
+  for (uint32_t rows = 1; rows <= PLOUF_PREFILL_TOKEN_BUDGET; ++rows) {
     const LinearPlan plan = linear_.plan({{GGUF_TILE_COLUMNS, GGUF_TILE_COLUMNS}, rows});
     const LinearTile tile = plan.configuration().tile;
     // Only the staged, register and matrix tiles' kernels are named by their height.
@@ -155,8 +155,8 @@ std::vector<uint32_t> ExecutionPlans::prefillRowClasses(std::optional<std::pair<
 std::vector<uint32_t> ExecutionPlans::decodeRowClasses(uint32_t mostRows,
                                                        std::optional<std::pair<MoeShape, uint32_t>> moe,
                                                        DecodeRowKernels kernels) const {
-  if (mostRows > SPLASH_MAXIMUM_STEP_ROWS)
-    throw std::invalid_argument("a decode step holds at most SPLASH_MAXIMUM_STEP_ROWS rows");
+  if (mostRows > PLOUF_MAXIMUM_STEP_ROWS)
+    throw std::invalid_argument("a decode step holds at most PLOUF_MAXIMUM_STEP_ROWS rows");
   // The message gates' kernels of a step's rows (the accelerators', and the
   // slices' tiles), by the calls a layer makes of them, its mixer's three
   // gates and its FFN's one, in either format of their weights.
@@ -244,7 +244,7 @@ uint32_t ExecutionPlans::gdnDecodeSimdgroups(const GdnShape &shape, uint32_t lan
 }
 
 GdnPrefillPlan ExecutionPlans::gdnPrefill() const {
-  return {std::max(2 * SPLASH_GDN_BLOCK_ROWS, calibration().gdn.prefillBlockRowsPerCore * calibration().cores),
+  return {std::max(2 * PLOUF_GDN_BLOCK_ROWS, calibration().gdn.prefillBlockRowsPerCore * calibration().cores),
           calibration().matmulLanes == MatmulLanes::Quads};
 }
 
@@ -291,4 +291,4 @@ MoeWorkspace ExecutionPlans::moeWorkspace(MoeShape shape, uint32_t routerFormat,
   return bound;
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

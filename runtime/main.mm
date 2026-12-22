@@ -38,11 +38,11 @@
 #include <utility>
 #include <vector>
 
-#ifndef SPLASH_BUILD_ID
+#ifndef PLOUF_BUILD_ID
 #error "production build requires the generated BuildIdentity.hpp"
 #endif
 
-namespace splash {
+namespace plouf {
 namespace {
 
 // One observer spans bootstrap and serving. The dispatch queue only records
@@ -53,7 +53,7 @@ public:
   explicit MemoryPressureMonitor(std::function<void()> notify)
       : pending_(std::make_shared<std::atomic<engine::MemoryPressure>>(
             engine::MemoryPressure::Normal)),
-        queue_(dispatch_queue_create("com.splash.memory-pressure",
+        queue_(dispatch_queue_create("com.plouf.memory-pressure",
                                      DISPATCH_QUEUE_SERIAL)) {
     source_ = dispatch_source_create(
         DISPATCH_SOURCE_TYPE_MEMORYPRESSURE, 0,
@@ -130,14 +130,14 @@ public:
     }
     const IOReturn result = IOPMAssertionCreateWithName(
         kIOPMAssertPreventUserIdleSystemSleep, kIOPMAssertionLevelOn,
-        CFSTR("Splash is serving a request"), &assertion_);
+        CFSTR("Plouf is serving a request"), &assertion_);
     if (result == kIOReturnSuccess)
       return;
     assertion_ = kIOPMNullAssertionID;
     if (reported_)
       return;
     reported_ = true;
-    logLine("Splash cannot keep the Mac awake while requests run (",
+    logLine("Plouf cannot keep the Mac awake while requests run (",
             mach_error_string(result), "); it may sleep during one.");
   }
 
@@ -211,10 +211,10 @@ std::filesystem::path executablePath() {
   return path;
 }
 
-// Splash's caches in the home directory; empty without one.
-std::filesystem::path splashCaches() {
+// Plouf's caches in the home directory; empty without one.
+std::filesystem::path ploufCaches() {
   const char *home = std::getenv("HOME");
-  return home && *home ? std::filesystem::path(home) / "Library/Caches/Splash"
+  return home && *home ? std::filesystem::path(home) / "Library/Caches/Plouf"
                        : std::filesystem::path();
 }
 
@@ -222,17 +222,17 @@ engine::RuntimeBootstrapConfig
 bootstrapConfig(const engine::NativeArguments &arguments) {
   engine::RuntimeBootstrapConfig config;
   config.resources.metallibPath =
-      executablePath().parent_path() / "splash.metallib";
+      executablePath().parent_path() / "plouf.metallib";
   config.resources.modelRoot = arguments.modelRoot;
   config.resources.model = arguments.model;
-  config.resources.buildId = SPLASH_BUILD_ID;
+  config.resources.buildId = PLOUF_BUILD_ID;
   config.resources.maximumMemoryBytes = arguments.maxMemoryBytes;
   config.resources.cacheDisk = arguments.maxCacheDisk;
   config.resources.cacheDiskWritesPerDay = arguments.maxCacheDiskWritesBytes;
   config.resources.cacheHistorySpacingTokens = arguments.cacheHistorySpacingTokens;
   config.resources.persistentCache = arguments.persistentCache;
   config.resources.cacheRoot = arguments.cacheRoot;
-  if (const std::filesystem::path caches = splashCaches();
+  if (const std::filesystem::path caches = ploufCaches();
       config.resources.cacheRoot.empty() && !caches.empty())
     config.resources.cacheRoot = caches / "prefix-cache";
   config.resources.kvFormat = arguments.kvFormat;
@@ -322,7 +322,7 @@ int refuseStart(engine::FdTransport &transport, std::string_view executable) {
 // why (refuseStart), and a start whose server has gone stops: the input's end
 // before run() requests a shutdown (FdTransport).
 int serveNative(int argc, char **argv) {
-  if (const std::filesystem::path caches = splashCaches(); !caches.empty())
+  if (const std::filesystem::path caches = ploufCaches(); !caches.empty())
     reportLegacyWeightCache(caches / "weights");
   engine::FdTransport transport(STDIN_FILENO, STDOUT_FILENO);
   engine::StopSignals signals(transport);
@@ -585,28 +585,28 @@ int videoFrames(int argc, char **argv) {
 }
 
 } // namespace
-} // namespace splash
+} // namespace plouf
 
 int main(int argc, char **argv) {
   @autoreleasepool {
     try {
       const std::string_view command = argc > 1 ? argv[1] : "";
       if (command == "device-check")
-        return splash::checkDevice(argc);
+        return plouf::checkDevice(argc);
       if (command == "model-check")
-        return splash::checkModel(argc, argv);
+        return plouf::checkModel(argc, argv);
       if (command == "vision-check")
-        return splash::checkVision(argc, argv);
+        return plouf::checkVision(argc, argv);
       if (command == "families")
-        return splash::printFamilies(argc);
+        return plouf::printFamilies(argc);
       if (command == "serve-native")
-        return splash::serveNative(argc, argv);
+        return plouf::serveNative(argc, argv);
       if (command == "video-frames")
-        return splash::videoFrames(argc, argv);
-      throw splash::engine::UsageError(command.empty() ? std::string("expected a command")
+        return plouf::videoFrames(argc, argv);
+      throw plouf::engine::UsageError(command.empty() ? std::string("expected a command")
                                                        : "unknown command " + std::string(command));
     } catch (const std::exception &) {
-      return splash::reportFailure(argc > 0 ? argv[0] : "splash");
+      return plouf::reportFailure(argc > 0 ? argv[0] : "plouf");
     }
   }
 }

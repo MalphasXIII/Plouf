@@ -12,12 +12,12 @@
 #include <vector>
 
 namespace {
-namespace gguf = splash::test::gguf;
-using splash::test::require;
-using splash::model::ggml::kF32;
+namespace gguf = plouf::test::gguf;
+using plouf::test::require;
+using plouf::model::ggml::kF32;
 
 constexpr uint32_t kQ4_K = 12;
-static_assert(std::string_view(splash::model::ggmlTypeTraits(kQ4_K)->name) == "Q4_K");
+static_assert(std::string_view(plouf::model::ggmlTypeTraits(kQ4_K)->name) == "Q4_K");
 constexpr uint64_t kQ4KBlockBytes = 144;
 
 // A file of one tensor, "weight", with one Q4_K block of data.
@@ -62,13 +62,13 @@ void checkSplit(const std::filesystem::path &directory) {
   const std::vector<std::filesystem::path> paths{directory / "split-00001-of-00002.gguf",
                                                  directory / "split-00002-of-00002.gguf"};
   const auto write = [&](int32_t tensors, const std::vector<gguf::Tensor> &later) {
-    splash::test::writeFile(paths[0], part({gguf::stringKey("general.architecture", "fixture")}, 0, 2, tensors, first));
-    splash::test::writeFile(paths[1], part({}, 1, 2, tensors, later));
+    plouf::test::writeFile(paths[0], part({gguf::stringKey("general.architecture", "fixture")}, 0, 2, tensors, first));
+    plouf::test::writeFile(paths[1], part({}, 1, 2, tensors, later));
   };
   write(4, second);
   {
-    const splash::model::OpenGguf split(paths);
-    const splash::model::GgufFile &file = split.file();
+    const plouf::model::OpenGguf split(paths);
+    const plouf::model::GgufFile &file = split.file();
     require(file.tensors().size() == 4 && file.tensors().back().file == 1 &&
                 file.metadata().architecture() == "fixture" && file.metadata().unsignedValue("split.count") == 2,
             "a split GGUF's tensors and its first part's metadata changed");
@@ -79,21 +79,21 @@ void checkSplit(const std::filesystem::path &directory) {
             "a split part's tensor offsets are not in its own data");
     for (uint32_t number = 0; number < 2; ++number)
       for (const gguf::Tensor &expected : number ? second : first) {
-        const splash::model::GgufTensor &tensor = file.require(expected.name);
+        const plouf::model::GgufTensor &tensor = file.require(expected.name);
         gguf::Bytes read(tensor.bytes);
         file.source(tensor.file).readData(tensor.offset, read);
         require(tensor.file == number && read == expected.data,
                 "split GGUF tensor " + expected.name + " is not read from its part");
       }
   }
-  splash::test::rejects([&] { splash::model::OpenGguf reversed({paths[1], paths[0]}); },
+  plouf::test::rejects([&] { plouf::model::OpenGguf reversed({paths[1], paths[0]}); },
                         "GGUF split file " + paths[0].string() + " is out of order",
                         "accepted a split GGUF's parts out of order");
   write(3, {first[0]});
-  splash::test::rejects([&] { splash::model::OpenGguf split(paths); }, "duplicate GGUF tensor: a",
+  plouf::test::rejects([&] { plouf::model::OpenGguf split(paths); }, "duplicate GGUF tensor: a",
                         "accepted a tensor in two split parts");
   write(5, second);
-  splash::test::rejects([&] { splash::model::OpenGguf split(paths); },
+  plouf::test::rejects([&] { plouf::model::OpenGguf split(paths); },
                         "the GGUF's split files hold another number of tensors than split.tensors.count",
                         "accepted a split.tensors.count the parts do not hold");
 }
@@ -110,15 +110,15 @@ void checkMetadataPart(const std::filesystem::path &directory) {
   gguf::Bytes first = part({gguf::stringKey("general.architecture", architecture)}, 0, 2, 2, {});
   if (first.size() % gguf::kAlignment == 0)
     first = part({gguf::stringKey("general.architecture", architecture += "s")}, 0, 2, 2, {});
-  splash::test::writeFile(paths[0], first);
-  splash::test::writeFile(paths[1], part({}, 1, 2, 2, tensors));
-  const splash::model::OpenGguf split(paths);
-  const splash::model::GgufFile &file = split.file();
+  plouf::test::writeFile(paths[0], first);
+  plouf::test::writeFile(paths[1], part({}, 1, 2, 2, tensors));
+  const plouf::model::OpenGguf split(paths);
+  const plouf::model::GgufFile &file = split.file();
   require(file.tensors().size() == 2 && file.tensors().front().file == 1 &&
               file.metadata().architecture() == architecture && file.source(0).dataOffset() == first.size(),
           "a split GGUF's metadata-only first part was not read as an empty data section");
   for (const gguf::Tensor &expected : tensors) {
-    const splash::model::GgufTensor &tensor = file.require(expected.name);
+    const plouf::model::GgufTensor &tensor = file.require(expected.name);
     gguf::Bytes read(tensor.bytes);
     file.source(tensor.file).readData(tensor.offset, read);
     require(tensor.file == 1 && read == expected.data,
@@ -129,22 +129,22 @@ void checkMetadataPart(const std::filesystem::path &directory) {
 
 int main() {
   try {
-    const splash::test::TemporaryDirectory directory("splash-gguf-file");
+    const plouf::test::TemporaryDirectory directory("plouf-gguf-file");
     const auto path = directory.path() / "test.gguf";
     // Parsing data must fail with the expected error.
     const auto rejects = [&](const char *name, const gguf::Bytes &data, std::string_view expected) {
-      splash::test::writeFile(path, data);
-      splash::test::rejects([&] {
-        splash::model::WeightSource source(path);
-        splash::model::GgufFile file(source);
+      plouf::test::writeFile(path, data);
+      plouf::test::rejects([&] {
+        plouf::model::WeightSource source(path);
+        plouf::model::GgufFile file(source);
       }, expected, std::string("accepted invalid GGUF: ") + name);
     };
-    splash::test::writeFile(path, gguf::file({gguf::stringKey("general.architecture", "fixture"),
+    plouf::test::writeFile(path, gguf::file({gguf::stringKey("general.architecture", "fixture"),
                                               gguf::uint32Key("fixture.block_count", 2)},
                                              {{"weight", {256, 1}, kQ4_K, gguf::Bytes(kQ4KBlockBytes)}}));
-    splash::model::WeightSource source(path);
-    splash::model::GgufFile valid(source);
-    const splash::model::GgufMetadata &metadata = valid.metadata();
+    plouf::model::WeightSource source(path);
+    plouf::model::GgufFile valid(source);
+    const plouf::model::GgufMetadata &metadata = valid.metadata();
     require(metadata.architecture() == "fixture" && metadata.unsignedValue("fixture.block_count") == 2,
             "metadata values changed");
     const auto &weight = valid.require("weight");

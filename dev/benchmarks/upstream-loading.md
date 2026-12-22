@@ -54,12 +54,12 @@ F32 values has non-zero low 16 bits (0 of 4,833,008 for 27B, 0 of 4,829,936 for
 
 The affine comparison was `affine-source-oracle`, which printed
 `package_exact=true` and the decay's `decay_max_ulp` per file; it was removed
-with Splash packages, which later releases do not load. The GGUF repack check is
+with Plouf packages, which later releases do not load. The GGUF repack check is
 `gguf-preparation` in `make test-engine-metal`.
 
 `weight-digests` prints the size and SHA-256 of every image a model loads,
 `vision/model.bin` among them:
-`build/engine-tests/weight-digests build/splash.metallib MODEL_ROOT`.
+`build/engine-tests/weight-digests build/plouf.metallib MODEL_ROOT`.
 
 The vision fixture embedding is unchanged, with Metal shader validation:
 `7946f077435ef45d0a596461a9d9a234ff458c805c007bb3ea1af7296bd230f9` for 35B on
@@ -122,7 +122,7 @@ reopened the prepared files in 0.641 s and 0.533–0.539 s.
 
 ## Decode throughput
 
-Baseline: PR 114 (`d25020e`), serving the Splash packages. Candidate: its child
+Baseline: PR 114 (`d25020e`), serving the Plouf packages. Candidate: its child
 `f72b411`, which introduced source preparation, serving the packages
 ("package"), the MLX checkpoints with the packages' drafts ("prepared"), and the
 Unsloth GGUFs through the GGUF packages of that time ("GGUF"). 64 tokens per lane at B1–B4, run
@@ -130,7 +130,7 @@ baseline/candidate/candidate/baseline; ratios are baseline median GPU time over
 candidate median GPU time, so 1.000 is unchanged.
 
 ```sh
-build/engine-tests/backend-benchmark build/splash.metallib MODEL_ROOT \
+build/engine-tests/backend-benchmark build/plouf.metallib MODEL_ROOT \
   --scenario decode --samples 3
 ```
 
@@ -154,7 +154,7 @@ gave 683.9 ms baseline and 683.5 ms candidate; the probe, derived from
 
 ## End to end
 
-`splash serve` installs of all four upstream models on the M5 Pro 16, with the
+`plouf serve` installs of all four upstream models on the M5 Pro 16, with the
 draft fetched from the shared draft repository, produce the same answers as the
 released packages for two text and two image prompts (greedy decoding, same
 binary), and their prepared vision files match the hashes above. With

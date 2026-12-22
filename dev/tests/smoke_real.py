@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""Small real-model smoke test for the generic Splash HTTP frontend."""
+"""Small real-model smoke test for the generic Plouf HTTP frontend."""
 
 from __future__ import annotations
 
@@ -50,9 +50,9 @@ def available_port() -> int:
 
 def request_headers(payload: bool) -> dict:
     """The JSON content type of a body, and the key the server requires
-    when SPLASH_API_KEY is set: the server's --api-key defaults to it."""
+    when PLOUF_API_KEY is set: the server's --api-key defaults to it."""
     headers = {"Content-Type": "application/json"} if payload else {}
-    if key := os.environ.get("SPLASH_API_KEY"):
+    if key := os.environ.get("PLOUF_API_KEY"):
         headers["Authorization"] = f"Bearer {key}"
     return headers
 
@@ -100,7 +100,7 @@ class RealServer:
         binary = arguments.binary.resolve()
         self.port = available_port()
         self.log = tempfile.NamedTemporaryFile(
-            mode="w+", prefix="splash-http-smoke-", suffix=".log"
+            mode="w+", prefix="plouf-http-smoke-", suffix=".log"
         )
         command = [
             sys.executable,
@@ -167,7 +167,7 @@ class RealServer:
         raise SmokeFailure(f"server did not become ready\n{self.tail()}")
 
     def stop(self, timeout: float = 60) -> None:
-        """Stops the server with SIGINT, as Ctrl+C stops splash serve, and
+        """Stops the server with SIGINT, as Ctrl+C stops plouf serve, and
         requires a clean exit within timeout."""
         self.process.send_signal(signal.SIGINT)
         try:
@@ -1726,7 +1726,7 @@ def run_persistent_cache(arguments) -> None:
         arguments.model,
         f"{filler(nonce, 'persistent', 100)} Reply with one short word.",
     )
-    with tempfile.TemporaryDirectory(prefix="splash-persistent-cache-") as directory:
+    with tempfile.TemporaryDirectory(prefix="plouf-persistent-cache-") as directory:
         root = Path(directory)
         with serving(arguments, cache_dir=root) as server:
             status = runtime_status(server.port)
@@ -1799,7 +1799,7 @@ def run_persistent_cache(arguments) -> None:
 
 
 def add_server_arguments(parser):
-    parser.add_argument("--binary", type=Path, default=ROOT / "build/splash")
+    parser.add_argument("--binary", type=Path, default=ROOT / "build/plouf")
     parser.add_argument(
         "--model-root",
         type=Path,
@@ -1812,24 +1812,24 @@ def add_server_arguments(parser):
     parser.add_argument(
         "--ple-memory",
         help="serve Qwen3.8-Flash-Next's PLE table from its GGUF through a row "
-        "cache of this size (splash serve --ple-memory)",
+        "cache of this size (plouf serve --ple-memory)",
     )
     parser.add_argument(
         "--expert-memory",
         help="serve a MoE model's routed experts from RAM slots of this size "
-        "in all, reading the others from the SSD (splash serve "
+        "in all, reading the others from the SSD (plouf serve "
         "--expert-memory); a size that holds every expert loads them whole",
     )
     parser.add_argument(
         "--verify-rows",
         choices=("auto", "all"),
-        help="the rows of each draft block decode verifies (splash serve "
+        help="the rows of each draft block decode verifies (plouf serve "
         "--verify-rows); a MoE model's greedy output repeats only with all",
     )
     parser.add_argument(
         "--max-concurrent-requests",
         type=int,
-        help="the requests the engine runs at once (splash serve "
+        help="the requests the engine runs at once (plouf serve "
         "--max-concurrent-requests)",
     )
     parser.add_argument("--max-image-pixels", type=int)
@@ -1837,7 +1837,7 @@ def add_server_arguments(parser):
     parser.add_argument(
         "--cached-states",
         choices=("int8", "exact"),
-        help="the format of cached recurrent states (splash serve "
+        help="the format of cached recurrent states (plouf serve "
         "--cached-states); exact restores a state as it ran",
     )
     parser.add_argument("--startup-timeout", type=float, default=1800)

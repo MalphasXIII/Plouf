@@ -31,7 +31,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 constexpr uint32_t kNoSlot = UINT32_MAX;
@@ -335,7 +335,7 @@ struct ExpertStore::Impl {
     [[nodiscard]] bool routes(uint32_t row) const noexcept {
       if (!lanes)
         return true;
-      const SplashLaneRows &last = static_cast<const SplashLaneRows *>(laneRows.contents())[lanes - 1];
+      const PloufLaneRows &last = static_cast<const PloufLaneRows *>(laneRows.contents())[lanes - 1];
       return row < last.first + last.rows;
     }
   };
@@ -1678,4 +1678,4 @@ metal::MetalBuffer residentExpertSlots(metal::MetalBackend &backend, uint32_t ex
   return table;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make release VERSION of Splash in dist/release/VERSION, ready to publish by
+"""Make release VERSION of Plouf in dist/release/VERSION, ready to publish by
 hand: the app and its disk image signed with a Developer ID, each notarized and
 stapled and checked as a Mac that downloads them would, the command line's
 files make package leaves in dist/, their checksums, the appcast, and the
@@ -28,11 +28,11 @@ sys.path.insert(0, str(ROOT))
 
 from dev.tools import appcast, package, package_app  # noqa: E402
 
-# The tap incoai/homebrew-tap: the command line's formula, splash, and the
-# app's cask, splash-app.
-TAP = "incoai/tap"
-FORMULA = "splash"
-CASK = "splash-app"
+# The tap MalphasXIII/homebrew-tap: the command line's formula, plouf, and the
+# app's cask, plouf-app.
+TAP = "MalphasXIII/tap"
+FORMULA = "plouf"
+CASK = "plouf-app"
 # A Developer ID Application identity as codesign takes it, by its name, whose
 # team, a person's or an organization's, is all that tells their releases
 # apart, or by its certificate's SHA-1, which tells apart two of one name.
@@ -281,13 +281,13 @@ def command_line(version, macos_min):
     dist = ROOT / "dist"
     name = package.archive_name(version, macos_min)
     archive = dist / f"{name}.tar.gz"
-    bottles = sorted(dist.glob(f"splash-{version}.*.bottle.tar.gz"))
+    bottles = sorted(dist.glob(f"plouf-{version}.*.bottle.tar.gz"))
     sidecar = archive.with_name(f"{archive.name}.sha256")
     files = [archive, sidecar, *bottles]
-    formula = dist / "splash.rb"
+    formula = dist / "plouf.rb"
     missing = [path.name for path in files if not path.is_file()]
     if not bottles:
-        missing.append(f"splash-{version}.*.bottle.tar.gz")
+        missing.append(f"plouf-{version}.*.bottle.tar.gz")
     if missing:
         problem = (
             f"dist/ has no {', '.join(missing)}: make package and make package-bottle"
@@ -329,7 +329,7 @@ def command_line_problem(version, files, formula):
     # bottle's against its platform tag. A hash in a comment names neither.
     expected = [("", checksum)]
     for bottle in bottles:
-        tag = bottle.name.removeprefix(f"splash-{version}.").removesuffix(
+        tag = bottle.name.removeprefix(f"plouf-{version}.").removesuffix(
             ".bottle.tar.gz"
         )
         expected.append((tag, package.digest(bottle)))
@@ -341,7 +341,7 @@ def command_line_problem(version, files, formula):
     )
     if sorted(declared) != sorted(expected):
         problem = (
-            f"dist/splash.rb is not the formula of {archive.name} and its bottle: "
+            f"dist/plouf.rb is not the formula of {archive.name} and its bottle: "
             "make package-bottle"
         )
         return problem
@@ -423,7 +423,7 @@ def notarize(path, notary, log, run):
 @contextmanager
 def mounted(image):
     """The folder image is attached at, read-only and hidden from the Finder."""
-    with tempfile.TemporaryDirectory(prefix="splash-release-") as volume:
+    with tempfile.TemporaryDirectory(prefix="plouf-release-") as volume:
         subprocess.run(
             ["hdiutil", "attach", "-quiet", "-readonly", "-nobrowse", "-noautoopen"]
             + ["-mountpoint", volume, str(image)],
@@ -455,7 +455,7 @@ def verify(image, version, team, run):
     signature allows; the rest is printed."""
     with mounted(image) as volume:
         run.shown[str(volume)] = MOUNTED
-        app = volume / "Splash.app"
+        app = volume / "Plouf.app"
         with (app / "Contents/Info.plist").open("rb") as stream:
             info = plistlib.load(stream)
         expected = {
@@ -508,14 +508,14 @@ def cask(version, checksum, macos_min):
     Tahoe, and the caveat names its minor one and the Apple M3 the app needs,
     which a cask cannot require. zap removes what the app alone keeps and the
     caches, the engine's among them; not what the command line shares in
-    Application Support/Splash, its models, locks and runtime, nor the
+    Application Support/Plouf, its models, locks and runtime, nor the
     Hugging Face cache other tools share."""
     return f"""cask "{CASK}" do
   version "{version}"
   sha256 "{checksum}"
 
-  url "{package_app.RELEASES}/download/#{{version}}/Splash-#{{version}}.dmg"
-  name "Splash"
+  url "{package_app.RELEASES}/download/#{{version}}/Plouf-#{{version}}.dmg"
+  name "Plouf"
   desc "Local inference engine for Apple silicon, built around the model"
   homepage "https://github.com/{package.REPOSITORY}"
 
@@ -528,22 +528,22 @@ def cask(version, checksum, macos_min):
   depends_on arch: :arm64
   depends_on macos: :tahoe
 
-  app "Splash.app"
+  app "Plouf.app"
 
   uninstall quit: "{package_app.BUNDLE_ID}"
 
   zap trash: [
-    "~/Library/Application Support/Splash/Chats",
+    "~/Library/Application Support/Plouf/Chats",
     "~/Library/Caches/{package_app.BUNDLE_ID}",
-    "~/Library/Caches/Splash",
+    "~/Library/Caches/Plouf",
     "~/Library/HTTPStorages/{package_app.BUNDLE_ID}",
-    "~/Library/Logs/Splash",
+    "~/Library/Logs/Plouf",
     "~/Library/Preferences/{package_app.BUNDLE_ID}.plist",
     "~/Library/Saved Application State/{package_app.BUNDLE_ID}.savedState",
     "~/Library/WebKit/{package_app.BUNDLE_ID}",
   ]
 
-  caveats "Splash needs an Apple M3 or newer and macOS {macos_min} or later."
+  caveats "Plouf needs an Apple M3 or newer and macOS {macos_min} or later."
 end
 """
 
@@ -580,7 +580,7 @@ def make(args, folder, identity, team, carried, release_key, run):
     precheck(app)
     notary = notary_options(args) or list(UNSET_NOTARY)
     notarize(app, notary, folder / "notary" / f"{app.name}.json", run)
-    image = folder / f"Splash-{args.version}.dmg"
+    image = folder / f"Plouf-{args.version}.dmg"
     package_app.build_image(app, image, "-" if run.dry_run else identity)
     if run.dry_run:
         print(f"Would sign {image.name}:")
@@ -591,7 +591,7 @@ def make(args, folder, identity, team, carried, release_key, run):
         )
     notarize(image, notary, folder / "notary" / f"{image.name}.json", run)
     verify(image, args.version, team, run)
-    os.link(image, folder / "Splash.dmg")
+    os.link(image, folder / "Plouf.dmg")
     # The disk images and the archives, not the files that describe them.
     (folder / "SHA256SUMS").write_text(
         checksums(
@@ -644,7 +644,7 @@ def publishing(version, folder, assets):
             + (["--prerelease"] if candidate else [])
         ),
         shlex.join(["gh", "release", "upload", version, *repository, *assets]),
-        "# Once the draft's Splash.dmg opens on a clean Mac, publish it:",
+        "# Once the draft's Plouf.dmg opens on a clean Mac, publish it:",
         shlex.join(
             ["gh", "release", "edit", version, *repository, "--draft=false"]
             + ([] if candidate else ["--latest"])
@@ -657,7 +657,7 @@ def publishing(version, folder, assets):
     branch = f"{FORMULA}-{version}"
     tap = f'"$(brew --repository {TAP})"'
     return lines + [
-        f"# Then, with write access to incoai/homebrew-tap and Homebrew, {TAP} "
+        f"# Then, with write access to MalphasXIII/homebrew-tap and Homebrew, {TAP} "
         "tapped, the formula and the cask, on a branch of the tap:",
         f"cp -R Formula Casks {tap}",
         f"cd {tap} && git switch -c {branch}",
@@ -669,7 +669,7 @@ def publishing(version, folder, assets):
         + " && "
         + shlex.join(["git", "commit", "-m", f"{FORMULA} {version}"]),
         shlex.join(["git", "push", "-u", "origin", branch]) + " && gh pr create --fill",
-        "# Once it merges, on a Mac without a Splash.app, which brew does not replace:",
+        "# Once it merges, on a Mac without a Plouf.app, which brew does not replace:",
         shlex.join(["brew", "install", "--cask", f"{TAP}/{CASK}"]),
     ]
 

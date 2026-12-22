@@ -25,20 +25,20 @@
 #include <utility>
 #include <vector>
 
-using namespace splash;
-using namespace splash::engine;
-using splash::test::Events;
-using splash::test::Executor;
-using splash::test::guardReleases;
-using splash::test::idle;
-using splash::test::request;
-using splash::test::runUntilIdle;
-using splash::test::Spilling;
-using splash::test::tickUntil;
+using namespace plouf;
+using namespace plouf::engine;
+using plouf::test::Events;
+using plouf::test::Executor;
+using plouf::test::guardReleases;
+using plouf::test::idle;
+using plouf::test::request;
+using plouf::test::runUntilIdle;
+using plouf::test::Spilling;
+using plouf::test::tickUntil;
 
 namespace {
 
-using splash::test::require;
+using plouf::test::require;
 
 // A command in three passes over lanes 1 and 2, the lanes in `ended` ended,
 // on a scheduler that counts the commands given up.
@@ -142,7 +142,7 @@ void testImagePromptsRunPrefillGroups() {
     auto value = request(1, std::vector<uint32_t>(8193, 7));
     if (images) {
       value.images = {{4000, 16, 8, 8, 1, 1}};
-      value.imagePixels.assign(value.images.front().pixelBytes(splash::ops::kImagePatchPixels), 1);
+      value.imagePixels.assign(value.images.front().pixelBytes(plouf::ops::kImagePatchPixels), 1);
     }
     engine.submit(std::move(value));
     runUntilIdle(engine);

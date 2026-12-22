@@ -12,15 +12,15 @@
 #include <utility>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 namespace {
 
-constexpr uint32_t kStates = SPLASH_RELATIVE_ATTENTION_STATES;
-static_assert(SPLASH_RELATIVE_ATTENTION_PARTS(kNarrowLaneRows) == 1, "a lane of the narrow cap's rows is one part");
+constexpr uint32_t kStates = PLOUF_RELATIVE_ATTENTION_STATES;
+static_assert(PLOUF_RELATIVE_ATTENTION_PARTS(kNarrowLaneRows) == 1, "a lane of the narrow cap's rows is one part");
 // The grid's threads: a simdgroup per 32 of a head's dimensions.
 constexpr metal::DispatchSize kPartThreads{RelativeAttention::kHeadDimension, 1, 1};
-constexpr uint32_t kStepPages = SPLASH_RELATIVE_ATTENTION_STEP_PAGES;
+constexpr uint32_t kStepPages = PLOUF_RELATIVE_ATTENTION_STEP_PAGES;
 
 void requireLayout(kv::Layout layout) {
   if (!RelativeAttention::stores(layout)) throw std::invalid_argument("no relative attention kernel for layout");
@@ -34,7 +34,7 @@ std::string commitKernel(kv::Layout layout) { return "relative_attention_" + ker
 AttentionWorkspace RelativeAttentionPlan::workspace() const noexcept {
   uint64_t slots = 0;
   for (const Dispatch &dispatch : dispatches()) slots = std::max<uint64_t>(slots, dispatch.slots);
-  return attentionWorkspace(slots * SPLASH_RELATIVE_ATTENTION_PART_ROWS, RelativeAttention::kHeadDimension);
+  return attentionWorkspace(slots * PLOUF_RELATIVE_ATTENTION_PART_ROWS, RelativeAttention::kHeadDimension);
 }
 
 bool RelativeAttention::stores(kv::Layout layout) noexcept {
@@ -44,7 +44,7 @@ bool RelativeAttention::stores(kv::Layout layout) noexcept {
 }
 
 bool RelativeAttention::writeBiasTable(std::span<const float> bias, std::span<uint16_t> table) {
-  constexpr uint32_t kExtent = SPLASH_RELATIVE_ATTENTION_EXTENT;
+  constexpr uint32_t kExtent = PLOUF_RELATIVE_ATTENTION_EXTENT;
   if (bias.size() != uint64_t{kExtent} * kStates || table.size() != kBiasTableValues)
     throw std::invalid_argument("a relative bias table holds a row of states a distance");
   std::ranges::fill(table, uint16_t{0});
@@ -54,9 +54,9 @@ bool RelativeAttention::writeBiasTable(std::span<const float> bias, std::span<ui
       const float value = bias[distance * kStates + state];
       if (!std::isfinite(value)) throw std::invalid_argument("a relative bias is not finite");
       const uint16_t high = roundBfloat16(value), rest = roundBfloat16(value - widenBfloat16(high));
-      const uint64_t entry = uint64_t{SPLASH_RELATIVE_ATTENTION_TABLE_TOP - distance} * kStates + state;
+      const uint64_t entry = uint64_t{PLOUF_RELATIVE_ATTENTION_TABLE_TOP - distance} * kStates + state;
       table[entry] = high;
-      table[uint64_t{SPLASH_RELATIVE_ATTENTION_TABLE_ROWS} * kStates + entry] = rest;
+      table[uint64_t{PLOUF_RELATIVE_ATTENTION_TABLE_ROWS} * kStates + entry] = rest;
       low |= widenBfloat16(rest) != 0.0f;
     }
   return low;
@@ -64,16 +64,16 @@ bool RelativeAttention::writeBiasTable(std::span<const float> bias, std::span<ui
 
 AttentionWorkspace RelativeAttention::sequenceWorkspace(kv::Layout layout) {
   requireLayout(layout);
-  return attentionWorkspace(uint64_t{kKvHeads} * SPLASH_RELATIVE_ATTENTION_PARTS(SPLASH_PREFILL_TOKEN_BUDGET) *
-                                SPLASH_RELATIVE_ATTENTION_PART_ROWS,
+  return attentionWorkspace(uint64_t{kKvHeads} * PLOUF_RELATIVE_ATTENTION_PARTS(PLOUF_PREFILL_TOKEN_BUDGET) *
+                                PLOUF_RELATIVE_ATTENTION_PART_ROWS,
                             kHeadDimension);
 }
 
 AttentionWorkspace RelativeAttention::stepWorkspace(kv::Layout layout, uint32_t lanes) {
   requireLayout(layout);
   const uint64_t slots =
-      std::min<uint64_t>(uint64_t{lanes} * kKvHeads * SPLASH_RELATIVE_ATTENTION_SPLITS, kDispatchSlots);
-  return attentionWorkspace(slots * SPLASH_RELATIVE_ATTENTION_PART_ROWS, kHeadDimension);
+      std::min<uint64_t>(uint64_t{lanes} * kKvHeads * PLOUF_RELATIVE_ATTENTION_SPLITS, kDispatchSlots);
+  return attentionWorkspace(slots * PLOUF_RELATIVE_ATTENTION_PART_ROWS, kHeadDimension);
 }
 
 RelativeAttentionPlan RelativeAttention::plan(std::span<const kv::ChunkedPrefillParams> sequences, kv::Layout layout,
@@ -85,16 +85,16 @@ RelativeAttentionPlan RelativeAttention::plan(std::span<const kv::ChunkedPrefill
   if (variant.windowTokens && variant.windowTokens != kWindowTokens)
     throw std::invalid_argument("no relative attention kernel for the variant: a full layer attends its whole "
                                 "history, a sliding layer its window");
-  if (splits && (!*splits || *splits > SPLASH_RELATIVE_ATTENTION_SPLITS))
+  if (splits && (!*splits || *splits > PLOUF_RELATIVE_ATTENTION_SPLITS))
     throw std::invalid_argument("relative attention takes 1 to 32 splits");
   const bool decode = step == StepKind::Decode;
   // A decode step's lanes share the step's lane cap, and so their parts.
   if (decode)
     for (const kv::ChunkedPrefillParams &chunk : sequences)
-      if (chunk.chunk_tokens != sequences.front().chunk_tokens || chunk.chunk_tokens > SPLASH_TARGET_VERIFY_ROWS)
+      if (chunk.chunk_tokens != sequences.front().chunk_tokens || chunk.chunk_tokens > PLOUF_TARGET_VERIFY_ROWS)
         throw std::invalid_argument("a decode step's lanes share a lane cap of at most a verify block's rows");
   RelativeAttentionPlan plan(layout, step);
-  const AttentionWorkspace slot = attentionWorkspace(SPLASH_RELATIVE_ATTENTION_PART_ROWS, kHeadDimension);
+  const AttentionWorkspace slot = attentionWorkspace(PLOUF_RELATIVE_ATTENTION_PART_ROWS, kHeadDimension);
   const uint64_t slots = std::min({capacity.partialsBytes / slot.partialsBytes,
                                    capacity.statisticsBytes / slot.statisticsBytes, uint64_t{kDispatchSlots}});
   std::vector<uint64_t> pages;
@@ -123,7 +123,7 @@ RelativeAttentionPlan RelativeAttention::plan(std::span<const kv::ChunkedPrefill
       // at least.
       const auto most = static_cast<uint32_t>(std::clamp<uint64_t>(
           std::min<uint64_t>(slots / groups, (pages[s] + kStepPages - 1) / kStepPages), 1,
-          SPLASH_RELATIVE_ATTENTION_SPLITS));
+          PLOUF_RELATIVE_ATTENTION_SPLITS));
       const ChunkRuns runs = chunkRuns(part, calibration.cores, kHeadDimension, groups, pages[s], plan.passPages_);
       // Each part's last split combines it, where a dense chunk's sequences take
       // a reduce each: chunkSplits counts one for a sequence's parts, or for as
@@ -160,7 +160,7 @@ RelativeAttentionPlan RelativeAttention::plan(std::span<const kv::ChunkedPrefill
 }
 
 void RelativeAttention::addStore(metal::CommandGraph &graph, const RelativeAttentionRows &layerRows,
-                                 SplashKvLayer layer, const LaneTable &pageTables,
+                                 PloufKvLayer layer, const LaneTable &pageTables,
                                  std::span<const kv::ChunkedPrefillParams> sequences, const AttentionRows &rows,
                                  kv::Layout layout) {
   requireLayout(layout);
@@ -246,8 +246,8 @@ PreparedInput RelativeAttention::addAttention(metal::CommandGraph &graph, const 
   for (const RelativeAttentionPlan::Dispatch &dispatch : plan.dispatches()) {
     const uint32_t end = dispatch.first + dispatch.sequences;
     for (uint32_t first = dispatch.first, next = first; first < end; first = next) {
-      const SplashKvLayer layer = histories[first].kv;
-      SplashRelativeAttentionParams params{.attention = {.sequences = 0,
+      const PloufKvLayer layer = histories[first].kv;
+      PloufRelativeAttentionParams params{.attention = {.sequences = 0,
                                                          .first_sequence = first,
                                                          .rows = rows.rows,
                                                          .tiles = 0,
@@ -265,7 +265,7 @@ PreparedInput RelativeAttention::addAttention(metal::CommandGraph &graph, const 
       uint32_t slots = 0, most = 1;
       for (; next < end && sameLayer(histories[next].kv, layer); ++next) {
         const uint32_t d = attention.sequences++;
-        SplashAttentionSequence &entry = attention.sequence[d];
+        PloufAttentionSequence &entry = attention.sequence[d];
         entry = sequenceRows(sequences[next], command, next, 0);
         entry.split_count = planned[next].splits;
         params.passes[d] = static_cast<uint8_t>(planned[next].passes);
@@ -294,4 +294,4 @@ void RelativeAttention::addPathCommit(metal::CommandGraph &graph, kv::Layout lay
   addKvPathCommit(graph, commitKernel, layout, regions, extentPages, pageTables, committed, laneRows, paths);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

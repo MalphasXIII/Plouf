@@ -13,7 +13,7 @@
 #include <limits>
 #include <memory>
 
-namespace splash::test {
+namespace plouf::test {
 
 inline engine::FreeResult hostPass(engine::MemoryGovernor &governor,
                                    uint64_t bytes = std::numeric_limits<uint64_t>::max(), bool critical = false) {
@@ -42,4 +42,4 @@ inline std::shared_ptr<model::DiskBudget> ampleDiskBudget() {
   return std::make_shared<model::DiskBudget>(uint64_t{1} << 40);
 }
 
-} // namespace splash::test
+} // namespace plouf::test

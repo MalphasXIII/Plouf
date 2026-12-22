@@ -13,19 +13,19 @@
 #include <string_view>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // The per-channel multipliers of an RMS norm as stored: bf16 in an MLX
 // target and the draft, F32 in a GGUF, which keeps its norms unquantized as
 // llama.cpp does. Every kernel that reads them widens them to fp32, so the type only
 // selects the kernel variant that loads them (normKernel). `epsilon` is that
 // of the norm they scale, which its loader states: a value its kernel is
-// compiled for (SPLASH_RMS_EPSILONS, metal/abi/ExecutionGeometry.h),
-// SPLASH_RMS_EPSILON for every family that states no other.
+// compiled for (PLOUF_RMS_EPSILONS, metal/abi/ExecutionGeometry.h),
+// PLOUF_RMS_EPSILON for every family that states no other.
 struct NormWeights final {
   metal::MetalBuffer buffer;
   bool float32 = false;
-  double epsilon = SPLASH_RMS_EPSILON;
+  double epsilon = PLOUF_RMS_EPSILON;
 
   [[nodiscard]] constexpr uint64_t bytes(uint32_t width) const noexcept {
     return uint64_t{width} * (float32 ? 4 : 2);
@@ -33,18 +33,18 @@ struct NormWeights final {
 };
 
 // The variant of kernel `name` that computes the norm of `weights`: `name`,
-// then its epsilon's suffix (SPLASH_RMS_EPSILONS: none for
-// SPLASH_RMS_EPSILON), then _f32 for F32 weights. Throws unless the buffer
+// then its epsilon's suffix (PLOUF_RMS_EPSILONS: none for
+// PLOUF_RMS_EPSILON), then _f32 for F32 weights. Throws unless the buffer
 // holds `width` multipliers, and for an epsilon no kernel is compiled for; of
 // the others, a pipeline of the name exists where a source instantiates the
 // kernel for them.
 [[nodiscard]] std::string normKernel(std::string_view name, const NormWeights &weights,
                                      uint32_t width);
-// Throws, naming `what`, unless `weights` scale a norm of SPLASH_RMS_EPSILON:
+// Throws, naming `what`, unless `weights` scale a norm of PLOUF_RMS_EPSILON:
 // the check of an operator whose kernels compute that epsilon alone and take
 // no name from normKernel, where it takes its weights.
 inline void requireDefaultEpsilon(const NormWeights &weights, std::string_view what) {
-  if (weights.epsilon != SPLASH_RMS_EPSILON)
+  if (weights.epsilon != PLOUF_RMS_EPSILON)
     throw std::invalid_argument("the " + std::string(what) + " is of another epsilon than its kernels compute");
 }
 
@@ -156,4 +156,4 @@ public:
                                          LinearScratch scratch = {}, LinearInput layout = LinearInput::Plain);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

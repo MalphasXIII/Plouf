@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 class TargetImages {
 public:
@@ -127,4 +127,4 @@ private:
   gguf::Float16Weights weights_;
 };
 
-} // namespace splash::model
+} // namespace plouf::model

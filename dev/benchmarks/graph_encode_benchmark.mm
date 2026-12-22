@@ -39,7 +39,7 @@
 
 namespace {
 
-using namespace splash;
+using namespace plouf;
 using Clock = std::chrono::steady_clock;
 using metal::CommandGraph;
 using metal::MetalBuffer;

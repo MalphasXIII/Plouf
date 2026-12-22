@@ -6,7 +6,7 @@
 #include <functional>
 #include <stdexcept>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 constexpr uint32_t kParameters = 1 + VerifyBudget::kPositions;
@@ -235,4 +235,4 @@ std::vector<float> VerifyBudget::laneChances(std::span<const float> tree, std::s
   return chances;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

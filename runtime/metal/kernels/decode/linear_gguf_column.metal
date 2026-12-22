@@ -101,7 +101,7 @@ inline void project(device const bfloat *input, Planes planes, Planes up, device
     if (r >= p.rows) break;
     const ulong at = ulong(r) * p.out_stride + destination;
     if constexpr (GateUp)
-      output[at] = Out(float(bfloat(sums[1][r])) * splash_silu(float(bfloat(sums[0][r]))));
+      output[at] = Out(float(bfloat(sums[1][r])) * plouf_silu(float(bfloat(sums[0][r]))));
     else
       output[at] = gguf_epilogue<Ep, Out>(sums[0][r], aux, at);
   }

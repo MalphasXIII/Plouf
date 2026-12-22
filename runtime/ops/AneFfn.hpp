@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 namespace ane_ffn {
 class Measurement;
@@ -52,7 +52,7 @@ public:
   // one every kProgramStep rows from kMinimumRows to the prefill budget,
   // since an evaluation costs the ANE its function's rows. The least is
   // 1.7.0's.
-  static constexpr uint32_t kProgramStep = 128, kMinimumRows = 512, kMaximumRows = SPLASH_PREFILL_TOKEN_BUDGET;
+  static constexpr uint32_t kProgramStep = 128, kMinimumRows = 512, kMaximumRows = PLOUF_PREFILL_TOKEN_BUDGET;
   static_assert(kMaximumRows >= kMinimumRows && (kMaximumRows - kMinimumRows) % kProgramStep == 0,
                 "the functions cover the chunks the split takes");
   // The least rows of a command a split runs in two steps: twice one step's
@@ -444,4 +444,4 @@ private:
   ane::Handoff handoff_;
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

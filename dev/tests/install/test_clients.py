@@ -92,7 +92,7 @@ class ClientTests(unittest.TestCase):
         return clients.command(
             name,
             f"/bin/{name}",
-            "http://127.0.0.1:8000/",
+            "http://127.0.0.1:8050/",
             model,
             context,
             {} if env is None else env,
@@ -108,46 +108,44 @@ class ClientTests(unittest.TestCase):
     def test_server_key_reaches_every_provider_without_entering_argv(self):
         for name in clients.INSTALL_URLS:
             with self.subTest(client=name):
-                argv, env = self.command(
-                    name, env={"SPLASH_API_KEY": "test-server-key"}
-                )
+                argv, env = self.command(name, env={"PLOUF_API_KEY": "test-server-key"})
                 self.assertNotIn("test-server-key", " ".join(argv))
                 if name == "claude":
                     self.assertEqual(env["ANTHROPIC_AUTH_TOKEN"], "test-server-key")
                 elif name == "codex":
-                    self.assertEqual(env["SPLASH_API_KEY"], "test-server-key")
+                    self.assertEqual(env["PLOUF_API_KEY"], "test-server-key")
                 elif name == "opencode":
                     config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
                     self.assertEqual(
-                        config["provider"]["splash"]["options"]["apiKey"],
+                        config["provider"]["plouf"]["options"]["apiKey"],
                         "test-server-key",
                     )
                 elif name == "pi":
                     # Pi reads the key from the environment for each request.
-                    self.assertEqual(env["SPLASH_API_KEY"], "test-server-key")
+                    self.assertEqual(env["PLOUF_API_KEY"], "test-server-key")
                     self.assertNotIn("test-server-key", self.pi_models.read_text())
                     config = json.loads(self.pi_models.read_text())
-                    api_key = config["providers"]["splash"]["apiKey"]
+                    api_key = config["providers"]["plouf"]["apiKey"]
                     # Pi runs a value that begins with "!" in the shell and
                     # sends its output, in every version: Pi before 0.79.4
                     # reads a bare variable name, later versions "$NAME".
                     self.assertTrue(api_key.startswith("!"), api_key)
                     for key in ("test-server-key", "!test-$HOME 'key'"):
                         self.assertEqual(
-                            pi_command_output(api_key, {"SPLASH_API_KEY": key}), key
+                            pi_command_output(api_key, {"PLOUF_API_KEY": key}), key
                         )
                     # Without the variable it fails, and Pi sends no key.
                     self.assertIsNone(pi_command_output(api_key, {}))
                 else:
                     # Hermes expands the profile's reference from its
                     # environment.
-                    self.assertEqual(env["SPLASH_API_KEY"], "test-server-key")
+                    self.assertEqual(env["PLOUF_API_KEY"], "test-server-key")
                     self.assertEqual(env["OPENAI_API_KEY"], "test-server-key")
                     profile = Path(env["HERMES_HOME"]) / "config.yaml"
                     self.assertNotIn("test-server-key", profile.read_text())
                     self.assertEqual(
                         yaml.safe_load(profile.read_text())["model"]["api_key"],
-                        "${SPLASH_API_KEY}",
+                        "${PLOUF_API_KEY}",
                     )
 
     def test_missing_clients_have_actionable_install_message(self):
@@ -182,7 +180,7 @@ class ClientTests(unittest.TestCase):
             self.command("aider")
 
     def test_default_environment_is_a_copy_of_the_process_environment(self):
-        with mock.patch.dict(os.environ, {"SPLASH_API_KEY": "process-key"}):
+        with mock.patch.dict(os.environ, {"PLOUF_API_KEY": "process-key"}):
             for name in list(os.environ):
                 if name.lower() in clients.PROXY_VARIABLES:
                     os.environ.pop(name)
@@ -190,7 +188,7 @@ class ClientTests(unittest.TestCase):
             _, env = clients.command(
                 "codex",
                 "/bin/codex",
-                "http://127.0.0.1:8000",
+                "http://127.0.0.1:8050",
                 MODEL,
                 102400,
                 input_modalities=["text"],
@@ -289,7 +287,7 @@ class ClientTests(unittest.TestCase):
             {
                 "CLAUDE_CONFIG_DIR": "/custom/claude",
                 "PATH": "/bin",
-                "ANTHROPIC_BASE_URL": "http://127.0.0.1:8000",
+                "ANTHROPIC_BASE_URL": "http://127.0.0.1:8050",
                 "ANTHROPIC_AUTH_TOKEN": "local",
                 "ANTHROPIC_MODEL": MODEL,
                 "ANTHROPIC_DEFAULT_OPUS_MODEL": MODEL,
@@ -310,7 +308,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(argv, ["/bin/opencode"])
         self.assertEqual(env.keys(), {"PATH", "OPENCODE_CONFIG_CONTENT"})
         self.assertEqual(env["PATH"], "/bin")
-        served = f"splash/{MODEL}"
+        served = f"plouf/{MODEL}"
         self.assertEqual(
             json.loads(env["OPENCODE_CONFIG_CONTENT"]),
             {
@@ -328,11 +326,11 @@ class ClientTests(unittest.TestCase):
                     )
                 },
                 "provider": {
-                    "splash": {
+                    "plouf": {
                         "npm": "@ai-sdk/openai-compatible",
-                        "name": "Splash",
+                        "name": "Plouf",
                         "options": {
-                            "baseURL": "http://127.0.0.1:8000/v1",
+                            "baseURL": "http://127.0.0.1:8050/v1",
                             "apiKey": "local",
                         },
                         "models": {
@@ -375,29 +373,29 @@ class ClientTests(unittest.TestCase):
                 "-c",
                 'web_search="disabled"',
                 "-c",
-                'model_provider="splash"',
+                'model_provider="plouf"',
                 "-c",
-                'model_providers.splash={name="Splash",'
-                'base_url="http://127.0.0.1:8000/v1",'
-                'env_key="SPLASH_API_KEY",wire_api="responses"}',
+                'model_providers.plouf={name="Plouf",'
+                'base_url="http://127.0.0.1:8050/v1",'
+                'env_key="PLOUF_API_KEY",wire_api="responses"}',
                 "-c",
                 "model_context_window=102400",
                 "-c",
                 "model_auto_compact_token_limit=92160",
             ],
         )
-        self.assertEqual(env, {"PATH": "/bin", "SPLASH_API_KEY": "local"})
+        self.assertEqual(env, {"PATH": "/bin", "PLOUF_API_KEY": "local"})
         self.assertEqual(
             tomllib.loads("\n".join(argv[2::2])),
             {
                 "model": MODEL,
                 "web_search": "disabled",
-                "model_provider": "splash",
+                "model_provider": "plouf",
                 "model_providers": {
-                    "splash": {
-                        "name": "Splash",
-                        "base_url": "http://127.0.0.1:8000/v1",
-                        "env_key": "SPLASH_API_KEY",
+                    "plouf": {
+                        "name": "Plouf",
+                        "base_url": "http://127.0.0.1:8050/v1",
+                        "env_key": "PLOUF_API_KEY",
                         "wire_api": "responses",
                     }
                 },
@@ -407,17 +405,17 @@ class ClientTests(unittest.TestCase):
         )
 
     def test_hermes_launch_writes_its_profile(self):
-        # The user's own configuration, which Splash leaves as it is.
+        # The user's own configuration, which Plouf leaves as it is.
         self.hermes_root.mkdir()
         user = self.hermes_root / "config.yaml"
         user.write_text("model:\n  default: cloud-model\n  provider: anthropic\n")
         argv, env = self.command("hermes", env={"PATH": "/bin"})
-        home = self.hermes_root / "profiles/splash"
+        home = self.hermes_root / "profiles/plouf"
         self.assertEqual(
             self.created,
             [
                 (
-                    ["/bin/hermes", "profile", "create", "splash", "--no-alias"],
+                    ["/bin/hermes", "profile", "create", "plouf", "--no-alias"],
                     {"PATH": "/bin"},
                     {"capture_output": True, "text": True, "stdin": subprocess.DEVNULL},
                 )
@@ -432,8 +430,8 @@ class ClientTests(unittest.TestCase):
             {
                 "PATH": "/bin",
                 "HERMES_HOME": str(home),
-                "CUSTOM_BASE_URL": "http://127.0.0.1:8000/v1",
-                "OPENAI_BASE_URL": "http://127.0.0.1:8000/v1",
+                "CUSTOM_BASE_URL": "http://127.0.0.1:8050/v1",
+                "OPENAI_BASE_URL": "http://127.0.0.1:8050/v1",
                 "OPENAI_API_KEY": "local",
             },
         )
@@ -443,7 +441,7 @@ class ClientTests(unittest.TestCase):
                 "model": {
                     "default": MODEL,
                     "provider": "custom",
-                    "base_url": "http://127.0.0.1:8000/v1",
+                    "base_url": "http://127.0.0.1:8050/v1",
                     "api_key": "local",
                     "api_mode": "chat_completions",
                     "supports_vision": True,
@@ -473,7 +471,7 @@ class ClientTests(unittest.TestCase):
                 )
 
     def test_hermes_names_a_profile_per_port(self):
-        for port, name in ((8000, "splash"), (8001, "splash-8001")):
+        for port, name in ((8050, "plouf"), (8001, "plouf-8001")):
             with self.subTest(port=port):
                 _, env = clients.command(
                     "hermes",
@@ -491,7 +489,7 @@ class ClientTests(unittest.TestCase):
                 self.assertEqual(
                     config["model"]["base_url"], f"http://127.0.0.1:{port}/v1"
                 )
-        # The default port's profile is splash, whichever port that is.
+        # The default port's profile is plouf, whichever port that is.
         with mock.patch.object(serve_options, "DEFAULT_PORT", 8002):
             _, env = clients.command(
                 "hermes",
@@ -502,7 +500,7 @@ class ClientTests(unittest.TestCase):
                 {},
                 input_modalities=["text"],
             )
-        self.assertEqual(env["HERMES_HOME"], str(self.hermes_root / "profiles/splash"))
+        self.assertEqual(env["HERMES_HOME"], str(self.hermes_root / "profiles/plouf"))
 
     def test_hermes_profile_is_in_the_root_of_the_users_hermes_home(self):
         # Hermes's own rule: a home inside ~/.hermes belongs to ~/.hermes,
@@ -516,7 +514,7 @@ class ClientTests(unittest.TestCase):
         ):
             with self.subTest(HERMES_HOME=configured):
                 _, env = self.command("hermes", env={"HERMES_HOME": configured})
-                home = root / "profiles/splash"
+                home = root / "profiles/plouf"
                 self.assertEqual(env["HERMES_HOME"], str(home))
                 self.assertEqual(self.created[-1][1], {"HERMES_HOME": configured})
                 config = yaml.safe_load((home / "config.yaml").read_text())
@@ -542,7 +540,7 @@ class ClientTests(unittest.TestCase):
         self.create.return_value = failed
         with self.assertRaisesRegex(
             clients.ClientError,
-            "hermes profile create splash failed: Error: permission denied$",
+            "hermes profile create plouf failed: Error: permission denied$",
         ):
             self.command("hermes")
         self.assertFalse(self.hermes_root.exists())
@@ -553,12 +551,12 @@ class ClientTests(unittest.TestCase):
     def test_hermes_profile_another_launch_created_is_configured(self):
         # Hermes refuses to create a profile that exists; a launch that lost
         # the race configures it.
-        home = self.hermes_root / "profiles/splash"
+        home = self.hermes_root / "profiles/plouf"
         home.mkdir(parents=True)
         (home / ".env").write_text("")
         self.create.side_effect = None
         self.create.return_value = subprocess.CompletedProcess(
-            [], 1, "", "Error: Profile 'splash' already exists\n"
+            [], 1, "", "Error: Profile 'plouf' already exists\n"
         )
         _, env = self.command("hermes")
         self.assertEqual(env["HERMES_HOME"], str(home))
@@ -567,14 +565,14 @@ class ClientTests(unittest.TestCase):
 
     def test_pi_launch_adds_the_served_model_to_the_users_pi_models(self):
         argv, env = self.command("pi", env={"PATH": "/bin"})
-        self.assertEqual(argv, ["/bin/pi", "--provider", "splash", "--model", MODEL])
+        self.assertEqual(argv, ["/bin/pi", "--provider", "plouf", "--model", MODEL])
         self.assertEqual(env, {"PATH": "/bin"})
         self.assertEqual(
             json.loads(self.pi_models.read_text()),
             {
                 "providers": {
-                    "splash": {
-                        "baseUrl": "http://127.0.0.1:8000/v1",
+                    "plouf": {
+                        "baseUrl": "http://127.0.0.1:8050/v1",
                         "api": "openai-completions",
                         "apiKey": "local",
                         "models": [
@@ -605,7 +603,7 @@ class ClientTests(unittest.TestCase):
                 "default": "xhigh",
             },
         )
-        (model,) = json.loads(self.pi_models.read_text())["providers"]["splash"][
+        (model,) = json.loads(self.pi_models.read_text())["providers"]["plouf"][
             "models"
         ]
         self.assertEqual(
@@ -615,14 +613,14 @@ class ClientTests(unittest.TestCase):
 
     def test_pi_thinking_level_map_without_efforts_maps_only_off(self):
         self.command("pi", reasoning={"thinks": False, "efforts": [], "default": None})
-        (model,) = json.loads(self.pi_models.read_text())["providers"]["splash"][
+        (model,) = json.loads(self.pi_models.read_text())["providers"]["plouf"][
             "models"
         ]
         self.assertEqual(model["thinkingLevelMap"], {"off": "none"})
 
     def test_pi_keeps_system_messages_in_place_where_the_server_renders_them(self):
         self.command("pi", later_system=True)
-        (model,) = json.loads(self.pi_models.read_text())["providers"]["splash"][
+        (model,) = json.loads(self.pi_models.read_text())["providers"]["plouf"][
             "models"
         ]
         self.assertEqual(model["compat"], {"supportsMidConvoSystemMessages": True})
@@ -638,13 +636,13 @@ class ClientTests(unittest.TestCase):
             {},
             input_modalities=["text"],
         )
-        self.assertEqual(argv[:3], ["/bin/pi", "--provider", "splash-8001"])
+        self.assertEqual(argv[:3], ["/bin/pi", "--provider", "plouf-8001"])
         providers = json.loads(self.pi_models.read_text())["providers"]
         self.assertEqual(
             {name: provider["baseUrl"] for name, provider in providers.items()},
             {
-                "splash": "http://127.0.0.1:8000/v1",
-                "splash-8001": "http://127.0.0.1:8001/v1",
+                "plouf": "http://127.0.0.1:8050/v1",
+                "plouf-8001": "http://127.0.0.1:8001/v1",
             },
         )
 
@@ -652,19 +650,19 @@ class ClientTests(unittest.TestCase):
         self.command("pi", env={"PI_CODING_AGENT_DIR": "~/custom agent"})
         path = self.home / "custom agent/models.json"
         self.assertEqual(
-            json.loads(path.read_text())["providers"]["splash"]["models"][0]["id"],
+            json.loads(path.read_text())["providers"]["plouf"]["models"][0]["id"],
             MODEL,
         )
         self.assertFalse(self.pi_models.exists())
 
-    def test_pi_update_replaces_only_the_splash_provider(self):
+    def test_pi_update_replaces_only_the_plouf_provider(self):
         agent = self.pi_models.parent
         agent.mkdir(parents=True)
         other = {"baseUrl": "http://other/v1", "models": [{"id": "keep"}]}
         self.pi_models.write_text(
             json.dumps(
                 {
-                    "providers": {"other": other, "splash": {"baseUrl": "stale"}},
+                    "providers": {"other": other, "plouf": {"baseUrl": "stale"}},
                     "future": {"keep": True},
                 }
             )
@@ -676,10 +674,10 @@ class ClientTests(unittest.TestCase):
         config = json.loads(self.pi_models.read_text())
         self.assertEqual(config["providers"]["other"], other)
         self.assertEqual(config["future"], {"keep": True})
-        splash = config["providers"]["splash"]
-        self.assertEqual(splash["baseUrl"], "http://127.0.0.1:8000/v1")
+        plouf = config["providers"]["plouf"]
+        self.assertEqual(plouf["baseUrl"], "http://127.0.0.1:8050/v1")
         self.assertEqual(
-            [(m["id"], m["contextWindow"], m["maxTokens"]) for m in splash["models"]],
+            [(m["id"], m["contextWindow"], m["maxTokens"]) for m in plouf["models"]],
             [("mlx-community/Qwen3.8-27B-4bit", 262144, 32768)],
         )
         for name in ("settings.json", "auth.json"):
@@ -721,7 +719,7 @@ class ClientTests(unittest.TestCase):
         self.command("pi")
         self.assertTrue(self.pi_models.is_symlink())
         config = json.loads((dotfiles / "models.json").read_text())
-        self.assertEqual(config["providers"]["splash"]["models"][0]["id"], MODEL)
+        self.assertEqual(config["providers"]["plouf"]["models"][0]["id"], MODEL)
         self.assertEqual([path.name for path in dotfiles.iterdir()], ["models.json"])
 
     def test_pi_waits_for_another_launch_updating_its_models(self):
@@ -739,7 +737,7 @@ class ClientTests(unittest.TestCase):
         fcntl.flock(other, fcntl.LOCK_UN)
         launch.join(10)
         self.assertFalse(launch.is_alive())
-        self.assertIn("splash", json.loads(self.pi_models.read_text())["providers"])
+        self.assertIn("plouf", json.loads(self.pi_models.read_text())["providers"])
 
     def test_rewritten_configurations_keep_their_mode(self):
         for name in ("hermes", "pi"):
@@ -769,8 +767,8 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(config["mcp"], user["mcp"])
         self.assertEqual(config["provider"]["other"], user["provider"]["other"])
         self.assertEqual(config["model"], config["small_model"])
-        provider = config["provider"]["splash"]
-        self.assertEqual(provider["options"]["baseURL"], "http://127.0.0.1:8000/v1")
+        provider = config["provider"]["plouf"]
+        self.assertEqual(provider["options"]["baseURL"], "http://127.0.0.1:8050/v1")
         self.assertEqual(
             provider["models"][MODEL]["limit"]["context"],
             102400,
@@ -784,14 +782,14 @@ class ClientTests(unittest.TestCase):
         }
         user = {
             "agent": {"build": {"variant": "brief", "prompt": "Custom prompt"}},
-            "provider": {"splash": {"models": {MODEL: {"variants": variants}}}},
+            "provider": {"plouf": {"models": {MODEL: {"variants": variants}}}},
         }
         original = {"OPENCODE_CONFIG_CONTENT": json.dumps(user)}
         before = dict(original)
         args = ["run", "--variant", "none", "A prompt"]
         argv, env = self.command("opencode", env=original, client_args=args)
         config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
-        configured = config["provider"]["splash"]["models"][MODEL]["variants"]
+        configured = config["provider"]["plouf"]["models"][MODEL]["variants"]
         self.assertEqual(configured["none"], {"reasoningEffort": "none"})
         self.assertEqual(configured["medium"], {"reasoningEffort": "medium"})
         self.assertEqual(configured["high"], {"reasoningEffort": "high"})
@@ -809,10 +807,10 @@ class ClientTests(unittest.TestCase):
         user = {
             "agent": {
                 "build": {
-                    "model": "splash/mlx-community/Qwen3.8-27B-4bit",
+                    "model": "plouf/mlx-community/Qwen3.8-27B-4bit",
                     "variant": "off",
                 },
-                "title": {"model": "splash/mlx-community/Qwen3.8-27B-4bit"},
+                "title": {"model": "plouf/mlx-community/Qwen3.8-27B-4bit"},
                 "compaction": {"model": "other/cloud-model", "temperature": 0.2},
                 "reviewer": {"model": "other/model", "prompt": "review"},
             }
@@ -822,7 +820,7 @@ class ClientTests(unittest.TestCase):
         )
         agents = json.loads(env["OPENCODE_CONFIG_CONTENT"])["agent"]
         for name in ("build", "plan", "general", "explore", "title", "compaction"):
-            self.assertEqual(agents[name]["model"], f"splash/{MODEL}")
+            self.assertEqual(agents[name]["model"], f"plouf/{MODEL}")
         self.assertEqual(agents["build"]["variant"], "off")
         self.assertEqual(agents["compaction"]["temperature"], 0.2)
         self.assertEqual(agents["reviewer"], user["agent"]["reviewer"])
@@ -834,7 +832,7 @@ class ClientTests(unittest.TestCase):
                 _, env = self.command("opencode", context=context)
                 config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
                 self.assertEqual(
-                    config["provider"]["splash"]["models"][MODEL]["limit"],
+                    config["provider"]["plouf"]["models"][MODEL]["limit"],
                     {"context": context, "input": context - output, "output": output},
                 )
                 self.assertNotIn("compaction", config)
@@ -844,9 +842,9 @@ class ClientTests(unittest.TestCase):
             vision = "image" in modalities
             with self.subTest(modalities=modalities):
                 _, env = self.command("opencode", input_modalities=modalities)
-                model = json.loads(env["OPENCODE_CONFIG_CONTENT"])["provider"][
-                    "splash"
-                ]["models"][MODEL]
+                model = json.loads(env["OPENCODE_CONFIG_CONTENT"])["provider"]["plouf"][
+                    "models"
+                ][MODEL]
                 self.assertIs(model["attachment"], vision)
                 self.assertEqual(
                     model["modalities"], {"input": modalities, "output": ["text"]}
@@ -859,7 +857,7 @@ class ClientTests(unittest.TestCase):
                 self.command("pi", input_modalities=modalities)
                 config = json.loads(self.pi_models.read_text())
                 self.assertEqual(
-                    config["providers"]["splash"]["models"][0]["input"],
+                    config["providers"]["plouf"]["models"][0]["input"],
                     ["text", "image"] if vision else ["text"],
                 )
         # Claude Code and Codex configurations declare no input modalities.
@@ -899,10 +897,10 @@ class ClientTests(unittest.TestCase):
             {"agent": {"plan": "custom"}},
             {"agent": {"compaction": []}},
             {"provider": []},
-            {"provider": {"splash": []}},
-            {"provider": {"splash": {"models": 1}}},
-            {"provider": {"splash": {"models": {MODEL: []}}}},
-            {"provider": {"splash": {"models": {MODEL: {"variants": None}}}}},
+            {"provider": {"plouf": []}},
+            {"provider": {"plouf": {"models": 1}}},
+            {"provider": {"plouf": {"models": {MODEL: []}}}},
+            {"provider": {"plouf": {"models": {MODEL: {"variants": None}}}}},
         ):
             value = config if isinstance(config, str) else json.dumps(config)
             with (
@@ -919,15 +917,15 @@ class ClientTests(unittest.TestCase):
         config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
         self.assertEqual(config["agent"]["reviewer"], "custom")
         self.assertEqual(config["provider"]["other"], [])
-        # The served provider replaces a user's splash entry as a whole.
-        user = {"provider": {"splash": {"models": {"other-model": []}, "npm": 1}}}
+        # The served provider replaces a user's plouf entry as a whole.
+        user = {"provider": {"plouf": {"models": {"other-model": []}, "npm": 1}}}
         _, env = self.command(
             "opencode", env={"OPENCODE_CONFIG_CONTENT": json.dumps(user)}
         )
         _, default = self.command("opencode")
         self.assertEqual(
-            json.loads(env["OPENCODE_CONFIG_CONTENT"])["provider"]["splash"],
-            json.loads(default["OPENCODE_CONFIG_CONTENT"])["provider"]["splash"],
+            json.loads(env["OPENCODE_CONFIG_CONTENT"])["provider"]["plouf"],
+            json.loads(default["OPENCODE_CONFIG_CONTENT"])["provider"]["plouf"],
         )
 
     def test_opencode_two_requests_a_private_server_for_the_inline_config(self):
@@ -1049,7 +1047,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual({p.name for p in home.iterdir()}, {"state.db", "config.yaml"})
 
     def test_invalid_hermes_profile_is_not_overwritten(self):
-        home = self.hermes_root / "profiles/splash"
+        home = self.hermes_root / "profiles/plouf"
         home.mkdir(parents=True)
         path = home / "config.yaml"
         for profile in (
@@ -1069,7 +1067,7 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), profile)
 
     def test_empty_hermes_profile_is_configured_from_scratch(self):
-        home = self.hermes_root / "profiles/splash"
+        home = self.hermes_root / "profiles/plouf"
         home.mkdir(parents=True)
         path = home / "config.yaml"
         for profile, kept in (
@@ -1086,7 +1084,7 @@ class ClientTests(unittest.TestCase):
                 self.assertEqual(configured, kept)
 
     def test_failed_profile_replacement_keeps_the_previous_profile(self):
-        home = self.hermes_root / "profiles/splash"
+        home = self.hermes_root / "profiles/plouf"
         home.mkdir(parents=True)
         path = home / "config.yaml"
         path.write_text("display: {interface: tui}\n")
@@ -1102,7 +1100,7 @@ class ClientTests(unittest.TestCase):
         dotfiles = self.home / "dotfiles"
         dotfiles.mkdir()
         (dotfiles / "hermes.yaml").write_text("display: {interface: tui}\n")
-        home = self.hermes_root / "profiles/splash"
+        home = self.hermes_root / "profiles/plouf"
         home.mkdir(parents=True)
         (home / "config.yaml").symlink_to(dotfiles / "hermes.yaml")
         self.command("hermes")
@@ -1113,7 +1111,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual([path.name for path in dotfiles.iterdir()], ["hermes.yaml"])
 
     def test_hermes_profile_keeps_its_text_unescaped(self):
-        home = self.hermes_root / "profiles/splash"
+        home = self.hermes_root / "profiles/plouf"
         home.mkdir(parents=True)
         path = home / "config.yaml"
         path.write_text("agent:\n  system_prompt: 用中文回答\n")
@@ -1161,7 +1159,7 @@ class ClientTests(unittest.TestCase):
                     argv, _ = self.command("codex", client_args=args)
                     self.assertEqual(argv[-len(prefix) - 1 :], [*prefix, args[-1]])
                     self.assertLess(
-                        argv.index('model_provider="splash"'),
+                        argv.index('model_provider="plouf"'),
                         argv.index('model_reasoning_effort="low"'),
                     )
                     self.assertNotIn("-c", argv[-len(prefix) - 1 :])
@@ -1224,7 +1222,7 @@ class ClientLifecycleTests(unittest.TestCase):
         if model is None:
             model = {
                 "id": MODEL,
-                "owned_by": "splash",
+                "owned_by": "plouf",
                 "input_modalities": ["text", "image", "pdf"],
             }
         # Pi's models.json and the Hermes root are in the home directory.
@@ -1286,7 +1284,7 @@ class ClientLifecycleTests(unittest.TestCase):
                 launcher.parse_args(["serve", "--model", "community/model", *payload])
             self.assertEqual(error.exception.code, 2)
 
-    def test_splash_help_does_not_require_a_server(self):
+    def test_plouf_help_does_not_require_a_server(self):
         for arguments in (["--help"], ["serve", "--help"]):
             with (
                 self.subTest(arguments=arguments),
@@ -1309,7 +1307,7 @@ class ClientLifecycleTests(unittest.TestCase):
                 (
                     "from unittest import mock",
                     "from install import launcher",
-                    "model = {'id': 'm', 'owned_by': 'splash', 'context_length': 8192}",
+                    "model = {'id': 'm', 'owned_by': 'plouf', 'context_length': 8192}",
                     "listing = {'data': [{**model, 'input_modalities': ['text']}]}",
                     "with mock.patch.object(launcher, '_request_json') as request:",
                     "    request.return_value = listing",
@@ -1351,7 +1349,7 @@ class ClientLifecycleTests(unittest.TestCase):
                     "import os, time",
                     "from unittest import mock",
                     "from install import launcher",
-                    "model = {'id': 'm', 'owned_by': 'splash', 'context_length': 8192}",
+                    "model = {'id': 'm', 'owned_by': 'plouf', 'context_length': 8192}",
                     "listing = {'data': [{**model, 'input_modalities': ['text']}]}",
                     "execute = os.execvpe",
                     "def timed(*arguments):",
@@ -1442,7 +1440,7 @@ class ClientLifecycleTests(unittest.TestCase):
             ):
                 launcher.main(["pi"])
                 path = Path(os.environ["HOME"]) / ".pi/agent/models.json"
-                (model,) = json.loads(path.read_text())["providers"]["splash"]["models"]
+                (model,) = json.loads(path.read_text())["providers"]["plouf"]["models"]
             self.assertEqual("compat" in model, compat)
 
     def test_opencode_launch_probes_the_installed_version(self):
@@ -1464,7 +1462,7 @@ class ClientLifecycleTests(unittest.TestCase):
 
     def test_launcher_configures_clients_from_the_served_input_modalities(self):
         for reported in (["text", "image", "pdf"], ["text"], None):
-            model = {"id": MODEL, "owned_by": "splash"}
+            model = {"id": MODEL, "owned_by": "plouf"}
             if reported is not None:
                 model["input_modalities"] = reported
             with (
@@ -1475,16 +1473,14 @@ class ClientLifecycleTests(unittest.TestCase):
             ):
                 result = launcher.main(["opencode"])
             if reported is None:
-                # A server started by an older Splash reports only vision.
+                # A server started by an older Plouf reports only vision.
                 self.assertEqual(result, 1)
                 console_written()
-                self.assertIn(
-                    "restart it with this version of Splash", error.getvalue()
-                )
+                self.assertIn("restart it with this version of Plouf", error.getvalue())
                 execute.assert_not_called()
                 continue
             config = json.loads(execute.call_args.args[2]["OPENCODE_CONFIG_CONTENT"])
-            served = config["provider"]["splash"]["models"][model["id"]]
+            served = config["provider"]["plouf"]["models"][model["id"]]
             self.assertIs(served["attachment"], "image" in reported)
             self.assertEqual(served["modalities"]["input"], reported)
 
@@ -1512,17 +1508,17 @@ class ClientLifecycleTests(unittest.TestCase):
             probe.assert_not_called()
 
     def test_hermes_runs_in_a_profile_of_the_users_hermes_root(self):
-        # Never in a directory of Splash's, which Hermes would take for its
+        # Never in a directory of Plouf's, which Hermes would take for its
         # root: it would install its tools there and point the user's hermes
         # command at them.
-        model = {"id": MODEL, "owned_by": "splash", "input_modalities": ["text"]}
+        model = {"id": MODEL, "owned_by": "plouf", "input_modalities": ["text"]}
         for port, name in (
-            (serve_options.DEFAULT_PORT, "splash"),
-            (8001, "splash-8001"),
+            (serve_options.DEFAULT_PORT, "plouf"),
+            (8001, "plouf-8001"),
         ):
             with (
                 self.subTest(port=port),
-                mock.patch.dict(os.environ, {"SPLASH_PORT": str(port)}),
+                mock.patch.dict(os.environ, {"PLOUF_PORT": str(port)}),
                 self.ready_server("hermes", model=model) as execute,
             ):
                 launcher.main(["hermes"])
@@ -1544,7 +1540,7 @@ class ClientLifecycleTests(unittest.TestCase):
             ):
                 self.assertEqual(launcher.main(["claude", *payload]), 1)
             console_written()
-            self.assertIn("splash serve", error.getvalue())
+            self.assertIn("plouf serve", error.getvalue())
             execute.assert_not_called()
             install.assert_not_called()
 
@@ -1554,8 +1550,8 @@ class ClientLifecycleTests(unittest.TestCase):
             {"data": None},
             {"data": []},
             {"data": [{"id": "other", "owned_by": "other", "context_length": 1}]},
-            {"data": [{"id": MODEL, "owned_by": "splash"}]},
-            {"data": [{"id": MODEL, "owned_by": "splash", "context_length": 0}]},
+            {"data": [{"id": MODEL, "owned_by": "plouf"}]},
+            {"data": [{"id": MODEL, "owned_by": "plouf", "context_length": 0}]},
         ):
             with (
                 self.subTest(catalog=catalog),
@@ -1571,12 +1567,12 @@ class ClientLifecycleTests(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.environ.get("SPLASH_OPENCODE_BINARY"),
-    "set SPLASH_OPENCODE_BINARY for private-server configuration test",
+    os.environ.get("PLOUF_OPENCODE_BINARY"),
+    "set PLOUF_OPENCODE_BINARY for private-server configuration test",
 )
 class InstalledOpenCodeTests(unittest.TestCase):
     def test_private_server_configuration_is_isolated_from_the_existing_service(self):
-        binary = str(Path(os.environ["SPLASH_OPENCODE_BINARY"]).resolve())
+        binary = str(Path(os.environ["PLOUF_OPENCODE_BINARY"]).resolve())
         version = clients.probe_major_version(binary)
         self.assertIsNotNone(version)
         if version < 2:
@@ -1624,13 +1620,11 @@ class InstalledOpenCodeTests(unittest.TestCase):
                     source["info"]
                     for source in sources
                     if source.get("type") == "document"
-                    and "splash" in source["info"].get("providers", {})
+                    and "plouf" in source["info"].get("providers", {})
                 )
+                self.assertEqual(info["model"], {"providerID": "plouf", "model": model})
                 self.assertEqual(
-                    info["model"], {"providerID": "splash", "model": model}
-                )
-                self.assertEqual(
-                    info["providers"]["splash"]["settings"]["baseURL"],
+                    info["providers"]["plouf"]["settings"]["baseURL"],
                     "http://127.0.0.1:18997/v1",
                 )
                 self.assertEqual(json.loads(run(query, environment)), before)
@@ -1639,8 +1633,8 @@ class InstalledOpenCodeTests(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.environ.get("SPLASH_CODEX_BINARY"),
-    "set SPLASH_CODEX_BINARY for CLI routing test",
+    os.environ.get("PLOUF_CODEX_BINARY"),
+    "set PLOUF_CODEX_BINARY for CLI routing test",
 )
 class InstalledCodexTests(unittest.TestCase):
     def test_truncated_response_has_a_bounded_client_outcome(self):
@@ -1669,7 +1663,7 @@ class InstalledCodexTests(unittest.TestCase):
             )
             argv, environment = clients.command(
                 "codex",
-                os.environ["SPLASH_CODEX_BINARY"],
+                os.environ["PLOUF_CODEX_BINARY"],
                 base_url,
                 "test-model",
                 131072,
@@ -1687,7 +1681,7 @@ class InstalledCodexTests(unittest.TestCase):
                     "-c",
                     'cli_auth_credentials_store="ephemeral"',
                     "-c",
-                    "model_providers.splash.stream_max_retries=1",
+                    "model_providers.plouf.stream_max_retries=1",
                     "-",
                 ],
             )
@@ -1841,7 +1835,7 @@ class InstalledCodexTests(unittest.TestCase):
                     received.clear()
                     argv, environment = clients.command(
                         "codex",
-                        os.environ["SPLASH_CODEX_BINARY"],
+                        os.environ["PLOUF_CODEX_BINARY"],
                         base_url,
                         MODEL,
                         102400,
@@ -1880,7 +1874,7 @@ class InstalledCodexTests(unittest.TestCase):
                     # Metadata/update probes may run, but the inference
                     # provider must remain local. The proxy blocks all hosts.
                     self.assertNotIn("api.openai.com:443", external)
-                    self.assertIn("provider: splash", stderr)
+                    self.assertIn("provider: plouf", stderr)
                     for path, authorization, body in requests:
                         self.assertEqual(path, "/v1/responses")
                         self.assertEqual(authorization, "Bearer local")
@@ -1894,10 +1888,10 @@ class InstalledCodexTests(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.environ.get("SPLASH_PI_BINARY"), "set SPLASH_PI_BINARY for Pi HTTP test"
+    os.environ.get("PLOUF_PI_BINARY"), "set PLOUF_PI_BINARY for Pi HTTP test"
 )
 class InstalledPiTests(unittest.TestCase):
-    def test_text_tools_and_session_resume_against_splash_http(self):
+    def test_text_tools_and_session_resume_against_plouf_http(self):
         from dev.tests.agent_real import events, executed_commands
         from dev.tests.server_fixtures import (
             FakeRuntime,
@@ -1936,11 +1930,11 @@ class InstalledPiTests(unittest.TestCase):
                 PI_CODING_AGENT_DIR=str(work / "pi"),
                 PI_OFFLINE="1",
                 PI_TELEMETRY="0",
-                SPLASH_API_KEY=api_key,
+                PLOUF_API_KEY=api_key,
             )
             argv, environment = clients.command(
                 "pi",
-                os.environ["SPLASH_PI_BINARY"],
+                os.environ["PLOUF_PI_BINARY"],
                 f"http://127.0.0.1:{harness.server.server_port}",
                 "test-model",
                 131072,

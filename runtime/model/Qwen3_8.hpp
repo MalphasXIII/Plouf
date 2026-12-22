@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct Qwen3_8Layout final : QwenHybridLayout {
   // Its config's text model type and its GGUFs' architecture; a safetensors
@@ -37,7 +37,7 @@ struct Qwen3_8Layout final : QwenHybridLayout {
                           .attentionKvHeads = 4,
                           .attentionHeadDimension = 256,
                           .attentionNormMean = 1.491F,
-                          .rotaryPairs = SPLASH_TARGET_ROPE_PAIRS,
+                          .rotaryPairs = PLOUF_TARGET_ROPE_PAIRS,
                           .rotaryTheta = 10'000'000.0F,
                           .fullAttentionPeriod = 4,
                           .maskToken = 248070,
@@ -69,4 +69,4 @@ using Qwen3_8Weights = QwenTargetWeights<Qwen3_8Layout, Qwen3_8LayerWeights>;
 loadQwen3_8Weights(metal::MetalBackend &backend, Qwen3_8Layout layout,
                    const QwenTargetFiles &files);
 
-} // namespace splash::model
+} // namespace plouf::model

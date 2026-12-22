@@ -10,7 +10,7 @@
 #include <tuple>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 uint32_t kvBlocksFor(uint64_t tokens) noexcept {
@@ -1472,4 +1472,4 @@ void Engine::refreshWantedChains() {
   cache_.setWantedChains(std::move(chains));
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

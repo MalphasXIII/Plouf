@@ -1,4 +1,4 @@
-// The GDN prefill scan over blocks of SPLASH_GDN_BLOCK_ROWS rows
+// The GDN prefill scan over blocks of PLOUF_GDN_BLOCK_ROWS rows
 // (metal/abi/GDN.h) on GPUs without neural accelerators: the products of
 // gdn_blocks.metal as fp32 simdgroup_matrix products, whose operands need no
 // parts. The scan by tokens passes four times over the state a row; the
@@ -59,7 +59,7 @@ inline void gdn_solve_blocks_alu(device const bfloat *q, device const bfloat *k,
     solution.rows[kGdnBlockRows + row][lane] = outputs[row];
   }
 }
-// Each head layout's solve (SPLASH_GDN_HEAD_LAYOUTS).
+// Each head layout's solve (PLOUF_GDN_HEAD_LAYOUTS).
 #define GDN_SOLVE_ENTRY(Suffix, KeyHeads, ValueHeads)                                                              \
   kernel void prefill_gdn_solve_alu##Suffix(                                                                       \
       device const bfloat *q [[buffer(0)]], device const bfloat *k [[buffer(1)]],                                  \
@@ -71,10 +71,10 @@ inline void gdn_solve_blocks_alu(device const bfloat *q, device const bfloat *k,
     gdn_solve_blocks_alu<KeyHeads, ValueHeads>(q, k, decay, beta, solutions, params.tokens, products, group,       \
                                                simd_group, lane);                                                  \
   }
-SPLASH_GDN_HEAD_LAYOUTS(GDN_SOLVE_ENTRY)
+PLOUF_GDN_HEAD_LAYOUTS(GDN_SOLVE_ENTRY)
 #undef GDN_SOLVE_ENTRY
 
-// One simdgroup carries SPLASH_GDN_BLOCK_SCAN_ALU_STATE_ROWS rows of a value
+// One simdgroup carries PLOUF_GDN_BLOCK_SCAN_ALU_STATE_ROWS rows of a value
 // head's 128 x 128 state through the chunk in its registers, a block at a
 // time, alone: it meets no other at a barrier. A lane holds row fm, columns
 // fn and fn + 1 of each 8 x 8 block of the state and of every product
@@ -86,7 +86,7 @@ inline void gdn_scan_blocks_alu(device const bfloat *q, device const bfloat *k, 
                                 device State *state_out, device bfloat *output, uint tokens, uint value_head,
                                 uint first_row, uint lane) {
   constexpr uint HeadDim = 128, KeyWidth = KeyHeads * HeadDim, ValueWidth = ValueHeads * HeadDim, Steps = HeadDim / 8;
-  static_assert(SPLASH_GDN_BLOCK_SCAN_ALU_STATE_ROWS == 8, "a simdgroup's state rows are an 8 x 8 matrix's rows");
+  static_assert(PLOUF_GDN_BLOCK_SCAN_ALU_STATE_ROWS == 8, "a simdgroup's state rows are an 8 x 8 matrix's rows");
   const sgmatrix::Lane at = sgmatrix::lane_map(lane);
   const uint key_column = value_head / (ValueHeads / KeyHeads) * HeadDim;
   const uint value_column = value_head * HeadDim + first_row + at.fm;
@@ -158,7 +158,7 @@ inline void gdn_scan_blocks_alu(device const bfloat *q, device const bfloat *k, 
   for (uint step = 0; step < Steps; ++step)
     *reinterpret_cast<device vec<State, 2> *>(state_out + cell + 8 * step) = vec<State, 2>(state[step]);
 }
-// Grid: the value heads' groups of SPLASH_GDN_BLOCK_SCAN_ALU_STATE_ROWS rows,
+// Grid: the value heads' groups of PLOUF_GDN_BLOCK_SCAN_ALU_STATE_ROWS rows,
 // over any simdgroups a threadgroup.
 #define GDN_SCAN_BLOCKS_KERNEL(Name, KeyHeads, ValueHeads, State)                                                  \
   kernel void Name(device const bfloat *q [[buffer(0)]], device const bfloat *k [[buffer(1)]],                     \
@@ -167,16 +167,16 @@ inline void gdn_scan_blocks_alu(device const bfloat *q, device const bfloat *k, 
                    device bfloat *output [[buffer(6)]], constant GDNPrefillParams &params [[buffer(7)]],           \
                    uint group [[threadgroup_position_in_grid]], uint simd_group [[simdgroup_index_in_threadgroup]], \
                    uint simdgroups [[simdgroups_per_threadgroup]], uint lane [[thread_index_in_simdgroup]]) {      \
-    constexpr uint Rows = SPLASH_GDN_BLOCK_SCAN_ALU_STATE_ROWS, HeadGroups = 128 / Rows;                           \
+    constexpr uint Rows = PLOUF_GDN_BLOCK_SCAN_ALU_STATE_ROWS, HeadGroups = 128 / Rows;                           \
     const uint index = group * simdgroups + simd_group, value_head = index / HeadGroups;                           \
     gdn_scan_blocks_alu<KeyHeads, ValueHeads, State>(q, k, v, solutions + value_head, state_in, state_out, output, \
                                                      params.tokens, value_head, index % HeadGroups * Rows, lane);  \
   }
-// Each head layout's scan (SPLASH_GDN_HEAD_LAYOUTS) over an fp32 state and,
+// Each head layout's scan (PLOUF_GDN_HEAD_LAYOUTS) over an fp32 state and,
 // as ..._bf16_state, a bf16 one.
 #define GDN_SCAN_BLOCKS_ENTRY(Suffix, KeyHeads, ValueHeads)                                                        \
   GDN_SCAN_BLOCKS_KERNEL(prefill_gdn_scan_blocks_alu##Suffix, KeyHeads, ValueHeads, float)                         \
   GDN_SCAN_BLOCKS_KERNEL(prefill_gdn_scan_blocks_alu##Suffix##_bf16_state, KeyHeads, ValueHeads, bfloat)
-SPLASH_GDN_HEAD_LAYOUTS(GDN_SCAN_BLOCKS_ENTRY)
+PLOUF_GDN_HEAD_LAYOUTS(GDN_SCAN_BLOCKS_ENTRY)
 #undef GDN_SCAN_BLOCKS_ENTRY
 #undef GDN_SCAN_BLOCKS_KERNEL

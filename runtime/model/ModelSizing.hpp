@@ -12,7 +12,7 @@
 #include <filesystem>
 #include <string>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct StreamableWeights final {
   // The images the model loads while every part below streams: the
@@ -48,4 +48,4 @@ struct StreamableWeights final {
 [[nodiscard]] StreamableWeights streamableWeights(const std::filesystem::path &root,
                                                   const ModelDescriptor &descriptor, gguf::PlanOptions streams);
 
-} // namespace splash::model
+} // namespace plouf::model

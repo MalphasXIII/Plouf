@@ -1,1 +1,1 @@
-"""Splash development support."""
+"""Plouf development support."""

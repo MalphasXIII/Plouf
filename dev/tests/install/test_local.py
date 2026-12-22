@@ -144,7 +144,7 @@ class LocalModelTest(unittest.TestCase):
         prepared = self.prepare(target, draft)
         record = assembly.verify(prepared, full=True)
         # The selection link of these files names the directory, which lies
-        # with Splash's other installations.
+        # with Plouf's other installations.
         link = models.local_selection_link(self.models, target, draft, None, False)
         self.assertEqual(link.resolve(), prepared)
         self.assertEqual(prepared.parent, self.models / ".resolved")
@@ -248,7 +248,7 @@ class LocalModelTest(unittest.TestCase):
         for mmproj_path, refusal in (
             (
                 quantized,
-                rf"{quantized} \(clip: Q8_0\) is not a vision projector Splash "
+                rf"{quantized} \(clip: Q8_0\) is not a vision projector Plouf "
                 "loads.*; omit mmproj to serve text only",
             ),
             (text, rf"{text} \(qwen35moe: F32, Q4_K, .*\) is not a vision projector"),
@@ -266,7 +266,7 @@ class LocalModelTest(unittest.TestCase):
 
     def test_without_a_draft_the_familys_is_taken_from_the_hub_cache(self):
         target = self.gguf(self.root / "model" / "model-Q4_K_M.gguf")
-        # Splash ships no hf command, so the remedy says where it comes from.
+        # Plouf ships no hf command, so the remedy says where it comes from.
         remedy = (
             f"run 'hf download {MOE.draft_repo}' (hf comes with 'pip install -U "
             f"huggingface_hub'), or pass a local {MOE.name} DFlash2 draft directory "
@@ -323,7 +323,7 @@ class LocalModelTest(unittest.TestCase):
         draft = draft_dir(self.root / "draft", DENSE)
         with self.assertRaisesRegex(
             models.ModelError,
-            "it holds only a tiktoken tokenizer, which Splash does not load, and "
+            "it holds only a tiktoken tokenizer, which Plouf does not load, and "
             f"its tokenizer is {RELEASE.repo}'s tokenizer-compat/: cannot resolve "
             f"{RELEASE.repo}: .*; run 'hf download {RELEASE.repo} --revision "
             f'{RELEASE.revision} --include "tokenizer-compat/\\*"\'',
@@ -566,7 +566,7 @@ class LocalModelTest(unittest.TestCase):
             "pass language_only=True to serve text only",
         ):
             self.prepare(target, draft)
-        # A processor Splash cannot follow refuses the vision alone, as does
+        # A processor Plouf cannot follow refuses the vision alone, as does
         # a tower configuration the engine refuses.
         (target / "preprocessor_config.json").write_text(
             json.dumps(PROCESSOR | {"patch_size": 14})
@@ -703,7 +703,7 @@ class LocalModelTest(unittest.TestCase):
             ):
                 local._split_parts(directory / spelling)
 
-    def test_files_splash_cannot_serve_are_refused_by_name(self):
+    def test_files_plouf_cannot_serve_are_refused_by_name(self):
         target = self.gguf(self.root / "model" / "model-Q4_K_M.gguf")
         draft = draft_dir(self.root / "draft", MOE)
         weights = self.root / "model" / "notes.txt"
@@ -795,7 +795,7 @@ class LocalModelTest(unittest.TestCase):
         self.assertEqual(self.prepare(target, draft), again)
         self.assertFalse(prepared.exists())
         with self.assertRaisesRegex(
-            models.ModelError, f"{prepared} names no model Splash prepared"
+            models.ModelError, f"{prepared} names no model Plouf prepared"
         ):
             assembly.hold(prepared)
 

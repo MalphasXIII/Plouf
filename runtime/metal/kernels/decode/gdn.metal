@@ -18,7 +18,7 @@ inline void gdn_fold_phase(device const uchar *state, device uchar *fold,
                            device uchar *tape, device const uint *retained_rows,
                            constant GDNFoldParams &params, uint2 group,
                            uint lane, uint simd_group,
-                           threadgroup GdnPendingShared<HeadDim, SPLASH_TARGET_VERIFY_ROWS> &pending) {
+                           threadgroup GdnPendingShared<HeadDim, PLOUF_TARGET_VERIFY_ROWS> &pending) {
   constexpr uint HeadsPerKey = ValueHeads / KeyHeads;
   constexpr uint KeyWidth = KeyHeads * HeadDim;
   constexpr uint KvWidth = KeyWidth + ValueHeads * HeadDim;
@@ -30,11 +30,11 @@ inline void gdn_fold_phase(device const uchar *state, device uchar *fold,
   const GdnTape step = gdn_tape<KeyHeads, ValueHeads, HeadDim, ConvDim>(
       tape, ulong(layer) * gdn_tape_layer_bytes(ConvDim, KvWidth, ValueHeads));
   for (uint token = simd_group; token < rows; token += kDecodeSimdgroups)
-    gdn_load_pending<KeyHeads, ValueHeads, HeadDim, SPLASH_TARGET_VERIFY_ROWS>(
-        step, pending, token, splash_path_row(path, token), value_head, lane);
+    gdn_load_pending<KeyHeads, ValueHeads, HeadDim, PLOUF_TARGET_VERIFY_ROWS>(
+        step, pending, token, plouf_path_row(path, token), value_head, lane);
   // The head's v channels, and its key head's q and k channels from the first
   // of the key head's value heads.
-  if (simd_group < SPLASH_GDN_CONVOLUTION_TAPS - 1) {
+  if (simd_group < PLOUF_GDN_CONVOLUTION_TAPS - 1) {
     const GdnConvHistory history = gdn_conv_history(
         reinterpret_cast<device const bfloat *>(state + ulong(layer) * params.conv_layer_bytes), step.inputs,
         ConvDim, ConvDim, rows, path);
@@ -74,7 +74,7 @@ inline void gdn_fold_phase(device const uchar *state, device uchar *fold,
             vec<State, 2>(values[i]);
       else
         state_code_pair<State>(values[i], codes + cell + Columns * i,
-                               scales + (cell + Columns * i) / SPLASH_STATE_CODEC_BLOCK, column == 0);
+                               scales + (cell + Columns * i) / PLOUF_STATE_CODEC_BLOCK, column == 0);
   }
 }
 
@@ -87,7 +87,7 @@ inline void gdn_fold_phase(device const uchar *state, device uchar *fold,
 GDN_DECODE_SHAPES(GDN_DECODE_ENTRY, GDN_DECODE_TABLE_ENTRY)
 
 // The fold of a step's rows alone (GDN::addFold), over an fp32 state and, as
-// Name_bf16_state, a bf16 one, for each head layout (SPLASH_GDN_HEAD_LAYOUTS):
+// Name_bf16_state, a bf16 one, for each head layout (PLOUF_GDN_HEAD_LAYOUTS):
 // it reads no packed rows, so shapes of one layout share it. The
 // verify_gdn_fold_exact... kernels fold into a cached state in the running
 // format (--cached-states exact).
@@ -95,7 +95,7 @@ GDN_DECODE_SHAPES(GDN_DECODE_ENTRY, GDN_DECODE_TABLE_ENTRY)
   kernel void Name(device const uchar *state [[buffer(0)]], device uchar *fold [[buffer(1)]], \
       device uchar *tape [[buffer(2)]], device const uint *retained_rows [[buffer(3)]], \
       constant GDNFoldParams &params [[buffer(4)]], GDN_DECODE_THREADS) { \
-    threadgroup GdnPendingShared<HeadDim, SPLASH_TARGET_VERIFY_ROWS> pending; \
+    threadgroup GdnPendingShared<HeadDim, PLOUF_TARGET_VERIFY_ROWS> pending; \
     gdn_fold_phase<KeyHeads, ValueHeads, HeadDim, ConvDim, State, Exact>( \
         state, fold, tape, retained_rows, params, group, lane, simd_group, pending); \
   }
@@ -107,8 +107,8 @@ GDN_DECODE_SHAPES(GDN_DECODE_ENTRY, GDN_DECODE_TABLE_ENTRY)
 #define GDN_FOLD_EXACT_LAYOUT(Suffix, KeyHeads, ValueHeads) \
   GDN_FOLD_ENTRY(verify_gdn_fold_exact##Suffix, KeyHeads, ValueHeads, true)
 
-SPLASH_GDN_HEAD_LAYOUTS(GDN_FOLD_LAYOUT)
-SPLASH_GDN_HEAD_LAYOUTS(GDN_FOLD_EXACT_LAYOUT)
+PLOUF_GDN_HEAD_LAYOUTS(GDN_FOLD_LAYOUT)
+PLOUF_GDN_HEAD_LAYOUTS(GDN_FOLD_EXACT_LAYOUT)
 #undef GDN_FOLD_EXACT_LAYOUT
 #undef GDN_FOLD_LAYOUT
 #undef GDN_FOLD_ENTRY

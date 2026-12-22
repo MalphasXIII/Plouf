@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace splash::model {
+namespace plouf::model {
 
 // A layer image holds the layer's input norm, its attention
 // (readQwenAttention: its gates follow every head's queries, in the q
@@ -58,4 +58,4 @@ std::optional<ops::SwiGluProjections> denseFfn(const MuseGlimmerLayerWeights &la
 
 SparseRowStoreOptions streamedTableRows(const MuseGlimmerLayout &) { return {}; }
 
-} // namespace splash::model
+} // namespace plouf::model

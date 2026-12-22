@@ -6,7 +6,7 @@ output rows at the test's sampled rows of its prompt, and the logits of the
 rows the test compares, the last of them the row of the first token after the
 prompt, the token the reference's logits of the prompt's last row select.
 
-    build/engine-tests/muse-glimmer-target build/splash.metallib --write-fixture DIR
+    build/engine-tests/muse-glimmer-target build/plouf.metallib --write-fixture DIR
     python -m dev.tools.muse_glimmer_target_fixture DIR dev/tests/fixtures/muse-glimmer-target
 
 DIR holds what the test writes: target/muse-glimmer-fixture.gguf and
@@ -35,7 +35,7 @@ ROWS = (0, 1, 31, 32, 1023, 1024, 2046, 2047, 2048, 2049, 2080, 3071)
 # prompt's last.
 LOGIT_ROWS = (0, 1, 32, 999, 2047, 3071)
 COMMANDS = (
-    "build/engine-tests/muse-glimmer-target build/splash.metallib --write-fixture DIR",
+    "build/engine-tests/muse-glimmer-target build/plouf.metallib --write-fixture DIR",
     "python -m dev.tools.muse_glimmer_target_fixture DIR dev/tests/fixtures/muse-glimmer-target",
 )
 

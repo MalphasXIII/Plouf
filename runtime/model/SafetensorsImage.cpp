@@ -17,7 +17,7 @@
 #include <string_view>
 #include <utility>
 
-namespace splash::model::safetensors {
+namespace plouf::model::safetensors {
 namespace {
 
 using gguf::Conversion;
@@ -517,7 +517,7 @@ public:
     }
     if (scale != 1.0F)
       throw WeightStoreError(name + " scales the table by " + std::to_string(scale) +
-                             "; Splash reads its rows as stored, which takes a scale of 1");
+                             "; Plouf reads its rows as stored, which takes a scale of 1");
   }
 
   // F32 values the kernels read, of a tensor's bf16 values widened (Flint's
@@ -1002,7 +1002,7 @@ private:
       g = fp8Scale(module, rows, columns);
       format = g.blocks ? GGUF_FMT_FP8128 : fp8Form(columns);
     } else {
-      throw WeightStoreError(codes + " is " + weight.dtype + "; Splash loads NVFP4 (U8 codes) and FP8 (F8_E4M3 "
+      throw WeightStoreError(codes + " is " + weight.dtype + "; Plouf loads NVFP4 (U8 codes) and FP8 (F8_E4M3 "
                              "values) as Model Optimizer, compressed-tensors and transformers store them");
     }
     requireWholeBlocks(module, format, columns);
@@ -1447,4 +1447,4 @@ uint32_t mlxFormat(std::string_view mode, uint32_t bits, uint32_t group) noexcep
   return GGUF_FMT_COUNT;
 }
 
-} // namespace splash::model::safetensors
+} // namespace plouf::model::safetensors

@@ -11,7 +11,7 @@
 #include <span>
 #include <vector>
 
-namespace splash::kv {
+namespace plouf::kv {
 
 // Storage for paged KV in extents: ordinary shared Metal buffers of
 // extentPages pages each, which KvPool alone allocates and releases: its
@@ -95,7 +95,7 @@ public:
   // Where each attention layer's K/V region sits in every extent, its slot's
   // region, by layer: a kernel reaches it through the table of the block
   // page that holds the layer (Layout::blockPage).
-  [[nodiscard]] std::span<const SplashKvLayer> layers() const noexcept {
+  [[nodiscard]] std::span<const PloufKvLayer> layers() const noexcept {
     return layers_;
   }
   // Where a layer's index region (Layout::indexDimension), the pooled keys of
@@ -114,7 +114,7 @@ public:
   // Writes the entries kernels reach `pages`' K/V by, from index `first` on,
   // to a CPU-visible GPU page table, which must hold all of them; entries
   // before `first` are left as they are. An Index page's entry is
-  // SPLASH_KV_PAGE_ABSENT. The table then names the
+  // PLOUF_KV_PAGE_ABSENT. The table then names the
   // extents its entries reach, all of `pages` but Index ones
   // (metal::MetalBackend::setTableReach), which each encoder that uses it
   // makes resident. Throws std::logic_error for a table that is not
@@ -126,13 +126,13 @@ public:
   // The same for an index table (ops::BlockIndex::tables), whose entries
   // reach the pages' block index, every page's whatever its form: the GPU
   // address of its extent's index plane, with the page's index in the low
-  // bits (SPLASH_KV_PAGE_INDEX_MASK). std::logic_error also without an index.
+  // bits (PLOUF_KV_PAGE_INDEX_MASK). std::logic_error also without an index.
   void writeIndexEntries(std::span<const uint32_t> pages, uint32_t first,
                          const metal::MetalBuffer &table) const;
   // The page's memory as the host reaches it, and the only code that names
   // it: the bytes of each tensor in each slot the page's form holds, slot
   // by slot as keys, key scales, values and value scales, where
-  // splash_kv_offset places them for the kernels, then each layer's pooled
+  // plouf_kv_offset places them for the kernels, then each layer's pooled
   // keys (indexOffset): an Index page's its pooled keys alone. BF16 pages
   // have no scale bytes. Throws std::logic_error for a page whose extent is
   // not allocated.
@@ -147,7 +147,7 @@ public:
   // the lock the extents' allocations and releases take (records_).
   [[nodiscard]] std::vector<std::span<std::byte>> blockSpans(std::span<const uint32_t> pages) const;
   // The bytes of one layer's tensors on the page of its block that holds it
-  // (Layout::blockPage), by SPLASH_KV_KEYS to SPLASH_KV_VALUE_SCALES (empty
+  // (Layout::blockPage), by PLOUF_KV_KEYS to PLOUF_KV_VALUE_SCALES (empty
   // scales for BF16), and of each layer's pooled keys: the pieces of
   // spans(). layerSpans() throws std::logic_error for an Index page and
   // std::out_of_range for a layer past the layout; indexSpans() is empty
@@ -184,7 +184,7 @@ private:
   Layout layout_;
   uint32_t pageCount_ = 0;
   uint32_t extentPages_ = 0;
-  std::vector<SplashKvLayer> layers_;
+  std::vector<PloufKvLayer> layers_;
   // The layer of each region, in region order (Layout::region).
   std::vector<uint32_t> regionLayers_;
   std::vector<Extent> extents_;
@@ -196,4 +196,4 @@ private:
   mutable std::mutex records_;
 };
 
-} // namespace splash::kv
+} // namespace plouf::kv

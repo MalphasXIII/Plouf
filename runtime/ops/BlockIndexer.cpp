@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 constexpr uint64_t kKeyBytes = BLOCK_INDEXER_DIMENSION * sizeof(uint16_t);
@@ -48,12 +48,12 @@ BlockIndexerSequenceParams sequenceParams(const IndexerSequence &sequence) {
 // its rows' lanes and places on the device.
 BlockIndexerTreeParams treeParams(const IndexerTreeRows &rows) {
   const auto lanes = static_cast<uint32_t>(rows.anchors.size());
-  if (!lanes || lanes > SPLASH_MAXIMUM_BATCH_WIDTH || !rows.laneCap || rows.laneCap > SPLASH_TARGET_VERIFY_ROWS ||
+  if (!lanes || lanes > PLOUF_MAXIMUM_BATCH_WIDTH || !rows.laneCap || rows.laneCap > PLOUF_TARGET_VERIFY_ROWS ||
       rows.rows < lanes || rows.rows > uint64_t{lanes} * rows.laneCap)
     throw std::invalid_argument("invalid indexer tree rows");
   requireLaneTable(rows.index.tables, lanes, {{0, "indexer index table"}});
-  requireBytes(rows.laneRows, uint64_t{lanes} * sizeof(SplashLaneRows), "indexer lane rows");
-  requireBytes(rows.tree, uint64_t{rows.rows} * sizeof(SplashTreeRow), "indexer tree rows");
+  requireBytes(rows.laneRows, uint64_t{lanes} * sizeof(PloufLaneRows), "indexer lane rows");
+  requireBytes(rows.tree, uint64_t{rows.rows} * sizeof(PloufTreeRow), "indexer tree rows");
   BlockIndexerTreeParams params{.lanes = lanes,
                                 .first_position = {},
                                 .counts = {},
@@ -82,11 +82,11 @@ void BlockIndexer::addProject(metal::CommandGraph &graph, metal::MetalBuffer que
   requireBytes(query, count * BLOCK_INDEXER_HEADS * BLOCK_INDEXER_DIMENSION * sizeof(float), "indexer query");
   requireBytes(key, count * BLOCK_INDEXER_DIMENSION * sizeof(float), "indexer key");
   requireBytes(queryNorm.buffer, BLOCK_INDEXER_DIMENSION * sizeof(float), "indexer query norm");
-  requireBytes(ropeCos, count * SPLASH_TARGET_ROPE_PAIRS * sizeof(float), "indexer RoPE cosine");
-  requireBytes(ropeSin, count * SPLASH_TARGET_ROPE_PAIRS * sizeof(float), "indexer RoPE sine");
+  requireBytes(ropeCos, count * PLOUF_TARGET_ROPE_PAIRS * sizeof(float), "indexer RoPE cosine");
+  requireBytes(ropeSin, count * PLOUF_TARGET_ROPE_PAIRS * sizeof(float), "indexer RoPE sine");
   requireBytes(queries, count * BLOCK_INDEXER_HEADS * BLOCK_INDEXER_DIMENSION * sizeof(uint16_t), "indexer queries");
   requireBytes(keys, count * kKeyBytes, "indexer keys");
-  requireBytes(layout, uint64_t{rows.sequences} * sizeof(SplashLaneRows), "indexer layout");
+  requireBytes(layout, uint64_t{rows.sequences} * sizeof(PloufLaneRows), "indexer layout");
   graph.add("block_indexer_project",
             {std::move(query), std::move(key), queryNorm.buffer, std::move(ropeCos), std::move(ropeSin),
              std::move(queries), std::move(keys), std::move(layout)},
@@ -100,7 +100,7 @@ void BlockIndexer::addProjectKeys(metal::CommandGraph &graph, metal::MetalBuffer
   const uint64_t count = rows.rows;
   requireBytes(key, count * BLOCK_INDEXER_DIMENSION * sizeof(float), "indexer key");
   requireBytes(keys, count * kKeyBytes, "indexer keys");
-  requireBytes(layout, uint64_t{rows.sequences} * sizeof(SplashLaneRows), "indexer layout");
+  requireBytes(layout, uint64_t{rows.sequences} * sizeof(PloufLaneRows), "indexer layout");
   graph.add("block_indexer_project_keys", {std::move(key), std::move(keys), std::move(layout)},
             BlockIndexerProjectParams{.sequences = rows.sequences, .rows = rows.rows},
             {rows.bound, rows.sequences, 1}, {BLOCK_INDEXER_DIMENSION, 1, 1});
@@ -219,8 +219,8 @@ void BlockIndexer::addTreeProjectPool(metal::CommandGraph &graph, metal::MetalBu
   requireBytes(query, count * BLOCK_INDEXER_HEADS * BLOCK_INDEXER_DIMENSION * sizeof(float), "indexer query");
   requireBytes(key, count * BLOCK_INDEXER_DIMENSION * sizeof(float), "indexer key");
   requireBytes(queryNorm.buffer, BLOCK_INDEXER_DIMENSION * sizeof(float), "indexer query norm");
-  requireBytes(ropeCos, count * SPLASH_TARGET_ROPE_PAIRS * sizeof(float), "indexer RoPE cosine");
-  requireBytes(ropeSin, count * SPLASH_TARGET_ROPE_PAIRS * sizeof(float), "indexer RoPE sine");
+  requireBytes(ropeCos, count * PLOUF_TARGET_ROPE_PAIRS * sizeof(float), "indexer RoPE cosine");
+  requireBytes(ropeSin, count * PLOUF_TARGET_ROPE_PAIRS * sizeof(float), "indexer RoPE sine");
   requireBytes(queries, count * BLOCK_INDEXER_HEADS * BLOCK_INDEXER_DIMENSION * sizeof(uint16_t), "indexer queries");
   // Heads past the key's pool: the queries' heads, the key's, then the pool.
   graph.add("block_indexer_project_pool_tree",
@@ -318,7 +318,7 @@ namespace {
 // addCommit's and addFold's dispatch.
 void addPathCommit(metal::CommandGraph &graph, const IndexerCommit &commit, uint32_t foldRows) {
   const auto lanes = static_cast<uint32_t>(commit.anchors.size());
-  if (!commit.layers || !commit.layerRows || !lanes || lanes > SPLASH_MAXIMUM_BATCH_WIDTH ||
+  if (!commit.layers || !commit.layerRows || !lanes || lanes > PLOUF_MAXIMUM_BATCH_WIDTH ||
       commit.statesIn.size() != lanes || commit.statesOut.size() != lanes ||
       commit.indexTables.size() != (foldRows ? 0 : lanes))
     throw std::invalid_argument("invalid indexer commit");
@@ -326,7 +326,7 @@ void addPathCommit(metal::CommandGraph &graph, const IndexerCommit &commit, uint
   requireBytes(commit.keys, keyBytes, "indexer keys");
   requireBytes(commit.blockKeys, keyBytes, "indexer block keys");
   requireBytes(commit.paths, uint64_t{lanes} * sizeof(uint32_t), "indexer accepted paths");
-  requireBytes(commit.laneRows, uint64_t{lanes} * sizeof(SplashLaneRows), "indexer lane rows");
+  requireBytes(commit.laneRows, uint64_t{lanes} * sizeof(PloufLaneRows), "indexer lane rows");
   const uint64_t pendingBytes = commit.pendingOffset + commit.layers * kPendingBytes;
   for (uint32_t lane = 0; lane < lanes; ++lane) {
     requireBytes(commit.statesIn[lane], pendingBytes, "indexer pending keys");
@@ -359,4 +359,4 @@ void BlockIndexer::addFold(metal::CommandGraph &graph, const IndexerCommit &fold
   addPathCommit(graph, fold, pathRows);
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops

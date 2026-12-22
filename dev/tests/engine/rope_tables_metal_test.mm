@@ -26,7 +26,7 @@
 
 namespace {
 
-using namespace splash;
+using namespace plouf;
 using test::rejects;
 using test::require;
 
@@ -60,13 +60,13 @@ struct Lane final {
   std::vector<uint16_t> parents;
 };
 
-// A step's lanes packed in lane order: its layout (SplashLaneRows a lane),
-// tree rows (SplashTreeRow a packed row) and each row's position, the
+// A step's lanes packed in lane order: its layout (PloufLaneRows a lane),
+// tree rows (PloufTreeRow a packed row) and each row's position, the
 // lane's anchor plus the row's depth.
 struct Step final {
   ops::StepRows rows{};
   std::vector<ops::LaneRows> layout;
-  std::vector<SplashTreeRow> tree;
+  std::vector<PloufTreeRow> tree;
   std::vector<uint32_t> anchors;
   std::vector<uint32_t> positions;
 };
@@ -79,9 +79,9 @@ Step stepOf(const std::vector<Lane> &lanes, uint32_t laneCap) {
     step.anchors.push_back(lane.anchor);
     for (uint32_t row = 0; row < lane.parents.size(); ++row) {
       const uint16_t parent = lane.parents[row];
-      const SplashTreeRow up = row ? step.tree[first + parent] : SplashTreeRow{0, 0, 0};
+      const PloufTreeRow up = row ? step.tree[first + parent] : PloufTreeRow{0, 0, 0};
       const auto depth = static_cast<uint16_t>(row ? up.depth + 1 : 0);
-      step.tree.push_back({(row ? up.ancestors : 0U) | 1U << row, row ? parent : uint16_t{SPLASH_TREE_ROOT}, depth});
+      step.tree.push_back({(row ? up.ancestors : 0U) | 1U << row, row ? parent : uint16_t{PLOUF_TREE_ROOT}, depth});
       step.positions.push_back(lane.anchor + depth);
     }
   }
@@ -117,7 +117,7 @@ constexpr uint32_t kCanary = 0xa5a5a5a5U;
 // rope_build_tables over every row's position, bit for bit, and leave the
 // canaries.
 void checkTreeTables(metal::MetalBackend &backend, const RotaryLayout &rotary) {
-  constexpr uint32_t kCap = SPLASH_TARGET_VERIFY_ROWS, kSteps = 160;
+  constexpr uint32_t kCap = PLOUF_TARGET_VERIFY_ROWS, kSteps = 160;
   std::mt19937 random(rotary.pairs * 977 + static_cast<uint32_t>(rotary.scaling.factor * 10));
   std::uniform_int_distribution<uint32_t> anchors(0, 131071 - kCap);
   std::vector<Step> steps;
@@ -165,7 +165,7 @@ void checkTreeTables(metal::MetalBackend &backend, const RotaryLayout &rotary) {
   for (const Step &step : steps) {
     const uint64_t bound = uint64_t{step.rows.lanes} * step.rows.laneCap;
     held.push_back(upload<ops::LaneRows>(backend, step.layout));
-    held.push_back(upload<SplashTreeRow>(backend, step.tree));
+    held.push_back(upload<PloufTreeRow>(backend, step.tree));
     ops::RoPE::addTreeTables(graph, held[held.size() - 2], held.back(), step.anchors, inverse,
                              backend.view(cosine, row * rowBytes, bound * rowBytes),
                              backend.view(sine, row * rowBytes, bound * rowBytes), step.rows, scale, rotary.pairs);
@@ -221,7 +221,7 @@ void checkTreeTables(metal::MetalBackend &backend, const RotaryLayout &rotary) {
 // A lane whose layout runs past the step's rows writes nothing, and the
 // other lanes' rows are their positions' as ever.
 void checkLayoutPastRows(metal::MetalBackend &backend) {
-  constexpr uint32_t kPairs = SPLASH_TARGET_ROPE_PAIRS;
+  constexpr uint32_t kPairs = PLOUF_TARGET_ROPE_PAIRS;
   Step step = stepOf({{100, chain(4)}, {200, branching(6)}}, 8);
   step.layout[1].rows = 7;
   std::vector<float> frequencies(kPairs);
@@ -232,7 +232,7 @@ void checkLayoutPastRows(metal::MetalBackend &backend) {
   std::memset(cosine.contents(), 0xa5, tableBytes);
   std::memset(sine.contents(), 0xa5, tableBytes);
   metal::CommandGraph graph;
-  ops::RoPE::addTreeTables(graph, upload<ops::LaneRows>(backend, step.layout), upload<SplashTreeRow>(backend, step.tree),
+  ops::RoPE::addTreeTables(graph, upload<ops::LaneRows>(backend, step.layout), upload<PloufTreeRow>(backend, step.tree),
                            step.anchors, inverse, cosine, sine, step.rows, 1.0F);
   static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
   const auto *values = static_cast<const uint32_t *>(cosine.contents());
@@ -248,17 +248,17 @@ void checkLayoutPastRows(metal::MetalBackend &backend) {
 // target buffer, the draft's rows as a build of both kinds holds them.
 void checkDraftOnly(metal::MetalBackend &backend) {
   constexpr uint32_t kRows = 64;
-  std::vector<float> draftFrequencies(SPLASH_DRAFT_ROPE_PAIRS), targetFrequencies(SPLASH_TARGET_ROPE_PAIRS);
-  for (uint32_t pair = 0; pair < SPLASH_DRAFT_ROPE_PAIRS; ++pair)
-    draftFrequencies[pair] = std::pow(1.0e6F, -float(pair) / SPLASH_DRAFT_ROPE_PAIRS);
-  model::rotaryInverseFrequencies(1.0e7F, SPLASH_TARGET_ROPE_PAIRS, {}, targetFrequencies);
+  std::vector<float> draftFrequencies(PLOUF_DRAFT_ROPE_PAIRS), targetFrequencies(PLOUF_TARGET_ROPE_PAIRS);
+  for (uint32_t pair = 0; pair < PLOUF_DRAFT_ROPE_PAIRS; ++pair)
+    draftFrequencies[pair] = std::pow(1.0e6F, -float(pair) / PLOUF_DRAFT_ROPE_PAIRS);
+  model::rotaryInverseFrequencies(1.0e7F, PLOUF_TARGET_ROPE_PAIRS, {}, targetFrequencies);
   std::vector<uint32_t> draftPositions(kRows), targetPositions(kRows * 3);
   for (uint32_t row = 0; row < kRows; ++row) {
     draftPositions[row] = 70000 + row * 3;
     std::fill_n(targetPositions.begin() + row * 3, 3, row);
   }
-  const uint64_t draftBytes = uint64_t{kRows} * SPLASH_DRAFT_ROPE_PAIRS * sizeof(float);
-  const uint64_t targetBytes = uint64_t{kRows} * SPLASH_TARGET_ROPE_PAIRS * sizeof(float);
+  const uint64_t draftBytes = uint64_t{kRows} * PLOUF_DRAFT_ROPE_PAIRS * sizeof(float);
+  const uint64_t targetBytes = uint64_t{kRows} * PLOUF_TARGET_ROPE_PAIRS * sizeof(float);
   const metal::MetalBuffer draft = upload<uint32_t>(backend, draftPositions),
                            target = upload<uint32_t>(backend, targetPositions),
                            draftInverse = upload<float>(backend, draftFrequencies),
@@ -289,12 +289,12 @@ void checkDraftOnly(metal::MetalBackend &backend) {
 void checkTreeTableBounds(metal::MetalBackend &backend) {
   constexpr ops::StepRows kStep{3, 29, 16};
   constexpr std::array<uint32_t, 3> kAnchors{0, 5, 9};
-  for (const uint32_t pairs : {SPLASH_TARGET_ROPE_PAIRS, 64U}) {
+  for (const uint32_t pairs : {PLOUF_TARGET_ROPE_PAIRS, 64U}) {
     const uint64_t table = uint64_t{kStep.rows} * pairs * 4;
     test::requireExtents(backend,
                          std::initializer_list<test::BufferExtent>{
-                             {0, kStep.lanes * sizeof(SplashLaneRows), sizeof(SplashLaneRows), "RoPE lane rows"},
-                             {1, kStep.rows * sizeof(SplashTreeRow), sizeof(SplashTreeRow), "RoPE tree rows"},
+                             {0, kStep.lanes * sizeof(PloufLaneRows), sizeof(PloufLaneRows), "RoPE lane rows"},
+                             {1, kStep.rows * sizeof(PloufTreeRow), sizeof(PloufTreeRow), "RoPE tree rows"},
                              {2, uint64_t{pairs} * 4, 4, "target inverse frequency"},
                              {3, table, 4, "target RoPE cosine"},
                              {4, table, 4, "target RoPE sine"}},

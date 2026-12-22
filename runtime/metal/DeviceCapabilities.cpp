@@ -5,12 +5,12 @@
 #include <algorithm>
 #include <string>
 
-namespace splash {
+namespace plouf {
 namespace {
 
 // The widest threadgroups the kernels dispatch: the vocabulary groups of a
 // sampled row and the staged norm.
-constexpr uint64_t kWidestThreadgroup = std::max(SPLASH_TARGET_VOCABULARY_THREADS, SPLASH_STAGED_NORM_THREADS);
+constexpr uint64_t kWidestThreadgroup = std::max(PLOUF_TARGET_VOCABULARY_THREADS, PLOUF_STAGED_NORM_THREADS);
 static_assert(kWidestThreadgroup == 1024, "name the width in the reason");
 
 } // namespace
@@ -50,7 +50,7 @@ std::optional<std::string> DeviceCapabilities::validationMessage() const {
     const std::string family =
         appleGpuFamily ? "Apple GPU family " + std::to_string(appleGpuFamily)
                        : "no known Apple GPU family";
-    return "Splash needs Apple GPU family " +
+    return "Plouf needs Apple GPU family " +
            std::to_string(kMinimumAppleGpuFamily) +
            " or newer (M3 or later) on macOS " +
            std::to_string(kMinimumMacosMajor) + '.' +
@@ -59,4 +59,4 @@ std::optional<std::string> DeviceCapabilities::validationMessage() const {
            *error + ')';
 }
 
-} // namespace splash
+} // namespace plouf

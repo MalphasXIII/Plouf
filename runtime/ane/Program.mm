@@ -1,7 +1,7 @@
 #import "ane/Program.hpp"
 
 #include "Checked.hpp"
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
 #include "ane/ProgramInstrumentation.hpp"
 #endif
 
@@ -31,11 +31,11 @@
 #include <variant>
 
 // The private AppleNeuralEngine interface this file uses.
-@protocol SplashAneModel
+@protocol PloufAneModel
 + (id)modelAtURL:(NSURL *)url key:(NSString *)key;
 - (NSDictionary *)modelAttributes;
 @end
-@protocol SplashAneClient
+@protocol PloufAneClient
 + (id)sharedConnection;
 - (BOOL)compileModel:(id)model options:(NSDictionary *)options qos:(unsigned)qos error:(NSError **)error;
 - (BOOL)compiledModelExistsFor:(id)model;
@@ -45,22 +45,22 @@
 - (BOOL)evaluateWithModel:(id)model options:(NSDictionary *)options request:(id)request qos:(unsigned)qos
                     error:(NSError **)error;
 @end
-@protocol SplashAneSurface
+@protocol PloufAneSurface
 + (id)objectWithIOSurface:(IOSurfaceRef)surface;
 @end
-@protocol SplashAneRequest
+@protocol PloufAneRequest
 + (id)requestWithInputs:(NSArray *)inputs inputIndices:(NSArray *)inputIndices outputs:(NSArray *)outputs
           outputIndices:(NSArray *)outputIndices weightsBuffer:(id)weights perfStats:(id)stats
          procedureIndex:(NSNumber *)procedure sharedEvents:(id)events transactionHandle:(NSNumber *)transaction;
 - (void)setCompletionHandler:(void (^)(BOOL success, NSError *error))handler;
 @end
-@protocol SplashAneEvents
+@protocol PloufAneEvents
 + (id)waitEventWithValue:(uint64_t)value sharedEvent:(id)event eventType:(uint64_t)type;
 + (id)signalEventWithValue:(uint64_t)value symbolIndex:(unsigned)symbol eventType:(int64_t)type sharedEvent:(id)event;
 + (id)sharedEventsWithSignalEvents:(NSArray *)signals waitEvents:(NSArray *)waits;
 @end
 
-namespace splash::ane {
+namespace plouf::ane {
 namespace {
 
 // Each method declared above as the framework must define it: its class, '+'
@@ -125,11 +125,11 @@ template <class F> decltype(auto) guarded(const char *step, F &&body) {
 // service's work for every Program runs on, one block at a time: a block the
 // service never answers holds those queued after it.
 struct Api final {
-  __strong id<SplashAneClient> client = nil;
-  Class<SplashAneModel> model = nil;
-  Class<SplashAneSurface> surface = nil;
-  Class<SplashAneEvents> events = nil, signalEvent = nil, waitEvent = nil;
-  Class<SplashAneRequest> request = nil;
+  __strong id<PloufAneClient> client = nil;
+  Class<PloufAneModel> model = nil;
+  Class<PloufAneSurface> surface = nil;
+  Class<PloufAneEvents> events = nil, signalEvent = nil, waitEvent = nil;
+  Class<PloufAneRequest> request = nil;
   __strong dispatch_queue_t queue = nil;
 };
 
@@ -173,10 +173,10 @@ Api resolve() {
   api.waitEvent = named("_ANESharedWaitEvent");
   api.request = named("_ANERequest");
   Class client = named("_ANEClient");
-  id shared = [(Class<SplashAneClient>)client sharedConnection];
+  id shared = [(Class<PloufAneClient>)client sharedConnection];
   if (![shared isKindOfClass:client]) throw std::runtime_error("AppleNeuralEngine lacks a shared connection");
   api.client = shared;
-  api.queue = dispatch_queue_create("splash.ane", DISPATCH_QUEUE_SERIAL);
+  api.queue = dispatch_queue_create("plouf.ane", DISPATCH_QUEUE_SERIAL);
   return api;
 }
 
@@ -314,7 +314,7 @@ void writeWhole(const std::filesystem::path &file, std::span<const uint8_t> byte
   std::filesystem::rename(partial, file);
 }
 
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
 // The faults ProgramInstrumentation::arm() set for the next Program.
 struct Armed final {
   std::mutex mutex;
@@ -381,7 +381,7 @@ std::filesystem::path cacheDirectory() {
   char path[PATH_MAX];
   const size_t size = confstr(_CS_DARWIN_USER_CACHE_DIR, path, sizeof path);
   if (!size || size > sizeof path) throw std::runtime_error("macOS names no per-user cache directory");
-  return std::filesystem::path(path) / "splash-ane";
+  return std::filesystem::path(path) / "plouf-ane";
 }
 
 std::optional<std::string> unavailable() {
@@ -494,7 +494,7 @@ struct Program::Impl {
   std::vector<Procedure> procedures;
   // Changed only on the service's queue.
   std::atomic<bool> loaded = false;
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
   ProgramInstrumentation::Faults faults;
   std::atomic<uint64_t> enqueues = 0;
 #endif
@@ -511,9 +511,9 @@ struct Program::Binding::State final {
 };
 
 template <class F> decltype(auto) Program::Impl::guarded(const char *step, F &&body) {
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
   return ane::guarded(step, [&]() -> decltype(auto) {
-    if (faults.raiseAt == step) [NSException raise:@"SplashInjectedFault" format:@"an injected fault"];
+    if (faults.raiseAt == step) [NSException raise:@"PloufInjectedFault" format:@"an injected fault"];
     return std::forward<F>(body)();
   });
 #else
@@ -627,7 +627,7 @@ Program::Program(std::string_view mil, std::span<const uint8_t> weights, Limits 
               });
             }),
       limits_(std::move(limits)) {
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
   impl_->faults = takeArmed();
   if (!impl_->faults.changedMethod.empty()) check(changed(impl_->faults.changedMethod));
 #endif
@@ -642,7 +642,7 @@ Program::Program(std::string_view mil, std::span<const uint8_t> weights, Limits 
   // Compiling, loading and reading the model's description are one piece of
   // the service's work.
   runOnQueue(impl_->api, limits_, [impl = impl_, directory, key] {
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
     if (impl->faults.construction) throw std::runtime_error("ANE construction failed: an injected fault");
 #endif
     impl->model = impl->guarded("model creation", [&] {
@@ -676,7 +676,7 @@ const std::vector<std::string> &Program::inputs(uint32_t procedure) const {
 }
 
 Program::Binding Program::bind(uint32_t procedure, std::span<const Surface> inputs, const Surface &output) const {
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
   const auto &[bound, instead] = impl_->faults.swappedBinding;
   if (!bound.empty() && impl_->procedures.at(procedure).function == bound) procedure = Program::procedure(instead);
 #endif
@@ -711,7 +711,7 @@ Program::Binding Program::bind(uint32_t procedure, std::span<const Surface> inpu
 
 void Program::enqueue(const Binding &binding, const metal::SharedEvent &event, uint64_t wait, uint64_t signal,
                       std::function<void(bool)> done) {
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
   const uint64_t sequence = ++impl_->enqueues;
   if (sequence == impl_->faults.throwingEnqueue) throw std::runtime_error("ANE enqueue failed: an injected fault");
 #endif
@@ -765,7 +765,7 @@ void Program::enqueue(const Binding &binding, const metal::SharedEvent &event, u
     };
     try {
       impl_->guarded("completion handler", [&] { [request setCompletionHandler:report]; });
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
       const auto poison = [event, wait, signal, output = bound.surfaces.back(), report] {
         event.notify(wait, [event, signal, output, report] {
           *static_cast<uint16_t *>(IOSurfaceGetBaseAddress(static_cast<IOSurfaceRef>(output.get()))) = 0x7c00;
@@ -811,7 +811,7 @@ void Program::load(Limits limits) {
   limits_ = std::move(limits);
   runOnQueue(impl_->api, limits_, [impl = impl_] {
     if (impl->loaded) return;
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
     if (impl->faults.failingLoad) throw std::runtime_error("ANE load failed: an injected fault");
 #endif
     if (!impl->compiled()) throw std::runtime_error("ANE program is not compiled");
@@ -826,7 +826,7 @@ void Program::load(Limits limits) {
   });
 }
 
-#ifdef SPLASH_ANE_INSTRUMENTATION
+#ifdef PLOUF_ANE_INSTRUMENTATION
 void ProgramInstrumentation::arm(Faults faults) {
   std::lock_guard lock(armed().mutex);
   armed().faults = std::move(faults);
@@ -863,4 +863,4 @@ void forget(std::string_view key) noexcept {
   }
 }
 
-} // namespace splash::ane
+} // namespace plouf::ane

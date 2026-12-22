@@ -24,12 +24,12 @@
 #include <variant>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 using TargetLayout = std::variant<Qwen3_8Layout, Qwen3_6MoeLayout, Qwen4ExpLayout, FlintLayout, Inkling2LoopLayout,
                                   MuseGlimmerLayout>;
 
-// The families Splash serves, values of the layout types TargetLayout holds,
+// The families Plouf serves, values of the layout types TargetLayout holds,
 // one type for each architecture's code. A family of an architecture is one
 // more value here. Refusals name them in this order, and a config's model type
 // finds its family among those of its type in it (describeSourceModel).
@@ -144,7 +144,7 @@ struct ModelDescriptor final {
 inspectModelRoot(const std::filesystem::path &root);
 // The layout of the PEFT LoRA adapter in `directory` (a root's lora/, which
 // inspectModelRoot reads with it), from its adapter_config.json;
-// std::invalid_argument naming every key of a variant Splash does not apply.
+// std::invalid_argument naming every key of a variant Plouf does not apply.
 [[nodiscard]] LoraAdapterLayout loraAdapterLayout(const std::filesystem::path &directory);
 // `model` served for a context of `contextTokens`, zero for auto: as it is
 // within its native window, and past it with YaRN by the context over the
@@ -158,7 +158,7 @@ inspectModelRoot(const std::filesystem::path &root);
 // KV and state of every layer application, the draft reading the last pass's
 // rows of each layer it reads, and a source identity of the adapter's files
 // too. std::invalid_argument for a target other than a Qwen4 one, or a
-// manifest whose loop or steps Splash does not run.
+// manifest whose loop or steps Plouf does not run.
 [[nodiscard]] ModelDescriptor withLoopAdapter(ModelDescriptor model, const std::filesystem::path &adapter);
 
 // What a family's layout gives the options a start takes, which the
@@ -229,4 +229,4 @@ void checkVisionSource(std::string_view targetFormat, std::string_view visionFor
 // engine's model-check).
 [[nodiscard]] std::span<const std::string_view> visionTensorPrefixes() noexcept;
 
-} // namespace splash::model
+} // namespace plouf::model

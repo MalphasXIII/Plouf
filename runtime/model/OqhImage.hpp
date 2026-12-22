@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 struct OqhProjection;
 
@@ -54,4 +54,4 @@ struct OqhSection final {
 void writeOqhMetadata(uint8_t *image, const OqhSection &section);
 void addOqhTasks(uint8_t *image, const OqhSection &section, std::vector<std::function<void()>> &tasks);
 
-} // namespace splash::model
+} // namespace plouf::model

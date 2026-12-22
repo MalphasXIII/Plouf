@@ -13,7 +13,7 @@
 struct task_vm_info;
 struct vm_statistics64;
 
-namespace splash::engine {
+namespace plouf::engine {
 
 struct EngineConfig;
 struct EngineMemoryBreakdown;
@@ -435,4 +435,4 @@ private:
 // runs against a governor connects through it.
 void connectToGovernor(EngineConfig &config, MemoryGovernor &governor);
 
-} // namespace splash::engine
+} // namespace plouf::engine

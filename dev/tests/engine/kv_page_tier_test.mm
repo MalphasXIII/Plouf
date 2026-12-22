@@ -30,7 +30,7 @@
 #include <thread>
 #include <vector>
 
-using namespace splash;
+using namespace plouf;
 using engine::KvPageTier;
 using engine::KvTransfer;
 using engine::WriteClass;
@@ -43,8 +43,8 @@ constexpr kv::Layout kMuseQ4{52, 2, 128, kv::Format::Q4, 0, false, 2047, 0x77777
 
 namespace {
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 std::vector<std::byte> pattern(uint64_t bytes, uint32_t seed) {
   std::vector<std::byte> result(bytes);
@@ -446,7 +446,7 @@ void besideACommand(metal::MetalBackend &backend, engine::MemoryGovernor &govern
   // 0 starts its extent, so its entry is the extent's address.
   std::byte *const base = pages.spans(0).front().data();
   const uint64_t address = test::entryOf(
-      pages, 0, test::sharedBuffer(backend, sizeof(SplashKvPage)));
+      pages, 0, test::sharedBuffer(backend, sizeof(PloufKvPage)));
   const auto slabs = [&](uint32_t page, std::vector<uint64_t> &table) {
     for (const auto span : pages.spans(page)) {
       if (span.size() == data) table.push_back(address + static_cast<uint64_t>(span.data() - base));
@@ -661,9 +661,9 @@ void mixedPageRoundTrip(metal::MetalBackend &backend, engine::MemoryGovernor &go
   std::array<uint32_t, layout.attentionLayers> keyPages{};
   for (uint32_t layer = 0; layer < keyPages.size(); ++layer)
     keyPages[layer] = block.at(layout.blockPage(layer));
-  const auto table = test::sharedBuffer(backend, keyPages.size() * sizeof(SplashKvPage));
+  const auto table = test::sharedBuffer(backend, keyPages.size() * sizeof(PloufKvPage));
   pages.writeEntries(keyPages, 0, table);
-  auto *keys = static_cast<SplashKvPage *>(table.contents());
+  auto *keys = static_cast<PloufKvPage *>(table.contents());
   for (uint32_t layer = 0; layer < keyPages.size(); ++layer) {
     const auto placement = pages.layers()[layer];
     require(placement.extent_pages == 1, "a mixed layer would mask off bits of its page address");
@@ -674,7 +674,7 @@ void mixedPageRoundTrip(metal::MetalBackend &backend, engine::MemoryGovernor &go
                                    {{1, &words, sizeof(words)}, {2, &seed, sizeof(seed)}},
                                    {1, keyPages.size(), 1}, {1, 1, 1}}));
   for (uint32_t layer = 0; layer < keyPages.size(); ++layer) {
-    const auto written = pages.layerSpans(keyPages[layer], layer)[SPLASH_KV_KEYS];
+    const auto written = pages.layerSpans(keyPages[layer], layer)[PLOUF_KV_KEYS];
     uint32_t word;
     std::memcpy(&word, written.data(), sizeof(word));
     require(word == (seed ^ (layer * 131071u)), "the GPU wrote a moved layer's key at the wrong address");
@@ -755,7 +755,7 @@ void persistentRoundTrip(metal::MetalBackend &backend, engine::MemoryGovernor &g
   const kv::SlotFormat format(layout);
   const uint64_t slotBytes = SlotFile::slotBytesFor(format.payloadBytes());
   const SlotFile::Options options{.segments = format.segments()};
-  std::string name = (std::filesystem::temp_directory_path() / "splash-kv-tier-XXXXXX").string();
+  std::string name = (std::filesystem::temp_directory_path() / "plouf-kv-tier-XXXXXX").string();
   require(::mkdtemp(name.data()) != nullptr, "temporary directory could not be made");
   const std::filesystem::path directory = name;
   const SlotFile::Persistence persistence{directory / "kv.slots", directory / "kv.records", {}, 8};

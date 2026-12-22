@@ -83,13 +83,13 @@
 - (void)purgeCompiledModel:(id)model;
 @end
 
-using namespace splash;
-using namespace splash::ops;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::test::bf16ToFloat;
-using splash::test::floatToBf16;
+using namespace plouf;
+using namespace plouf::ops;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::test::bf16ToFloat;
+using plouf::test::floatToBf16;
 
 namespace {
 
@@ -542,8 +542,8 @@ Chunk chunk(MetalBackend &backend, uint32_t rows, uint32_t hidden = kHidden) {
   // Chunks of at least kMinimumRows rows take no split scratch, but where the family runs the int8 prefill tile its
   // codes and scales (Linear::scratchSize).
   const Linear linear(backend.capabilities(), Int8Activations::On, StepKind::Prefill);
-  LinearScratchSize size = linear.scratchSize({kIntermediate, hidden}, SPLASH_PREFILL_TOKEN_BUDGET);
-  size.include(linear.scratchSize({hidden, kIntermediate}, SPLASH_PREFILL_TOKEN_BUDGET));
+  LinearScratchSize size = linear.scratchSize({kIntermediate, hidden}, PLOUF_PREFILL_TOKEN_BUDGET);
+  size.include(linear.scratchSize({hidden, kIntermediate}, PLOUF_PREFILL_TOKEN_BUDGET));
   const auto bytes = [&](uint64_t count) { return count ? test::sharedBuffer(backend, count) : MetalBuffer{}; };
   return {{bf16Rows(hidden), bf16Rows(kIntermediate), bf16Rows(kIntermediate),
            {.input = bytes(size.input), .sums = bytes(size.sums)}},
@@ -1003,7 +1003,7 @@ void postNormed(MetalBackend &backend, const Linear &linear) {
   std::uniform_real_distribution<float> weight(0.5f, 1.5f);
   for (uint32_t layer = 0; layer < kLayers; ++layer)
     model.postNorms.push_back(test::makeNormWeights(
-        backend, kMuseHidden, true, [&](uint32_t) { return weight(rng); }, SPLASH_RMS_EPSILON_E8));
+        backend, kMuseHidden, true, [&](uint32_t) { return weight(rng); }, PLOUF_RMS_EPSILON_E8));
   if (const char *reason = AneFfn::unsupported(model.layers))
     fail(std::string("the split refuses the model: ") + reason);
   const Chunk buffers = chunk(backend, AneFfn::kMaximumRows, kMuseHidden);
@@ -1363,7 +1363,7 @@ void faults(MetalBackend &backend) {
 
   // The CPU raises the event past an evaluation's signal before it runs.
   test::AneSum sum(backend);
-  const test::TemporaryDirectory cache("splash-ane-faults");
+  const test::TemporaryDirectory cache("plouf-ane-faults");
   ane::Program program(sum.mil("below"), {}, {std::chrono::seconds(120), {}}, cache.path());
   const metal::SharedEvent event = backend.newSharedEvent();
   event.signal(100);
@@ -1445,7 +1445,7 @@ void programs(AneSum &sum, const std::filesystem::path &cache) {
     fail("an evaluation once loaded again computed other values");
 
   // A program whose compilation the service no longer holds.
-  const test::TemporaryDirectory own("splash-ane-program");
+  const test::TemporaryDirectory own("plouf-ane-program");
   Program lost(sum.mil("sum_lost"), {}, kLimits, own.path());
   lost.unload(kLimits);
   purge(test::programDirectory(own.path()));
@@ -1473,7 +1473,7 @@ void limits(AneSum &sum, const std::filesystem::path &cache) {
 // The cache's files: one of other bytes is written again, and one that cannot
 // be written leaves no partial file.
 void cacheFiles(AneSum &sum) {
-  const test::TemporaryDirectory cache("splash-ane-program");
+  const test::TemporaryDirectory cache("plouf-ane-program");
   const std::string mil = sum.mil("sum_cached");
   { Program first(mil, {}, kLimits, cache.path()); }
   const std::filesystem::path directory = test::programDirectory(cache.path()), source = directory / "model.mil";
@@ -1508,7 +1508,7 @@ void cacheFiles(AneSum &sum) {
 
 void program(MetalBackend &backend) {
   AneSum sum(backend);
-  const test::TemporaryDirectory cache("splash-ane-program");
+  const test::TemporaryDirectory cache("plouf-ane-program");
   programs(sum, cache.path());
   limits(sum, cache.path());
   cacheFiles(sum);

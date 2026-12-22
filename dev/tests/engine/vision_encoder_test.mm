@@ -51,13 +51,13 @@
 
 namespace {
 
-using splash::metal::BufferStorage;
-using splash::metal::CommandGraph;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::ops::ImageEncoder;
-using splash::ops::ImageGrid;
-using splash::test::rejects;
+using plouf::metal::BufferStorage;
+using plouf::metal::CommandGraph;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::ops::ImageEncoder;
+using plouf::ops::ImageGrid;
+using plouf::test::rejects;
 
 std::vector<uint8_t> readFile(const std::string &path) {
   std::ifstream file(path, std::ios::binary);
@@ -76,7 +76,7 @@ MetalBuffer upload(MetalBackend &backend, const std::vector<uint8_t> &bytes,
 
 std::vector<float> encodeOnce(MetalBackend &backend,
                               const ImageEncoder &encoder,
-                              const splash::ops::VisionLayout &layout,
+                              const plouf::ops::VisionLayout &layout,
                               ImageGrid grid, const MetalBuffer &pixels,
                               double *gpuSeconds) {
   const uint32_t hiddenSize = layout.outputHiddenSize;
@@ -93,7 +93,7 @@ std::vector<float> encodeOnce(MetalBackend &backend,
   const auto *words = static_cast<const uint16_t *>(embeddings.contents());
   std::vector<float> result(uint64_t{grid.mergedTokens()} * hiddenSize);
   for (uint64_t index = 0; index < result.size(); ++index)
-    result[index] = splash::test::bf16ToFloat(words[index]);
+    result[index] = plouf::test::bf16ToFloat(words[index]);
   return result;
 }
 
@@ -152,7 +152,7 @@ void verifyComparison() {
 }
 
 std::string embeddingDigest(const std::vector<float> &embeddings) {
-  return splash::model::weightDigest(
+  return plouf::model::weightDigest(
       {reinterpret_cast<const uint8_t *>(embeddings.data()), embeddings.size() * sizeof(float)});
 }
 
@@ -199,15 +199,15 @@ int main(int argc, char **argv) {
   @autoreleasepool {
     try {
       verifyComparison();
-      const auto descriptor = splash::model::inspectModelRoot(argv[2]);
-      if (descriptor.visionSource == splash::model::VisionSource::None)
+      const auto descriptor = plouf::model::inspectModelRoot(argv[2]);
+      if (descriptor.visionSource == plouf::model::VisionSource::None)
         throw std::runtime_error("the model has no vision role");
       MetalBackend backend(argv[1]);
-      splash::model::WeightImages images(backend, descriptor.sourceIdentity);
+      plouf::model::WeightImages images(backend, descriptor.sourceIdentity);
       // The vision role as the model factory loads it.
-      const auto loader = splash::model::planVisionLoader(argv[2], descriptor);
-      const splash::model::VisionTowerWeights model =
-          splash::model::loadVisionWeights(backend, images, loader.get());
+      const auto loader = plouf::model::planVisionLoader(argv[2], descriptor);
+      const plouf::model::VisionTowerWeights model =
+          plouf::model::loadVisionWeights(backend, images, loader.get());
       const std::string fixture = argv[3];
 
       // The grid in patches; for an image padded to it, its own height and
@@ -244,9 +244,9 @@ int main(int argc, char **argv) {
 
       // A scratch arena larger than the fixture exercises padded rows and
       // tokens exactly as serving does for smaller images.
-      constexpr uint32_t maximumPatches = splash::ops::kMaximumImagePatches;
+      constexpr uint32_t maximumPatches = plouf::ops::kMaximumImagePatches;
       const auto encoder = ImageEncoder::make(backend, model.tensors, maximumPatches);
-      const splash::ops::VisionLayout &layout = model.tensors.layout;
+      const plouf::ops::VisionLayout &layout = model.tensors.layout;
       MetalBuffer pixels = upload(backend, pixelBytes, "fixture pixels");
 
       double gpuSeconds = 0.0;
@@ -289,7 +289,7 @@ int main(int argc, char **argv) {
       // Shader validation compiles the tower's shaders to other bits: under it
       // the embeddings of a 32-core M5 Max and of a 16-core M5 Pro differ from
       // the pins in every digest, and without it they match.
-      const bool validation = splash::test::shaderValidation();
+      const bool validation = plouf::test::shaderValidation();
       if (validation && !pinned.empty())
         std::printf("embedding digests: not compared with the pins under MTL_SHADER_VALIDATION\n");
       for (const auto &[name, digest] : digests) {

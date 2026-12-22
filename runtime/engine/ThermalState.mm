@@ -2,7 +2,7 @@
 
 #import <Foundation/Foundation.h>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 ThermalState queryThermalState() noexcept {
   // The control pass asks twice a second for as long as the engine runs, on
@@ -23,4 +23,4 @@ ThermalState queryThermalState() noexcept {
   }
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

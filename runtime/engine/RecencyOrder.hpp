@@ -7,7 +7,7 @@
 #include <set>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // Members in last-used order. A member allocates its tree node once, when it
 // is published, and keeps it while unlinked, so linking and unlinking under
@@ -88,4 +88,4 @@ private:
   std::set<std::pair<uint64_t, uint64_t>> order_;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

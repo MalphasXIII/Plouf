@@ -28,7 +28,7 @@
 #include "model/WeightStore.hpp"
 #include "ops/Vision.hpp"
 
-namespace splash::model {
+namespace plouf::model {
 
 // The quantized types its mmproj's projections are read in, as the planes of
 // these formats (vision::bindPlannedSections): Q8_0 and Q4_1.
@@ -50,4 +50,4 @@ void bindMuseGlimmerMmproj(const GgufFile &gguf, const ops::VisionLayout &layout
 [[nodiscard]] ops::VisionWeights readMuseGlimmerVision(WeightFile &file, const ops::VisionLayout &layout,
                                                        const vision::Plan &plan);
 
-} // namespace splash::model
+} // namespace plouf::model

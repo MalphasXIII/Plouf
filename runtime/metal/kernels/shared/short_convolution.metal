@@ -41,18 +41,18 @@ template <class Out, class Residual>
 inline void short_convolution_tile(device const bfloat *input, uint state_column, constant ulong *lanes,
                                    device const float *taps, device const bfloat *dynamic_taps,
                                    device const Residual *residual, device Out *output,
-                                   device const SplashLaneRows *layout, device const SplashTreeRow *tree,
+                                   device const PloufLaneRows *layout, device const PloufTreeRow *tree,
                                    device bfloat *tape, ShortConvolutionCaptured captured,
                                    constant ShortConvolutionParams &p, uint tile, uint s, uint quad) {
   const uint c = 4 * quad, begin = tile * p.tile_rows;
   if (c >= p.channels || s >= p.sequences) return;
-  const SplashLaneRows rows = layout[s];
+  const PloufLaneRows rows = layout[s];
   if (begin >= rows.rows || ulong(rows.first) + rows.rows > p.rows) return;
   const uint end = min(begin + p.tile_rows, rows.rows);
   const uint sets = 1 + p.write_state;
   const ulong column = state_column + c;
   device const bfloat *sequence = input + ulong(rows.first) * p.input_stride + c;
-  device const bfloat *state = splash_lane_buffer<const bfloat>(lanes, s, sets, 0) + column;
+  device const bfloat *state = plouf_lane_buffer<const bfloat>(lanes, s, sets, 0) + column;
   // Row t of the sequence, or before its first of its state.
   const auto at = [&](int t) __attribute__((always_inline)) {
     return *reinterpret_cast<device const bfloat4 *>(t >= 0 ? sequence + ulong(t) * p.input_stride
@@ -100,7 +100,7 @@ inline void short_convolution_tile(device const bfloat *input, uint state_column
       *reinterpret_cast<device bfloat4 *>(to + ulong(j) * p.state_stride + column) = at(int(count) - kStateRows + j);
   };
   if (p.write_state && !p.captures_only && end == rows.rows)
-    write(splash_lane_buffer<bfloat>(lanes, s, sets, 1), end);
+    write(plouf_lane_buffer<bfloat>(lanes, s, sets, 1), end);
 #pragma unroll
   for (uint q = 0; q < kCaptures; ++q)
     if (q < p.captures && p.capture_sequences[q] == s && p.capture_rows[q] > begin && p.capture_rows[q] <= end)
@@ -111,8 +111,8 @@ inline void short_convolution_tile(device const bfloat *input, uint state_column
   kernel void Name(device const bfloat *input [[buffer(0)]], device const float *taps [[buffer(1)]],           \
                    device const bfloat *dynamic_taps [[buffer(2)]],                                            \
                    device const Residual *residual [[buffer(3)]], device Out *output [[buffer(4)]],            \
-                   device const SplashLaneRows *layout [[buffer(5)]],                                          \
-                   device const SplashTreeRow *tree [[buffer(6)]], device bfloat *tape [[buffer(7)]],          \
+                   device const PloufLaneRows *layout [[buffer(5)]],                                          \
+                   device const PloufTreeRow *tree [[buffer(6)]], device bfloat *tape [[buffer(7)]],          \
                    device bfloat *capture0 [[buffer(8)]], device bfloat *capture1 [[buffer(9)]],               \
                    device bfloat *capture2 [[buffer(10)]], device bfloat *capture3 [[buffer(11)]],             \
                    constant ShortConvolutionParams &p [[buffer(12)]], constant ulong *lanes [[buffer(13)]],    \
@@ -140,7 +140,7 @@ kernel void short_convolution_pair(
     device const float *taps0 [[buffer(2)]], device const float *taps1 [[buffer(3)]],
     device const bfloat *dynamic_taps0 [[buffer(4)]], device const bfloat *dynamic_taps1 [[buffer(5)]],
     device bfloat *output0 [[buffer(6)]], device bfloat *output1 [[buffer(7)]],
-    device const SplashLaneRows *layout [[buffer(8)]], device const SplashTreeRow *tree [[buffer(9)]],
+    device const PloufLaneRows *layout [[buffer(8)]], device const PloufTreeRow *tree [[buffer(9)]],
     device bfloat *tape [[buffer(10)]], device bfloat *capture0 [[buffer(11)]], device bfloat *capture1 [[buffer(12)]],
     device bfloat *capture2 [[buffer(13)]], device bfloat *capture3 [[buffer(14)]],
     constant ShortConvolutionParams &p [[buffer(15)]], constant ulong *lanes [[buffer(16)]],
@@ -170,7 +170,7 @@ kernel void short_convolution_pair(
 // step, then its state after it.
 kernel void short_convolution_commit(device const bfloat *tape [[buffer(0)]],
                                      device const uint *paths [[buffer(1)]],
-                                     device const SplashLaneRows *layout [[buffer(2)]],
+                                     device const PloufLaneRows *layout [[buffer(2)]],
                                      constant ShortConvolutionParams &p [[buffer(3)]],
                                      constant ulong *lanes [[buffer(4)]],
                                      uint3 group [[threadgroup_position_in_grid]],
@@ -180,15 +180,15 @@ kernel void short_convolution_commit(device const bfloat *tape [[buffer(0)]],
   const uint lane = group.z, j = group.x;
   const ulong c = (ulong(group.y) * threads.x + tid) * SHORT_CONVOLUTION_COMMIT_COLUMNS;
   if (lane >= p.sequences || c >= p.channels || j >= uint(kStateRows)) return;
-  const SplashLaneRows rows = layout[lane];
+  const PloufLaneRows rows = layout[lane];
   if (ulong(rows.first) + rows.rows > p.rows) return;
   const uint path = paths[lane], retained = popcount(path);
   const uint taken = p.captures ? p.capture_rows[0] : retained;
   if (taken > retained) return;
   const int source = int(taken) - kStateRows + int(j);
-  device const bfloat *from = source < 0 ? splash_lane_buffer<const bfloat>(lanes, lane, 2, 0) +
+  device const bfloat *from = source < 0 ? plouf_lane_buffer<const bfloat>(lanes, lane, 2, 0) +
                                                ulong(kStateRows + source) * p.state_stride
-                                         : tape + ulong(rows.first + splash_path_row(path, uint(source))) * p.state_stride;
-  device bfloat *to = splash_lane_buffer<bfloat>(lanes, lane, 2, 1) + ulong(j) * p.state_stride;
+                                         : tape + ulong(rows.first + plouf_path_row(path, uint(source))) * p.state_stride;
+  device bfloat *to = plouf_lane_buffer<bfloat>(lanes, lane, 2, 1) + ulong(j) * p.state_stride;
   *reinterpret_cast<device uint4 *>(to + c) = *reinterpret_cast<device const uint4 *>(from + c);
 }

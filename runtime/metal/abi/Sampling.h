@@ -13,7 +13,7 @@
 // lane's selection draws with its uniform r, the first token after a prompt
 // (a selection of one row) with uniform 0, and a sampled verify row tests the
 // children its draft drew (DraftTreeParams) with its uniforms
-// SPLASH_TARGET_VERIFY_ROWS + r * SPLASH_TREE_CHILDREN on. Such a row selects
+// PLOUF_TARGET_VERIFY_ROWS + r * PLOUF_TREE_CHILDREN on. Such a row selects
 // by recursive rejection sampling without replacement: it tests its children
 // in the order drawn, selecting child i, of probability q_i under the draft
 // and p_i under the target, with probability min(1, p_i / q_i), where after
@@ -27,50 +27,50 @@
 // draw with uniforms of their own. A greedy row's argmax is the same rule at
 // temperature 0, where the draft's children are its most likely candidates
 // and every distribution falls on one token. Lane l's uniforms start at
-// l * SPLASH_SAMPLING_UNIFORMS.
-#define SPLASH_SAMPLING_UNIFORMS (SPLASH_TARGET_VERIFY_ROWS * (1u + SPLASH_TREE_CHILDREN))
+// l * PLOUF_SAMPLING_UNIFORMS.
+#define PLOUF_SAMPLING_UNIFORMS (PLOUF_TARGET_VERIFY_ROWS * (1u + PLOUF_TREE_CHILDREN))
 
 // The stop tokens a target's selections and acceptance compare
-// (ops::StopTokens): up to SPLASH_STOP_TOKENS ids, every place past them
-// SPLASH_NO_TOKEN, which no vocabulary holds. It is no stop token: a row with
+// (ops::StopTokens): up to PLOUF_STOP_TOKENS ids, every place past them
+// PLOUF_NO_TOKEN, which no vocabulary holds. It is no stop token: a row with
 // no selectable logit selects it, and the runtime fails that lane
 // (Runtime.cpp, invalidSelection) whatever its family's list.
-#define SPLASH_STOP_TOKENS 4u
-#define SPLASH_NO_TOKEN 0xFFFFFFFFu
+#define PLOUF_STOP_TOKENS 4u
+#define PLOUF_NO_TOKEN 0xFFFFFFFFu
 
 // A lane's flags in a target-policy dispatch (TargetSamplingParams): it
 // samples, where the others take the argmax; its rows read their constraint
 // mask rows; it ignores end-of-sequence, so it never selects a stop token.
-#define SPLASH_LANE_SAMPLES 1u
-#define SPLASH_LANE_CONSTRAINED 2u
-#define SPLASH_LANE_EXCLUDES_STOP 4u
+#define PLOUF_LANE_SAMPLES 1u
+#define PLOUF_LANE_CONSTRAINED 2u
+#define PLOUF_LANE_EXCLUDES_STOP 4u
 
 // One target-policy dispatch over the selected rows of its lanes, a grid of a
 // lane's rows by lanes: lane l selects every one of its lane rows
-// (SplashLaneRows, metal/abi/VerifyTree.h), which a decode cycle's selector
-// writes (VerifyRowsParams), at most SPLASH_TARGET_VERIFY_ROWS, and no row
+// (PloufLaneRows, metal/abi/VerifyTree.h), which a decode cycle's selector
+// writes (VerifyRowsParams), at most PLOUF_TARGET_VERIFY_ROWS, and no row
 // of no lane. Its row i, the logits row s = first + i, reads
-// mask row l * (SPLASH_TARGET_VERIFY_ROWS + 1) + mask_row + i of the lane's
-// SPLASH_TARGET_VERIFY_ROWS + 1 constraint-mask rows and draws with uniform
-// l * SPLASH_SAMPLING_UNIFORMS + i; workspaces, vocabulary rows and output
+// mask row l * (PLOUF_TARGET_VERIFY_ROWS + 1) + mask_row + i of the lane's
+// PLOUF_TARGET_VERIFY_ROWS + 1 constraint-mask rows and draws with uniform
+// l * PLOUF_SAMPLING_UNIFORMS + i; workspaces, vocabulary rows and output
 // tokens are indexed by s.
 struct TargetSamplingParams {
   uint32_t vocabulary;
   uint32_t mask_words;
   uint32_t mask_row;
-  uint32_t top_k[SPLASH_MAXIMUM_BATCH_WIDTH];
-  float temperature[SPLASH_MAXIMUM_BATCH_WIDTH];
-  float top_p[SPLASH_MAXIMUM_BATCH_WIDTH];
-  float min_p[SPLASH_MAXIMUM_BATCH_WIDTH];
-  // Each lane's SPLASH_LANE_* flags.
-  uint32_t flags[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t stop_tokens[SPLASH_STOP_TOKENS];
+  uint32_t top_k[PLOUF_MAXIMUM_BATCH_WIDTH];
+  float temperature[PLOUF_MAXIMUM_BATCH_WIDTH];
+  float top_p[PLOUF_MAXIMUM_BATCH_WIDTH];
+  float min_p[PLOUF_MAXIMUM_BATCH_WIDTH];
+  // Each lane's PLOUF_LANE_* flags.
+  uint32_t flags[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t stop_tokens[PLOUF_STOP_TOKENS];
   // Whether the rows are a decode step's verify rows, whose sampled rows test
-  // the children their draft drew (SPLASH_SAMPLING_UNIFORMS).
+  // the children their draft drew (PLOUF_SAMPLING_UNIFORMS).
   uint32_t trees;
 };
 
-static_assert(sizeof(TargetSamplingParams) == 32 + 20 * SPLASH_MAXIMUM_BATCH_WIDTH,
+static_assert(sizeof(TargetSamplingParams) == 32 + 20 * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Target sampling parameters are the same size on both sides");
 
 // The selection of each lane's first token after its prompt from its one row
@@ -78,10 +78,10 @@ static_assert(sizeof(TargetSamplingParams) == 32 + 20 * SPLASH_MAXIMUM_BATCH_WID
 // (TargetSamplingParams) and that row's tree row, a tree's root, that the
 // selection's kernels read.
 struct SampleFirstRowsParams {
-  uint32_t row[SPLASH_MAXIMUM_BATCH_WIDTH];
+  uint32_t row[PLOUF_MAXIMUM_BATCH_WIDTH];
 };
 
-static_assert(sizeof(SampleFirstRowsParams) == 4 * SPLASH_MAXIMUM_BATCH_WIDTH,
+static_assert(sizeof(SampleFirstRowsParams) == 4 * PLOUF_MAXIMUM_BATCH_WIDTH,
               "First-token row parameters are the same size on both sides");
 
 // One shard's share of a sampled row's softmax denominator: the largest
@@ -125,8 +125,8 @@ static_assert(sizeof(TargetVocabularyRange) == 8,
 // row of the penalty table (ops::Sampling::rebuildPenaltyWords): the
 // prompt bit marks a prompt token, and the count is how often the target
 // selected it.
-#define SPLASH_PENALTY_PROMPT_BIT 0x80000000u
-#define SPLASH_PENALTY_COUNT_MASK 0x7fffffffu
+#define PLOUF_PENALTY_PROMPT_BIT 0x80000000u
+#define PLOUF_PENALTY_COUNT_MASK 0x7fffffffu
 
 // The penalized lanes of one penalty dispatch. Entry e penalizes the selected
 // rows of the dispatch's lane lane[e] (TargetSamplingParams), from the
@@ -137,15 +137,15 @@ static_assert(sizeof(TargetVocabularyRange) == 8,
 struct SamplingPenaltyParams {
   uint32_t vocabulary;
   uint32_t entries;
-  uint32_t lane[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t table_row[SPLASH_MAXIMUM_BATCH_WIDTH];
-  float repetition[SPLASH_MAXIMUM_BATCH_WIDTH];
-  float repetition_inverse[SPLASH_MAXIMUM_BATCH_WIDTH];
-  float presence[SPLASH_MAXIMUM_BATCH_WIDTH];
-  float frequency[SPLASH_MAXIMUM_BATCH_WIDTH];
+  uint32_t lane[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t table_row[PLOUF_MAXIMUM_BATCH_WIDTH];
+  float repetition[PLOUF_MAXIMUM_BATCH_WIDTH];
+  float repetition_inverse[PLOUF_MAXIMUM_BATCH_WIDTH];
+  float presence[PLOUF_MAXIMUM_BATCH_WIDTH];
+  float frequency[PLOUF_MAXIMUM_BATCH_WIDTH];
 };
 
-static_assert(sizeof(SamplingPenaltyParams) == 8 + 24 * SPLASH_MAXIMUM_BATCH_WIDTH,
+static_assert(sizeof(SamplingPenaltyParams) == 8 + 24 * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Sampling penalty parameters are the same size on both sides");
 
 // One selection's thinking cutoffs (ops::SamplingPolicy::thinkingCutoff) over
@@ -155,7 +155,7 @@ static_assert(sizeof(SamplingPenaltyParams) == 8 + 24 * SPLASH_MAXIMUM_BATCH_WID
 // selects the lane's end token i, for each i below its count, unless a draft
 // token on the path up to the cut is close or also_ends, which ended thinking
 // first. The end tokens are a buffer's (ops::SamplingBuffers::cutoffTokens),
-// SPLASH_TARGET_VERIFY_ROWS a lane from lane l * SPLASH_TARGET_VERIFY_ROWS:
+// PLOUF_TARGET_VERIFY_ROWS a lane from lane l * PLOUF_TARGET_VERIFY_ROWS:
 // at 64 bytes a lane they would take many lanes' parameters past the 4 KB
 // setBytes passes. The end of a lane that waits, a constrained one, waits for
 // its mask: a path's cut is instead the first of its rows from depth row on
@@ -170,34 +170,34 @@ struct ThinkingCutoffParams {
   uint32_t vocabulary;
   uint32_t mask_words;
   uint32_t mask_row;
-  uint32_t row[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t count[SPLASH_MAXIMUM_BATCH_WIDTH];
+  uint32_t row[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t count[PLOUF_MAXIMUM_BATCH_WIDTH];
   // The token that closes thinking, the last of the lane's end.
-  uint32_t close[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t also_ends[SPLASH_MAXIMUM_BATCH_WIDTH];
+  uint32_t close[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t also_ends[PLOUF_MAXIMUM_BATCH_WIDTH];
   // 1 where the lane's end waits for its mask, else 0.
-  uint32_t waits[SPLASH_MAXIMUM_BATCH_WIDTH];
+  uint32_t waits[PLOUF_MAXIMUM_BATCH_WIDTH];
 };
 
-static_assert(sizeof(ThinkingCutoffParams) == 12 + 20 * SPLASH_MAXIMUM_BATCH_WIDTH,
+static_assert(sizeof(ThinkingCutoffParams) == 12 + 20 * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Thinking cutoff parameters are the same size on both sides");
 
 // One selection's excluded tokens (ops::SamplingPolicy::excludedToken): each
-// row of lane l (SplashLaneRows) selects anything but token[l], whose logit
+// row of lane l (PloufLaneRows) selects anything but token[l], whose logit
 // it takes as -inf before the selection reads it; a token past the
-// vocabulary, such as SPLASH_NO_TOKEN, excludes none.
+// vocabulary, such as PLOUF_NO_TOKEN, excludes none.
 struct ExcludedTokenParams {
   uint32_t vocabulary;
-  uint32_t token[SPLASH_MAXIMUM_BATCH_WIDTH];
+  uint32_t token[PLOUF_MAXIMUM_BATCH_WIDTH];
 };
 
-static_assert(sizeof(ExcludedTokenParams) == 4 + 4 * SPLASH_MAXIMUM_BATCH_WIDTH,
+static_assert(sizeof(ExcludedTokenParams) == 4 + 4 * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Excluded token parameters are the same size on both sides");
 
 // One selection's excluded tokens where a lane's rows exclude theirs only
 // after `after` (ops::SamplingPolicy::excludedAfter): a row of lane l whose
 // context, the lane's tokens and then its path's draft tokens, ends with the
-// first length[l] tokens of after[l], at most SPLASH_EXCLUSION_CONTEXT_TOKENS
+// first length[l] tokens of after[l], at most PLOUF_EXCLUSION_CONTEXT_TOKENS
 // (metal/abi/ExecutionGeometry.h), takes token[l]'s logit as -inf before
 // the selection reads it. Bit j of read[l] is set where the lane's tokens
 // through its anchor end with after[l]'s first j, so a row whose path past
@@ -206,22 +206,22 @@ static_assert(sizeof(ExcludedTokenParams) == 4 + 4 * SPLASH_MAXIMUM_BATCH_WIDTH,
 // of 0 every row excludes, as ExcludedTokenParams' do.
 struct ExcludedAfterParams {
   uint32_t vocabulary;
-  uint32_t token[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t length[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t read[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t after[SPLASH_MAXIMUM_BATCH_WIDTH][SPLASH_EXCLUSION_CONTEXT_TOKENS];
+  uint32_t token[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t length[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t read[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t after[PLOUF_MAXIMUM_BATCH_WIDTH][PLOUF_EXCLUSION_CONTEXT_TOKENS];
 };
 
 static_assert(sizeof(ExcludedAfterParams) ==
-                  4 + (12 + 4 * SPLASH_EXCLUSION_CONTEXT_TOKENS) * SPLASH_MAXIMUM_BATCH_WIDTH,
+                  4 + (12 + 4 * PLOUF_EXCLUSION_CONTEXT_TOKENS) * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Excluded-after parameters are the same size on both sides");
 
 // The most runs of a draft step's logits (DraftTokenRun): two of each of the
 // three vocabularies a lane may propose from (model::DFlashDraft).
-#define SPLASH_DRAFT_TOKEN_RUNS 6u
+#define PLOUF_DRAFT_TOKEN_RUNS 6u
 // The logits of the `tokens` tokens from `token` on for the lanes at places 0
 // to lanes - 1 of a draft step: token + c's at proposal position i of the lane
-// at place p lies at logits + (p * SPLASH_DRAFT_PROPOSAL_TOKENS + i) * stride
+// at place p lies at logits + (p * PLOUF_DRAFT_PROPOSAL_TOKENS + i) * stride
 // + c, a float. A lane's anchor, whose query row proposes nothing, has none.
 struct DraftTokenRun {
   uint32_t token;
@@ -240,38 +240,38 @@ static_assert(sizeof(DraftTokenRun) == 20, "Draft token runs are 20 bytes on bot
 // the lanes of a wider vocabulary take the first places. A head's rows of no
 // token lie in no run. The codebooks hold a row of each of the `vocabulary`
 // tokens. Each proposal row's top-16 takes `shards` shards of its lane's
-// tokens, a power of two from 2 to SPLASH_DRAFT_SAMPLING_MOST_SHARDS; their
+// tokens, a power of two from 2 to PLOUF_DRAFT_SAMPLING_MOST_SHARDS; their
 // partials fill the first of the partial values, and the edge tables follow
 // the most shards'.
 struct SelectorBatchParams {
-  uint32_t anchor[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint8_t place[SPLASH_MAXIMUM_BATCH_WIDTH];
-  DraftTokenRun run[SPLASH_DRAFT_TOKEN_RUNS];
+  uint32_t anchor[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint8_t place[PLOUF_MAXIMUM_BATCH_WIDTH];
+  DraftTokenRun run[PLOUF_DRAFT_TOKEN_RUNS];
   uint32_t runs;
   uint32_t lanes;
   uint32_t vocabulary;
   uint32_t shards;
 };
 
-static_assert(sizeof(SelectorBatchParams) == 16 + 20 * SPLASH_DRAFT_TOKEN_RUNS + 5 * SPLASH_MAXIMUM_BATCH_WIDTH,
+static_assert(sizeof(SelectorBatchParams) == 16 + 20 * PLOUF_DRAFT_TOKEN_RUNS + 5 * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Draft selector parameters are the same size on both sides");
 
 // The most tokens a host chain proposes: a verify block's rows after its
 // anchor.
-#define SPLASH_TREE_CHAIN_TOKENS (SPLASH_TARGET_VERIFY_ROWS - 1u)
+#define PLOUF_TREE_CHAIN_TOKENS (PLOUF_TARGET_VERIFY_ROWS - 1u)
 // A host chain token's estimates, by its agreement with the draft at its
 // depth (model::LookupAgreement): the draft's most likely candidate there,
 // another of its candidates, none of them, or past the draft's positions.
-#define SPLASH_TREE_AGREEMENTS 4u
+#define PLOUF_TREE_AGREEMENTS 4u
 // The most children a tree's draft row takes: a greedy lane's most likely
 // candidates, a sampled lane's draws (DraftTreeParams). On Qwen3.8-27B's
 // sampled cycles (temperature 1, top_k 20, top_p 0.95) a row kept 0.701 of
 // the proposals at each position with one child, 0.785 with two and 0.841
 // with four.
-#define SPLASH_TREE_CHILDREN 4u
+#define PLOUF_TREE_CHILDREN 4u
 
 // The tree each lane grows (draft_select_tree), up to a verify block's rows
-// from row l * SPLASH_TARGET_VERIFY_ROWS of the selector's trees, its
+// from row l * PLOUF_TARGET_VERIFY_ROWS of the selector's trees, its
 // anchor's first, in the order it takes them. A row's estimate is the
 // probability that the target accepts the path to it:
 // the product over the path of its steps' estimates. A step to a draft
@@ -312,21 +312,21 @@ static_assert(sizeof(SelectorBatchParams) == 16 + 20 * SPLASH_DRAFT_TOKEN_RUNS +
 // probability is the q of the draft step that made it, or joined it where a
 // host chain made it first; a chain row no draft step joined has none (-1).
 struct DraftTreeParams {
-  uint32_t anchor[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t depth[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t chain[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t children[SPLASH_MAXIMUM_BATCH_WIDTH];
+  uint32_t anchor[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t depth[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t chain[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t children[PLOUF_MAXIMUM_BATCH_WIDTH];
   uint32_t lanes;
   float softcap;
-  uint32_t stop_tokens[SPLASH_STOP_TOKENS];
-  float slope[SPLASH_MAXIMUM_BATCH_WIDTH];
-  float intercept[SPLASH_MAXIMUM_BATCH_WIDTH][SPLASH_DRAFT_PROPOSAL_TOKENS];
-  float temperature[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t noise[SPLASH_MAXIMUM_BATCH_WIDTH][2];
+  uint32_t stop_tokens[PLOUF_STOP_TOKENS];
+  float slope[PLOUF_MAXIMUM_BATCH_WIDTH];
+  float intercept[PLOUF_MAXIMUM_BATCH_WIDTH][PLOUF_DRAFT_PROPOSAL_TOKENS];
+  float temperature[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t noise[PLOUF_MAXIMUM_BATCH_WIDTH][2];
 };
 
 static_assert(sizeof(DraftTreeParams) ==
-                  8 + 4 * SPLASH_STOP_TOKENS + (32 + 4 * SPLASH_DRAFT_PROPOSAL_TOKENS) * SPLASH_MAXIMUM_BATCH_WIDTH,
+                  8 + 4 * PLOUF_STOP_TOKENS + (32 + 4 * PLOUF_DRAFT_PROPOSAL_TOKENS) * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Draft tree parameters are the same size on both sides");
 
 // The rows of a decode cycle (draft_verify_rows): the `rows` rows of its
@@ -352,7 +352,7 @@ static_assert(sizeof(DraftTreeParams) ==
 // child the plan, the cap or the floor left out ends the lane's path, its
 // token the next cycle's anchor. A lane's rows are its anchor and the rows
 // it took, numbered in preorder, its likeliest path on its first rows, and
-// lanes' rows are packed in lane order (SplashLaneRows). Where the lanes
+// lanes' rows are packed in lane order (PloufLaneRows). Where the lanes
 // take fewer rows than the plan (rows under the floor, a sampled lane that
 // drew fewer children than its chances promised, or a tree shallower than
 // its lane's share of the step), the plan's rows past the lanes' belong to
@@ -374,7 +374,7 @@ struct VerifyRowsParams {
 
 static_assert(sizeof(VerifyRowsParams) == 16, "Verify rows parameters are 16 bytes on both sides");
 
-// Acceptance of each lane's rows (SplashLaneRows) of the command's packed
+// Acceptance of each lane's rows (PloufLaneRows) of the command's packed
 // rows, as a tree (metal/abi/VerifyTree.h): from its anchor's row the lane
 // follows the child whose token (its verify input row) is the current row's
 // selection, until no child is. It retains the selections of that path's
@@ -383,21 +383,21 @@ static_assert(sizeof(VerifyRowsParams) == 16, "Verify rows parameters are 16 byt
 // retains (bit j for row j of its block); and the path's proposals among
 // them, all of them where the cap or a stop token cuts the path. A greedy
 // row selects its argmax and a sampled row by rejection sampling over the
-// children its draft drew there (SPLASH_SAMPLING_UNIFORMS), a draw from the
+// children its draft drew there (PLOUF_SAMPLING_UNIFORMS), a draw from the
 // target's distribution, so a lane retains the target's own tokens under
 // either policy.
 struct AcceptBatchParams {
-  uint32_t remaining[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t stop_tokens[SPLASH_STOP_TOKENS];
+  uint32_t remaining[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t stop_tokens[PLOUF_STOP_TOKENS];
   // The tokens that end a strictly thinking lane's thinking (Model.hpp
   // RequestStrictThinking): its path retains none of its rows past either,
   // whose selections excluded the stop tokens. A lane whose model opens its
   // thinking itself (Model.hpp ThinkingBudget::start) has them while a
   // block is open, and the opening's last token as its close while none is.
-  // SPLASH_NO_TOKEN for others, which ends no path, as it is no stop token.
-  uint32_t thinking_close[SPLASH_MAXIMUM_BATCH_WIDTH];
-  uint32_t thinking_also_ends[SPLASH_MAXIMUM_BATCH_WIDTH];
+  // PLOUF_NO_TOKEN for others, which ends no path, as it is no stop token.
+  uint32_t thinking_close[PLOUF_MAXIMUM_BATCH_WIDTH];
+  uint32_t thinking_also_ends[PLOUF_MAXIMUM_BATCH_WIDTH];
 };
 
-static_assert(sizeof(AcceptBatchParams) == 16 + 12 * SPLASH_MAXIMUM_BATCH_WIDTH,
+static_assert(sizeof(AcceptBatchParams) == 16 + 12 * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Batched acceptance parameters are the same size on both sides");

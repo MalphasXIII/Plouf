@@ -17,21 +17,21 @@
 #include <numeric>
 #include <utility>
 
-using namespace splash;
-using namespace splash::engine;
-using splash::test::constrainedRequest;
-using splash::test::Events;
-using splash::test::GovernedHost;
-using splash::test::Executor;
-using splash::test::guardReleases;
-using splash::test::idle;
-using splash::test::OffloadControl;
-using splash::test::request;
+using namespace plouf;
+using namespace plouf::engine;
+using plouf::test::constrainedRequest;
+using plouf::test::Events;
+using plouf::test::GovernedHost;
+using plouf::test::Executor;
+using plouf::test::guardReleases;
+using plouf::test::idle;
+using plouf::test::OffloadControl;
+using plouf::test::request;
 
 namespace {
 
-using splash::test::rejects;
-using splash::test::require;
+using plouf::test::rejects;
+using plouf::test::require;
 
 // The harness ticked at a test's instant: its clock moves there first and
 // never back (a test written for 0 ticks at the harness's start).
@@ -377,7 +377,7 @@ void testSharedPrefillDoesNotBlockUnrelatedWork() {
       auto value = request(id, std::vector<uint32_t>(193, images ? 7 : id));
       if (images) {
         value.images = {{0, 16, 8, 8, id, id}};
-        value.imagePixels.assign(value.images.front().pixelBytes(splash::ops::kImagePatchPixels), 1);
+        value.imagePixels.assign(value.images.front().pixelBytes(plouf::ops::kImagePatchPixels), 1);
       }
       engine.submit(std::move(value));
     }
@@ -2018,7 +2018,7 @@ void testImageSpansKeyPrefixIdentity() {
   auto withImage = [&](uint64_t id, uint64_t digest) {
     EngineRequest result = request(id, prompt);
     result.images = {{8, 16, 8, 8, digest, digest ^ 0xabcdULL}};
-    result.imagePixels.assign(result.images[0].pixelBytes(splash::ops::kImagePatchPixels), 1);
+    result.imagePixels.assign(result.images[0].pixelBytes(plouf::ops::kImagePatchPixels), 1);
     return result;
   };
 
@@ -2117,7 +2117,7 @@ void testTheEngineAsksForTheImagePixelsItsStartNeeds() {
   engine::Engine &engine = h.engine;
   const std::vector<uint32_t> prompt(65, 248056);
   const ImageSpan image{8, 16, 8, 8, 0x1111, 0x2222};
-  const std::vector<uint8_t> pixels(image.pixelBytes(splash::ops::kImagePatchPixels), 1);
+  const std::vector<uint8_t> pixels(image.pixelBytes(plouf::ops::kImagePatchPixels), 1);
   auto withImage = [&](uint64_t id, bool held, const std::vector<uint32_t> &tokens) {
     EngineRequest result = h.request(id, tokens);
     result.images = {image};
@@ -2277,7 +2277,7 @@ void testAskedPixelsTakeTheirImagesPlaces() {
   value.images = {{8, 16, 8, 8, 0x1111, 0x2222}, {40, 16, 8, 8, 0x3333, 0x4444}};
   for (ImageSpan &span : value.images)
     span.pixelsOmitted = true;
-  const uint64_t bytes = value.images[0].pixelBytes(splash::ops::kImagePatchPixels);
+  const uint64_t bytes = value.images[0].pixelBytes(plouf::ops::kImagePatchPixels);
   h.engine.submit(std::move(value));
   for (uint32_t tick = 0; tick < 4; ++tick)
     static_cast<void>(h.tick());
@@ -2304,7 +2304,7 @@ void testACutCaptureLeavesAnOmittedImageItsPixelsToAskFor() {
   h.model.reservationRoom = [] { return false; };
   EngineRequest first = h.request(1, std::vector<uint32_t>(65, 248056));
   first.images = {{8, 16, 8, 8, 0x1111, 0x2222}};
-  first.imagePixels.assign(first.images[0].pixelBytes(splash::ops::kImagePatchPixels), 1);
+  first.imagePixels.assign(first.images[0].pixelBytes(plouf::ops::kImagePatchPixels), 1);
   EngineRequest second = first;
   second.id = 2;
   second.images[0].pixelsOmitted = true;
@@ -2343,11 +2343,11 @@ void testAWaiterWithoutAnImagesPixelsStartsFromTheSharedPrefix() {
   engine::Engine &engine = h.engine;
   EngineRequest producer = request(1, std::vector<uint32_t>(289, 248056));
   producer.images = {a, b};
-  producer.imagePixels.assign(2 * a.pixelBytes(splash::ops::kImagePatchPixels), 1);
+  producer.imagePixels.assign(2 * a.pixelBytes(plouf::ops::kImagePatchPixels), 1);
   EngineRequest waiter = request(2, std::vector<uint32_t>(289, 248056));
   a.pixelsOmitted = true;
   waiter.images = {a, c};
-  waiter.imagePixels.assign(c.pixelBytes(splash::ops::kImagePatchPixels), 1);
+  waiter.imagePixels.assign(c.pixelBytes(plouf::ops::kImagePatchPixels), 1);
   engine.submit(std::move(producer));
   engine.submit(std::move(waiter));
   static_cast<void>(tickAt(h, 0));
@@ -2382,7 +2382,7 @@ void testSharedPrefillBoundaryStopsAtTheFirstDifferentImage() {
       EngineRequest result = request(id, std::vector<uint32_t>(289, 248056));
       result.images = images;
       for (const ImageSpan &image : images)
-        result.imagePixels.resize(result.imagePixels.size() + image.pixelBytes(splash::ops::kImagePatchPixels), 1);
+        result.imagePixels.resize(result.imagePixels.size() + image.pixelBytes(plouf::ops::kImagePatchPixels), 1);
       return result;
     };
     engine.submit(withImages(1, shape.producer));

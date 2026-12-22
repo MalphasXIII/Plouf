@@ -6,7 +6,7 @@
 #include <bit>
 #include <cstdint>
 
-namespace splash::model {
+namespace plouf::model {
 
 // Latency quantiles: from LatencyHistogram each is the upper bound of its
 // log-2 bucket of microseconds (so within a factor of two), from
@@ -112,4 +112,4 @@ private:
   std::atomic<uint64_t> total_{0}, maximum_{0};
 };
 
-} // namespace splash::model
+} // namespace plouf::model

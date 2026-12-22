@@ -301,7 +301,7 @@ def _sandbox():
 def _start(arguments, source, output):
     """The interpreter, started with `arguments` as the worker starts: under
     the sandbox, in ROOT, and with no environment, so that no secret of the
-    server's, such as SPLASH_API_KEY, reaches a process parsing untrusted
+    server's, such as PLOUF_API_KEY, reaches a process parsing untrusted
     PDFs; with -B it writes no bytecode, which the profile would refuse."""
     return subprocess.Popen(
         [*_sandbox(), sys.executable, "-B", *arguments],

@@ -12,7 +12,7 @@
 #include <span>
 #include <string_view>
 
-namespace splash::ops {
+namespace plouf::ops {
 
 // Tensor geometry mapped to a compiled Metal variant during graph construction.
 struct GdnShape final {
@@ -43,7 +43,7 @@ struct GdnShape final {
 enum class GdnHeadOrder : uint8_t { Grouped, Tiled };
 
 // How the runs of a prompt's rows scan (GDN::addPrefill): by tokens, or from
-// `blockRows` rows on in blocks of SPLASH_GDN_BLOCK_ROWS (metal/abi/GDN.h), on
+// `blockRows` rows on in blocks of PLOUF_GDN_BLOCK_ROWS (metal/abi/GDN.h), on
 // the neural accelerators of a GPU that has them or on its ALUs.
 struct GdnPrefillPlan final {
   uint32_t blockRows = std::numeric_limits<uint32_t>::max();
@@ -147,7 +147,7 @@ struct GdnDecodeBuffers final {
   // anchor's bit and the bits of its rows below it), 0 after a prefill or a
   // restore.
   std::span<const uint32_t> pendingPaths;
-  // Each lane's block of the step's `rows` rows (SplashLaneRows: its first
+  // Each lane's block of the step's `rows` rows (PloufLaneRows: its first
   // row and rows, ascending, not overlapping), which the step's proposer
   // writes on the device: its rows of the packed, hidden, table and tree
   // rows, 1 to `laneCap` of them (verifyLaneCap). A row of no lane
@@ -159,7 +159,7 @@ struct GdnDecodeBuffers final {
   metal::MetalBuffer timeBias;
   NormWeights mixerNorm;
   metal::MetalBuffer hidden;
-  // The step's rows' places in their blocks' trees (SplashTreeRow, a row of
+  // The step's rows' places in their blocks' trees (PloufTreeRow, a row of
   // the step's rows each): the rows of a chain of up to four advance the state
   // in turn, a longer one's and another tree's each read the state before the
   // block along their own path, and every row's convolution reads its path's
@@ -200,21 +200,21 @@ public:
                          GdnStateFormat state, GdnHeadOrder order,
                          std::span<const GdnPrefillCapture> captures = {}, bool codes = true,
                          GdnPrefillPlan plan = {});
-  // The step of buffers.pendingPaths' lanes, 1 to SPLASH_MAXIMUM_BATCH_WIDTH.
+  // The step of buffers.pendingPaths' lanes, 1 to PLOUF_MAXIMUM_BATCH_WIDTH.
   // Also writes the out-projection's `input` table into
   // buffers.linearScratch when it is not Plain, the table rows of the step's
   // rows, and throws when the scratch cannot hold it.
   // Each threadgroup, a value head of a lane, runs `simdgroups` simdgroups:
-  // SPLASH_GDN_DECODE_SIMDGROUPS, or 16 (decodeSimdgroups), the same bits.
+  // PLOUF_GDN_DECODE_SIMDGROUPS, or 16 (decodeSimdgroups), the same bits.
   static PreparedInput addDecode(metal::CommandGraph &graph, GdnDecodeBuffers buffers,
                                  GdnShape shape, uint32_t layer,
                                  GdnStateStrides state,
                                  GdnHeadOrder order,
-                                 LinearInput input, uint32_t simdgroups = SPLASH_GDN_DECODE_SIMDGROUPS);
+                                 LinearInput input, uint32_t simdgroups = PLOUF_GDN_DECODE_SIMDGROUPS);
   // The simdgroups of a decode step's threadgroups over `lanes` lanes on
   // `cores` GPU cores: `ownCoreSimdgroups` (KernelCalibration::gdn) where the
   // step's threadgroups are no more than the cores, else
-  // SPLASH_GDN_DECODE_SIMDGROUPS.
+  // PLOUF_GDN_DECODE_SIMDGROUPS.
   [[nodiscard]] static uint32_t decodeSimdgroups(const GdnShape &shape, uint32_t lanes, uint32_t cores,
                                                  uint32_t ownCoreSimdgroups) noexcept;
   // The state after the first `rows` rows of the path a lane retained of a
@@ -231,4 +231,4 @@ public:
                       bool codes = true);
 };
 
-} // namespace splash::ops
+} // namespace plouf::ops

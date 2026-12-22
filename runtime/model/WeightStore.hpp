@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 
 namespace gguf {
 struct Fill;
@@ -122,4 +122,4 @@ private:
 [[nodiscard]] std::string
 weightManifestFingerprint(std::span<const WeightFileRecord> records);
 
-} // namespace splash::model
+} // namespace plouf::model

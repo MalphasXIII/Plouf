@@ -103,7 +103,7 @@ class CachedTest(unittest.TestCase):
             cached.install_cached(self.root / "app")
 
     def test_installs_what_the_cache_holds_whole_without_the_hub(self):
-        """A model another Splash downloaded installs here from the cache, at
+        """A model another Plouf downloaded installs here from the cache, at
         the commit it recorded for the default branch; a repository of no
         model, one whose default branch no download recorded, or one only a
         --revision installed, installs nothing; an installed model is left as

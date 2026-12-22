@@ -44,7 +44,7 @@ class StrictThinkingTests(fixtures.HarnessTestCase):
 
     @mock.patch.dict(os.environ)
     def test_the_servers_start_with_it_off(self):
-        os.environ.pop("SPLASH_STRICT_THINKING", None)
+        os.environ.pop("PLOUF_STRICT_THINKING", None)
         # Off unless asked: a default does not change what the model writes.
         self.assertEqual(
             api.parse_args(["model", "--model", "owner/repo"]).strict_thinking, "off"

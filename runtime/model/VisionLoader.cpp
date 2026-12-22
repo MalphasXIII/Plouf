@@ -19,7 +19,7 @@
 #include <set>
 #include <system_error>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 using vision::Plan;
@@ -113,7 +113,7 @@ void bindCheckpoint(const SafetensorsCheckpoint &checkpoint, const ops::VisionLa
 // The metadata of a clip qwen3vl_merger mmproj of this layout, with no
 // deepstack block.
 void requireMmprojMetadata(const GgufFile &gguf, const ops::VisionLayout &layout) {
-  vision::requireClipMetadata(gguf, "clip.projector_type", "qwen3vl_merger", layout, SPLASH_VISION_NORM_EPSILON);
+  vision::requireClipMetadata(gguf, "clip.projector_type", "qwen3vl_merger", layout, PLOUF_VISION_NORM_EPSILON);
   if (gguf.metadata().unsignedValue("clip.use_gelu") != 1)
     throw WeightStoreError("vision metadata mismatch: clip.use_gelu");
   // Each block must be declared: a deepstack block feeds the language model
@@ -269,4 +269,4 @@ void requireVisionLayout(const ops::VisionLayout &layout) {
     throw WeightStoreError("vision layout is inconsistent");
 }
 
-} // namespace splash::model
+} // namespace plouf::model

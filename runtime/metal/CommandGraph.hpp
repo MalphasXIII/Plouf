@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::metal {
+namespace plouf::metal {
 
 // The buffers one dispatch binds, in index order; inline up to the production
 // maximum, so building one from a braced list allocates nothing.
@@ -106,7 +106,7 @@ public:
   // Binds `buffer`, or a copy of the parameter struct `params`, at the index
   // after the last dispatch's bindings so far: a struct its kernel reads beside
   // its parameters, which the host writes for one command and an earlier
-  // dispatch for another (SplashAttentionSplits).
+  // dispatch for another (PloufAttentionSplits).
   void alsoBind(MetalBuffer buffer) {
     ComputeDispatch &dispatch = last();
     dispatch.buffers.push_back({nextIndex(dispatch), std::move(buffer)});
@@ -312,4 +312,4 @@ private:
   bool preparesAlternates_ = false;
 };
 
-} // namespace splash::metal
+} // namespace plouf::metal

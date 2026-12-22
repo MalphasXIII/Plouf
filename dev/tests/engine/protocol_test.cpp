@@ -24,20 +24,20 @@
 
 namespace {
 
-using namespace splash::protocol;
-using splash::ConstraintMode;
-using splash::ImageSpan;
-using splash::kNoMaskParent;
-using splash::RequestIgnoreEndOfSequence;
-using splash::RequestStrictThinking;
-using splash::RequestThinkingHeader;
-using splash::RequestThinkingReturns;
-using splash::SamplingParameters;
-using splash::ThinkingBudget;
-using splash::engine::EngineFinishReason;
-using splash::engine::RequestPriority;
-using splash::model::ExecutionLimits;
-using splash::test::rejects;
+using namespace plouf::protocol;
+using plouf::ConstraintMode;
+using plouf::ImageSpan;
+using plouf::kNoMaskParent;
+using plouf::RequestIgnoreEndOfSequence;
+using plouf::RequestStrictThinking;
+using plouf::RequestThinkingHeader;
+using plouf::RequestThinkingReturns;
+using plouf::SamplingParameters;
+using plouf::ThinkingBudget;
+using plouf::engine::EngineFinishReason;
+using plouf::engine::RequestPriority;
+using plouf::model::ExecutionLimits;
+using plouf::test::rejects;
 
 int failures = 0;
 
@@ -218,7 +218,7 @@ RequestFrame exampleImageRequest() {
 // The pixels of exampleImageRequest's image, as test_protocol_python.py's.
 ImagePixelsFrame exampleImagePixels() {
   ImagePixelsFrame pixels{0x0123456789abcdefULL, 0, {}};
-  pixels.pixels.resize(exampleImageRequest().imageSpans[0].pixelBytes(splash::ops::kImagePatchPixels));
+  pixels.pixels.resize(exampleImageRequest().imageSpans[0].pixelBytes(plouf::ops::kImagePatchPixels));
   for (size_t index = 0; index < pixels.pixels.size(); ++index)
     pixels.pixels[index] = static_cast<uint8_t>(index * 7 + 1);
   return pixels;
@@ -319,8 +319,8 @@ const std::vector<std::pair<std::string, EngineEvent>> &engineEvents() {
                         {},
                         "a start command ran out of GPU memory"}},
       {"warming", WarmingEvent{3, 9}},
-      {"start", StartEvent{91, 2, 4096, 4160, splash::engine::StateSource::Disk, true,
-                           splash::engine::ReuseEnd::KvWithoutState, 64}},
+      {"start", StartEvent{91, 2, 4096, 4160, plouf::engine::StateSource::Disk, true,
+                           plouf::engine::ReuseEnd::KvWithoutState, 64}},
       {"prompt_progress", PromptProgressEvent{91, 2048, 123456}},
       {"tokens", TokensEvent{91, 17, {10, 11, 12}}},
       {"mask_request_initial", MaskRequestEvent{91, 6, 4, {}, {}}},
@@ -342,7 +342,7 @@ const std::vector<std::pair<std::string, EngineEvent>> &engineEvents() {
       {"error_capacity",
        ErrorEvent{FailureClass::RequestError, 91, false, "kv_disk_quota",
                   "this request's KV needs more of the SSD cache", 0,
-                  {splash::engine::CapacityLimit::DiskQuota, 8191}}},
+                  {plouf::engine::CapacityLimit::DiskQuota, 8191}}},
       {"error_engine", ErrorEvent{FailureClass::EngineUnhealthy, 0, false,
                                   "gpu_fault", "Metal command buffer failed"}},
       {"error_protocol",
@@ -381,9 +381,9 @@ std::map<std::string, std::vector<uint8_t>> readGolden(const char *path) {
 std::vector<uint8_t> supervisionBudgets() {
   std::vector<uint8_t> bytes;
   for (std::chrono::milliseconds budget :
-       {splash::supervision::kCommandTimeout, splash::supervision::kLoopStall,
-        splash::supervision::kStop, splash::supervision::kProbation,
-        splash::supervision::kStartRetryWindow, splash::supervision::kMaskWait}) {
+       {plouf::supervision::kCommandTimeout, plouf::supervision::kLoopStall,
+        plouf::supervision::kStop, plouf::supervision::kProbation,
+        plouf::supervision::kStartRetryWindow, plouf::supervision::kMaskWait}) {
     const auto value = static_cast<uint32_t>(budget.count());
     for (uint32_t shift = 0; shift < 32; shift += 8)
       bytes.push_back(static_cast<uint8_t>(value >> shift));
@@ -505,12 +505,12 @@ void testVideoSpans() {
   // it to the tower's), never by none; an image's never. A grid of no sides
   // is never valid, under a pool of none or one whose unit, 2 * pool, wraps
   // to 0.
-  CHECK(test, (splash::ops::ImageGrid{12, 12, 0, 0, 2, 3}.valid()) &&
-                  !(splash::ops::ImageGrid{0, 0, 0, 0, 2, 0}.valid()) &&
-                  !(splash::ops::ImageGrid{0, 0, 0, 0, 2, 1U << 31}.valid()) &&
-                  !(splash::ops::ImageGrid{4, 4, 0, 0, 2, 0}.valid()) &&
-                  !(splash::ops::ImageGrid{4, 4, 0, 0, 1, 2}.valid()) &&
-                  !(splash::ops::ImageGrid{4, 4, 0, 0, 3, 2}.valid()));
+  CHECK(test, (plouf::ops::ImageGrid{12, 12, 0, 0, 2, 3}.valid()) &&
+                  !(plouf::ops::ImageGrid{0, 0, 0, 0, 2, 0}.valid()) &&
+                  !(plouf::ops::ImageGrid{0, 0, 0, 0, 2, 1U << 31}.valid()) &&
+                  !(plouf::ops::ImageGrid{4, 4, 0, 0, 2, 0}.valid()) &&
+                  !(plouf::ops::ImageGrid{4, 4, 0, 0, 1, 2}.valid()) &&
+                  !(plouf::ops::ImageGrid{4, 4, 0, 0, 3, 2}.valid()));
   // A request of an image alone with the flag and its count of one is the
   // same.
   RequestFrame image = video;
@@ -590,10 +590,10 @@ void testScoreRequestAndDoneLogits() {
   DoneEvent boundedStop = bounded;
   boundedStop.reason = EngineFinishReason::Stop;
   expectEventIssue(test, boundedStop, IssueCode::InvalidEnumValue);
-  for (const auto counts : {splash::engine::SpeculativeCounts{7, 8, 1},
-                             splash::engine::SpeculativeCounts{7, 0, 0},
-                             splash::engine::SpeculativeCounts{0, 0, 1},
-                             splash::engine::SpeculativeCounts{7, 0, 8}}) {
+  for (const auto counts : {plouf::engine::SpeculativeCounts{7, 8, 1},
+                             plouf::engine::SpeculativeCounts{7, 0, 0},
+                             plouf::engine::SpeculativeCounts{0, 0, 1},
+                             plouf::engine::SpeculativeCounts{7, 0, 8}}) {
     DoneEvent invalid = generation;
     invalid.speculation = counts;
     expectEventIssue(test, invalid, IssueCode::InvalidCount);
@@ -747,7 +747,7 @@ void testLargeIncrementalFrameHasNoGeometricCapacitySlack() {
 void testImagePixelsFrame() {
   constexpr std::string_view test = "image pixels frame";
   ImagePixelsFrame expected{91, 3, {}};
-  expected.pixels.resize(ImageSpan{0, 512, 64, 32}.pixelBytes(splash::ops::kImagePatchPixels));
+  expected.pixels.resize(ImageSpan{0, 512, 64, 32}.pixelBytes(plouf::ops::kImagePatchPixels));
   for (size_t index = 0; index < expected.pixels.size(); ++index)
     expected.pixels[index] = static_cast<uint8_t>(index * 13 + 5);
   CHECK(test, expected.pixels.size() >= 1024 * 1024);
@@ -765,7 +765,7 @@ void testImagePixelsFrame() {
   // not one of 16-pixel ones; no frame holds a byte more, or no pixels.
   ProtocolLimits inkling;
   inkling.imagePatchPixels = 20;
-  ImagePixelsFrame largest{91, 0, std::vector<uint8_t>(splash::ops::kMaximumImagePatches * 20 * 20 * 3, 1)};
+  ImagePixelsFrame largest{91, 0, std::vector<uint8_t>(plouf::ops::kMaximumImagePatches * 20 * 20 * 3, 1)};
   const auto wide = decodeClient(peer::serialize(largest), inkling);
   CHECK(test, wide && std::get<ImagePixelsFrame>(*wide.value).pixels.size() == largest.pixels.size());
   CHECK(test, parserIssue(peer::serialize(largest), kLimits).code == IssueCode::FrameTooLarge);
@@ -956,9 +956,9 @@ void testPromptAndImageSpanRejections() {
     result.promptTokens.resize(1 + result.imageSpans[0].tokens, 7);
     return result;
   };
-  const RequestFrame largest = withGrid(splash::ops::kMaximumImagePatches / 2);
+  const RequestFrame largest = withGrid(plouf::ops::kMaximumImagePatches / 2);
   CHECK(test, roundTrip(largest) == largest);
-  expectRequestIssue(test, withGrid(splash::ops::kMaximumImagePatches / 2 + 2),
+  expectRequestIssue(test, withGrid(plouf::ops::kMaximumImagePatches / 2 + 2),
                      IssueCode::InvalidCount);
   // A grid whose patch count would wrap to zero in 32 bits, as its pixel
   // bytes do in 64, with no tokens.
@@ -966,7 +966,7 @@ void testPromptAndImageSpanRejections() {
     span.gridHeight = span.gridWidth = 1U << 28;
     span.tokens = 0;
   });
-  CHECK(test, wrapped.imageSpans[0].pixelBytes(splash::ops::kImagePatchPixels) == 0);
+  CHECK(test, wrapped.imageSpans[0].pixelBytes(plouf::ops::kImagePatchPixels) == 0);
   expectRequestIssue(test, wrapped, IssueCode::InvalidCount);
   expectRequestIssue(test, withSpan([](ImageSpan &span) { span.tokens = 2; }),
                      IssueCode::InvalidCount);
@@ -1277,7 +1277,7 @@ void testFailureTaxonomy() {
                       "retry this request"},
            ErrorEvent{FailureClass::RequestError, 5, false, "capacity_exhausted",
                       "does not fit alone", 0,
-                      {splash::engine::CapacityLimit::Memory, 4080}},
+                      {plouf::engine::CapacityLimit::Memory, 4080}},
            ErrorEvent{FailureClass::EngineUnhealthy, 0, false, "metal_error",
                       "replace engine"},
            ErrorEvent{FailureClass::ProtocolFatal, 0, false, "framing_error",
@@ -1315,7 +1315,7 @@ void testFailureTaxonomy() {
   expectEventIssue(test, StartEvent{8, ExecutionLimits::maximumBatchWidth, 0},
                    IssueCode::InvalidCount);
   StartEvent unknownEnd{8, 0, 0};
-  unknownEnd.reuseEnd = static_cast<splash::engine::ReuseEnd>(splash::engine::kReuseEnds);
+  unknownEnd.reuseEnd = static_cast<plouf::engine::ReuseEnd>(plouf::engine::kReuseEnds);
   expectEventIssue(test, unknownEnd, IssueCode::InvalidEnumValue);
   expectEventIssue(test,
                    TokensEvent{8, std::numeric_limits<uint32_t>::max(), {1}},
@@ -1335,7 +1335,7 @@ void testFailureTaxonomy() {
                    IssueCode::InvalidErrorClassification);
   // Only a request's capacity failure says what it lacked, and what fits
   // only with what it lacked.
-  using splash::engine::CapacityLimit;
+  using plouf::engine::CapacityLimit;
   expectEventIssue(test,
                    ErrorEvent{FailureClass::RequestError, 5, false, "bad", "", 0,
                               {static_cast<CapacityLimit>(5), 0}},

@@ -1,6 +1,6 @@
 // The kernel selection golden: every plan the device policy picks for the
 // projections, float tiles, MoE blocks, attention, hyper-connection mix norms
-// and prefill GDN scans of the families Splash serves, on each device class and
+// and prefill GDN scans of the families Plouf serves, on each device class and
 // core count, over their formats and loads, with int8 activations on. Each
 // (device, section, group) holds the FNV-1a-64 of its plan lines; the golden
 // file holds one line per group. A bf16 prefill plan's line also names the
@@ -71,9 +71,9 @@
 
 namespace {
 
-using namespace splash;
-using namespace splash::ops;
-using splash::test::checkedLanes;
+using namespace plouf;
+using namespace plouf::ops;
+using plouf::test::checkedLanes;
 
 // The devices: each class at the core counts the plans tell apart and the CI
 // runners' Apple9 sizes. The laws by core count do not end at 40 cores, so the
@@ -217,8 +217,8 @@ public:
       const std::array sequences{PagedAttention::chunkParams(0, kv::kPageTokens, kv::kPageTokens, 1)};
       const LaneTable tables = laneTable({std::array{b}});
       const std::array<uint32_t, 1> committed{0};
-      RelativeAttention::addStore(graph, {b, b, b}, SplashKvLayer{}, tables, sequences, {b, kv::kPageTokens}, layout);
-      RelativeAttention::addPathCommit(graph, layout, layout.pageSlots(), 1, tables, committed, SPLASH_TARGET_VERIFY_ROWS, b);
+      RelativeAttention::addStore(graph, {b, b, b}, PloufKvLayer{}, tables, sequences, {b, kv::kPageTokens}, layout);
+      RelativeAttention::addPathCommit(graph, layout, layout.pageSlots(), 1, tables, committed, PLOUF_TARGET_VERIFY_ROWS, b);
     });
   }
   // A layer's q/k norms and RoPE (PagedAttention::addProjection) for norms
@@ -231,10 +231,10 @@ public:
       const std::array sequences{PagedAttention::chunkParams(0, kv::kPageTokens, kv::kPageTokens, 1)};
       const LaneTable tables = laneTable({std::array{b}});
       PagedAttention::addProjection(graph, b, norms, norms, variant.rotated ? b : metal::MetalBuffer{},
-                                    variant.rotated ? b : metal::MetalBuffer{}, b, SplashKvLayer{}, tables, sequences,
+                                    variant.rotated ? b : metal::MetalBuffer{}, b, PloufKvLayer{}, tables, sequences,
                                     {b, kv::kPageTokens}, queryHeads, layout, variant);
       const std::array<uint32_t, 1> committed{0};
-      PagedAttention::addPathCommit(graph, layout, layout.pageSlots(), 1, tables, committed, SPLASH_TARGET_VERIFY_ROWS, b);
+      PagedAttention::addPathCommit(graph, layout, layout.pageSlots(), 1, tables, committed, PLOUF_TARGET_VERIFY_ROWS, b);
     });
   }
 
@@ -519,16 +519,16 @@ void projections(Golden &golden, const std::string &name, const ExecutionPlans &
                         int8Prefill(plans.calibration(), plan, *p);
                });
       };
-      for (uint32_t lanes = 1; lanes <= SPLASH_DEFAULT_LANES; ++lanes)
+      for (uint32_t lanes = 1; lanes <= PLOUF_DEFAULT_LANES; ++lanes)
         for (const auto epilogue : {LinearEpilogue::None, LinearEpilogue::Residual, LinearEpilogue::GateUp})
           decode.add(planned("lanes " + std::to_string(lanes),
-                             {{c.n, c.k}, lanes * SPLASH_DRAFT_QUERY_ROWS, epilogue}, plans.decodeLinear()));
+                             {{c.n, c.k}, lanes * PLOUF_DRAFT_QUERY_ROWS, epilogue}, plans.decodeLinear()));
       // A decode step of five lanes or more, a verify block a lane up to a
       // step's most rows, past the decode tiles' rows: its projections' plans
       // and a gate/up pair's two passes (Linear::addSwiGlu).
       Group &step = golden.group(name, "projection-decode-step", c.name);
-      for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH) |
-                                     std::views::filter([](uint32_t count) { return count > SPLASH_DEFAULT_LANES; }))
+      for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH) |
+                                     std::views::filter([](uint32_t count) { return count > PLOUF_DEFAULT_LANES; }))
         for (const auto epilogue : {LinearEpilogue::None, LinearEpilogue::Residual, LinearEpilogue::UpWithGate})
           step.add(planned("lanes " + std::to_string(lanes),
                            {{c.n, c.k}, model::ExecutionLimits::stepRows(lanes), epilogue}, plans.decodeLinear()));
@@ -544,13 +544,13 @@ void projections(Golden &golden, const std::string &name, const ExecutionPlans &
       if (rotatedUnit(c, set)) {
         Group &int8 = golden.group(name, "projection-decode-int8", c.name);
         std::vector<uint32_t> lines;
-        for (uint32_t lanes = 1; lanes <= SPLASH_DEFAULT_LANES; ++lanes) lines.push_back(lanes);
+        for (uint32_t lanes = 1; lanes <= PLOUF_DEFAULT_LANES; ++lanes) lines.push_back(lanes);
         lines.insert(lines.end(), std::begin(kWideDecodeRows), std::end(kWideDecodeRows));
         for (const uint32_t line : lines)
           for (const auto epilogue : {LinearEpilogue::None, LinearEpilogue::Residual, LinearEpilogue::GateUp}) {
             // Lanes of 8 rows up to a decode step's four, then the decode tiles' plans of more rows.
-            const bool lanes = line <= SPLASH_DEFAULT_LANES;
-            const LinearWorkload w{{c.n, c.k}, lanes ? line * SPLASH_DRAFT_QUERY_ROWS : line, epilogue};
+            const bool lanes = line <= PLOUF_DEFAULT_LANES;
+            const LinearWorkload w{{c.n, c.k}, lanes ? line * PLOUF_DRAFT_QUERY_ROWS : line, epilogue};
             const bool pair = epilogue == LinearEpilogue::GateUp;
             const std::array<const Projection *, 2> units{&*p, pair ? &gate : nullptr};
             const std::array<UnitFormats, 2> tensors{int8Formats(std::span(&units[0], 1)),
@@ -586,12 +586,12 @@ void projections(Golden &golden, const std::string &name, const ExecutionPlans &
         ProjectionShape shape = p->shape();
         shape.rotated = rotated;
         std::string line = set.name + (rotated ? " rotated" : "") + ":";
-        for (uint32_t lanes = 1; lanes <= SPLASH_DEFAULT_LANES; ++lanes)
+        for (uint32_t lanes = 1; lanes <= PLOUF_DEFAULT_LANES; ++lanes)
           line += " storage " + attempt([&] {
-            return std::to_string(linear.storageRows(lanes * SPLASH_DRAFT_QUERY_ROWS, shape));
+            return std::to_string(linear.storageRows(lanes * PLOUF_DRAFT_QUERY_ROWS, shape));
           });
         line += " decode " + attempt([&] { return describe(linear.scratchSize(shape, kMaximumDecodeTileRows)); });
-        line += " prefill " + attempt([&] { return describe(linear.scratchSize(shape, SPLASH_PREFILL_TOKEN_BUDGET)); });
+        line += " prefill " + attempt([&] { return describe(linear.scratchSize(shape, PLOUF_PREFILL_TOKEN_BUDGET)); });
         line += " gate-up " + attempt([&] {
                   return std::to_string(plans.decodeLinear().gateUpWorkspace(shape, kMaximumDecodeTileRows));
                 });
@@ -600,12 +600,12 @@ void projections(Golden &golden, const std::string &name, const ExecutionPlans &
     }
     // Plans of the matrix without its projections' formats.
     Group &matrix = golden.group(name, "projection-matrix", c.name);
-    for (uint32_t lanes = 1; lanes <= SPLASH_DEFAULT_LANES; ++lanes)
+    for (uint32_t lanes = 1; lanes <= PLOUF_DEFAULT_LANES; ++lanes)
       for (const auto epilogue : {LinearEpilogue::None, LinearEpilogue::Residual, LinearEpilogue::GateUp})
         matrix.add("lanes " + std::to_string(lanes) + " e" + std::to_string(unsigned(epilogue)) + ": " +
                    attempt([&] {
                      return describe(linear.plan(
-                         {{c.n, c.k}, lanes * SPLASH_DRAFT_QUERY_ROWS, epilogue}));
+                         {{c.n, c.k}, lanes * PLOUF_DRAFT_QUERY_ROWS, epilogue}));
                    }));
     for (const uint32_t rows : kPrefillRows)
       for (const auto epilogue : {LinearEpilogue::None, LinearEpilogue::Residual, LinearEpilogue::UpWithGate})
@@ -648,8 +648,8 @@ void gdnScans(Golden &golden, const std::string &name, const ExecutionPlans &pla
   for (const GdnShape &shape : test::familyGdnShapes()) {
     std::string line = plan.accelerators ? "in blocks:" : "in blocks on the ALUs:";
     bool last = false;
-    for (uint32_t rows = 1; rows <= SPLASH_PREFILL_TOKEN_BUDGET + 1; ++rows) {
-      const bool blocks = rows <= SPLASH_PREFILL_TOKEN_BUDGET && plan.inBlocks(shape, rows);
+    for (uint32_t rows = 1; rows <= PLOUF_PREFILL_TOKEN_BUDGET + 1; ++rows) {
+      const bool blocks = rows <= PLOUF_PREFILL_TOKEN_BUDGET && plan.inBlocks(shape, rows);
       if (blocks != last) line += blocks ? ' ' + std::to_string(rows) + '-' : std::to_string(rows - 1);
       last = blocks;
     }
@@ -677,9 +677,9 @@ void hyperNorms(Golden &golden, const std::string &name, const ExecutionPlans &p
   }
   golden.group(name, "hyper-norm", "group-rows").add(line);
   if (!library) return;
-#define SPLASH_TEST_NORM_WIDTH(width) width,
-  for (const uint32_t width : {HYPER_CONNECTION_NORM_WIDTHS(SPLASH_TEST_NORM_WIDTH)})
-#undef SPLASH_TEST_NORM_WIDTH
+#define PLOUF_TEST_NORM_WIDTH(width) width,
+  for (const uint32_t width : {HYPER_CONNECTION_NORM_WIDTHS(PLOUF_TEST_NORM_WIDTH)})
+#undef PLOUF_TEST_NORM_WIDTH
     for (const uint32_t group : groups)
       for (const bool combines : {false, true})
         library->kernel(name + " hyper norm", hyperNormKernel(group, width, combines));
@@ -834,7 +834,7 @@ void narrowMoeSteps() {
     model::forEachFamily([&](const auto &f) {
       if (f.ffnKind != model::QwenFfnKind::SparseMoe) return;
       const MoeShape shape = f.moeBlockShape();
-      for (uint32_t rows = 1; rows <= SPLASH_TARGET_VERIFY_ROWS; ++rows)
+      for (uint32_t rows = 1; rows <= PLOUF_TARGET_VERIFY_ROWS; ++rows)
         for (const StepKind step : {StepKind::Decode, StepKind::Prefill}) {
           const MoePlan plan = plans.moe(shape, QuantizedSegment::kFloat32, rows, step);
           test::require(plan.narrow() == (rows <= MOE_NARROW_ROWS) && plan.tileRows() == 8,
@@ -895,7 +895,7 @@ void matrixMoeSteps() {
         if (oqh && (shape.router != MoeRouter::Softmax || shape.sharedSlices != 1)) continue;
         shape.trellisExperts = oqh;
         const bool matrix = family >= 10 && !oqh;
-        for (uint32_t rows = 1; rows <= SPLASH_PREFILL_TOKEN_BUDGET; rows += rows < 128 ? 1 : 64) {
+        for (uint32_t rows = 1; rows <= PLOUF_PREFILL_TOKEN_BUDGET; rows += rows < 128 ? 1 : 64) {
           const MoePlan decode = plans.moe(shape, QuantizedSegment::kFloat32, rows, StepKind::Decode),
                         prefill = plans.moe(shape, QuantizedSegment::kFloat32, rows, StepKind::Prefill);
           for (const MoePlan &plan : {decode, prefill})
@@ -925,7 +925,7 @@ void routerGrids() {
       for (const uint32_t format : {uint32_t{GGUF_FMT_BF16}, QuantizedSegment::kFloat32})
         for (const uint32_t rows : {1U, 64U, first - 1, first, 2048U})
           for (const StepKind step : {StepKind::Prefill, StepKind::Decode}) {
-            if (step == StepKind::Decode && rows > SPLASH_MAXIMUM_STEP_ROWS) continue;
+            if (step == StepKind::Decode && rows > PLOUF_MAXIMUM_STEP_ROWS) continue;
             test::require(plans.moe(shape, format, rows, step).configuration().router.rowsFirst ==
                               (measured && rows >= first),
                           std::to_string(family) + "," + std::to_string(cores) + ": the router's grid over " +
@@ -963,21 +963,21 @@ void moePlans(Golden &golden, const std::string &name, const ExecutionPlans &pla
       Group &decode = golden.group(name, "moe-decode", f);
       Group &prefill = golden.group(name, "moe-prefill", f);
       Group &workspace = golden.group(name, "moe-workspace", f);
-      for (uint32_t lanes = 1; lanes <= SPLASH_DEFAULT_LANES; ++lanes)
+      for (uint32_t lanes = 1; lanes <= PLOUF_DEFAULT_LANES; ++lanes)
         decode.add(set.name + " lanes " + std::to_string(lanes) + ": " +
                    attempt([&] { return describe(plans.moe(shape, routerFormat, lanes * 8, StepKind::Decode)); }));
       // A decode step of a verify block a lane, up to a step's most rows,
       // planned as a decode step: no int8 passes.
       Group &step = golden.group(name, "moe-decode-step", f);
-      for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH))
+      for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH))
         step.add(set.name + " lanes " + std::to_string(lanes) + ": " + attempt([&] {
                    return describe(
                        plans.moe(shape, routerFormat, model::ExecutionLimits::stepRows(lanes), StepKind::Decode));
                  }));
-      for (uint32_t rows = 1; rows <= SPLASH_PREFILL_TOKEN_BUDGET; rows += rows < 128 ? 1 : 16)
+      for (uint32_t rows = 1; rows <= PLOUF_PREFILL_TOKEN_BUDGET; rows += rows < 128 ? 1 : 16)
         prefill.add(set.name + " rows " + std::to_string(rows) + ": " +
                     attempt([&] { return describe(plans.moe(shape, routerFormat, rows, StepKind::Prefill)); }));
-      for (const uint32_t rows : {64U, 512U, uint32_t{SPLASH_PREFILL_TOKEN_BUDGET}})
+      for (const uint32_t rows : {64U, 512U, uint32_t{PLOUF_PREFILL_TOKEN_BUDGET}})
         workspace.add(set.name + " up to " + std::to_string(rows) + " rows:" +
                       attempt([&] { return describe(plans.moeWorkspace(shape, routerFormat, rows, StepKind::Prefill)); }));
     }
@@ -1016,8 +1016,8 @@ std::string describe(const AttentionPlan &plan) {
             std::to_string(step->tile.core_page_ns) + "/" + std::to_string(step->tile.queue_pages) + " slots " +
             std::to_string(step->slots) + " parts " + std::to_string(step->parts);
     for (const bool full : {true, false}) {
-      SplashAttentionStepParams held = *step;
-      std::vector<SplashLaneRows> layout;
+      PloufAttentionStepParams held = *step;
+      std::vector<PloufLaneRows> layout;
       for (uint32_t lane = 0; lane < step->lanes; ++lane) {
         const uint32_t rows = full || !lane ? step->lane_cap : std::min(1 + lane % 2, step->lane_cap);
         layout.push_back({held.rows, rows});
@@ -1172,11 +1172,11 @@ void attentionPlans(Golden &golden, const std::string &name, const ExecutionPlan
             prefill.add(planned(variant + " rows " + std::to_string(rows) + " history " + std::to_string(history), [&] {
               return chunkPlan(plans, rows, history, family.attentionQueryHeads, layout, v);
             }));
-        for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH))
+        for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH))
           for (const uint32_t history : kAttentionHistories)
-            for (const uint32_t laneCap : {uint32_t{SPLASH_DRAFT_QUERY_ROWS}, uint32_t{SPLASH_TARGET_VERIFY_ROWS}}) {
+            for (const uint32_t laneCap : {uint32_t{PLOUF_DRAFT_QUERY_ROWS}, uint32_t{PLOUF_TARGET_VERIFY_ROWS}}) {
               const std::vector<uint32_t> each = verifyHistories(lanes, history);
-              (lanes <= SPLASH_DEFAULT_LANES ? verify : verifyWide)
+              (lanes <= PLOUF_DEFAULT_LANES ? verify : verifyWide)
                   .add(planned(variant + " lanes " + std::to_string(lanes) + " of " + std::to_string(laneCap) +
                                    " rows history " + std::to_string(history),
                                [&] { return stepPlan(plans, each, laneCap, family.attentionQueryHeads, layout, v); }));
@@ -1191,7 +1191,7 @@ void attentionPlans(Golden &golden, const std::string &name, const ExecutionPlan
       workspace.add(fmt + " prefill chunk: " + attempt([&] {
                       return describe(plans.sequenceAttentionWorkspace(family.attentionQueryHeads, layout));
                     }));
-      for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH))
+      for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH))
         workspace.add(fmt + " decode step of " + std::to_string(lanes) + " lanes: " + attempt([&] {
                         return describe(plans.stepAttentionWorkspace(family.attentionQueryHeads, layout, lanes));
                       }));
@@ -1233,11 +1233,11 @@ void relativeAttentionPlans(Golden &golden, const std::string &name, const Execu
           for (const uint32_t history : kAttentionHistories)
             prefill.add(planned(variant + " rows " + std::to_string(rows) + " history " + std::to_string(history),
                                 [&] { return relativeChunkPlan(plans, rows, history, layout, v); }));
-        for (const uint32_t cap : {uint32_t{SPLASH_DRAFT_QUERY_ROWS}, uint32_t{SPLASH_TARGET_VERIFY_ROWS}})
-          for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH))
+        for (const uint32_t cap : {uint32_t{PLOUF_DRAFT_QUERY_ROWS}, uint32_t{PLOUF_TARGET_VERIFY_ROWS}})
+          for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH))
             for (const uint32_t history : kAttentionHistories) {
               const std::vector<uint32_t> each = verifyHistories(lanes, history);
-              (lanes <= SPLASH_DEFAULT_LANES ? verify : verifyWide)
+              (lanes <= PLOUF_DEFAULT_LANES ? verify : verifyWide)
                   .add(planned(variant + " rows " + std::to_string(cap) + " lanes " + std::to_string(lanes) +
                                    " history " + std::to_string(history),
                                [&] { return relativeStepPlan(plans, each, cap, layout, v); }));
@@ -1246,7 +1246,7 @@ void relativeAttentionPlans(Golden &golden, const std::string &name, const Execu
       if (library) library->relativePages(name + " " + f + " " + fmt + " relative pages", layout);
       workspace.add(fmt + " prefill chunk: " +
                     attempt([&] { return describe(RelativeAttention::sequenceWorkspace(layout)); }));
-      for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH))
+      for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH))
         workspace.add(fmt + " decode step of " + std::to_string(lanes) + " lanes: " +
                       attempt([&] { return describe(RelativeAttention::stepWorkspace(layout, lanes)); }));
     }
@@ -1330,9 +1330,9 @@ Int8Paths int8ActivationsOff(const std::string &name, const ExecutionPlans &on, 
       if (!p) continue;
       const Projection gate = projection(c, set, 1);
       const std::string label = c.name + " " + set.name;
-      for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH))
+      for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH))
         for (const auto epilogue : {LinearEpilogue::None, LinearEpilogue::Residual, LinearEpilogue::GateUp}) {
-          const LinearWorkload w{{c.n, c.k}, lanes * SPLASH_DRAFT_QUERY_ROWS, epilogue};
+          const LinearWorkload w{{c.n, c.k}, lanes * PLOUF_DRAFT_QUERY_ROWS, epilogue};
           const Projection *g = epilogue == LinearEpilogue::GateUp ? &gate : nullptr;
           compare(configuration([&] { return on.linear().plan(w, *p, g); }),
                   configuration([&] { return off.linear().plan(w, *p, g); }), w.rows, label + " decode");
@@ -1361,9 +1361,9 @@ Int8Paths int8ActivationsOff(const std::string &name, const ExecutionPlans &on, 
       // The bound holds the decode tiles' tables of its plans of up to 64
       // rows either way, and the int8 codes and scales with them on.
       const std::string bound =
-          attempt([&] { return describe(off.linear().scratchSize(p->shape(), SPLASH_PREFILL_TOKEN_BUDGET)); });
+          attempt([&] { return describe(off.linear().scratchSize(p->shape(), PLOUF_PREFILL_TOKEN_BUDGET)); });
       expect(bound == attempt([&] {
-               LinearScratchSize bf16Bound = on.linear().scratchSize(p->shape(), SPLASH_PREFILL_TOKEN_BUDGET);
+               LinearScratchSize bf16Bound = on.linear().scratchSize(p->shape(), PLOUF_PREFILL_TOKEN_BUDGET);
                const LinearScratchSize tables = on.linear().scratchSize(p->shape(), kMaximumDecodeTileRows);
                bf16Bound.input = tables.input;
                bf16Bound.sums = tables.sums;
@@ -1390,11 +1390,11 @@ Int8Paths int8ActivationsOff(const std::string &name, const ExecutionPlans &on, 
           for (const uint32_t history : kAttentionHistories)
             compareLines(attempt([&] { return describe(chunkPlan(on, rows, history, heads, layout, v)); }),
                          attempt([&] { return describe(chunkPlan(off, rows, history, heads, layout, v)); }));
-        for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH))
+        for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH))
           for (const uint32_t history : kAttentionHistories) {
             const std::vector<uint32_t> each = verifyHistories(lanes, history);
-            compareLines(attempt([&] { return describe(stepPlan(on, each, SPLASH_DRAFT_QUERY_ROWS, heads, layout, v)); }),
-                         attempt([&] { return describe(stepPlan(off, each, SPLASH_DRAFT_QUERY_ROWS, heads, layout, v)); }));
+            compareLines(attempt([&] { return describe(stepPlan(on, each, PLOUF_DRAFT_QUERY_ROWS, heads, layout, v)); }),
+                         attempt([&] { return describe(stepPlan(off, each, PLOUF_DRAFT_QUERY_ROWS, heads, layout, v)); }));
           }
       }
     }
@@ -1434,7 +1434,7 @@ std::optional<std::pair<uint32_t, uint32_t>> unwarmed(std::span<const uint32_t> 
     warmed.insert(select(rows, 0U));
     if (context >= rows) warmed.insert(select(rows, context - rows));
   }
-  for (uint32_t rows = 1; rows <= SPLASH_PREFILL_TOKEN_BUDGET; ++rows)
+  for (uint32_t rows = 1; rows <= PLOUF_PREFILL_TOKEN_BUDGET; ++rows)
     for (const uint32_t history : histories)
       if (!warmed.contains(select(rows, history))) return std::pair{rows, history};
   return std::nullopt;
@@ -1470,9 +1470,9 @@ void warmupCovers(const std::string &name, const ExecutionPlans &plans, std::vec
   // Warmup's chunks: each class's and the most rows', which no class's
   // repeats.
   const auto warmed = [&](std::vector<uint32_t> classes) {
-    if (!classes.empty() && classes.back() >= SPLASH_PREFILL_TOKEN_BUDGET)
+    if (!classes.empty() && classes.back() >= PLOUF_PREFILL_TOKEN_BUDGET)
       misses.push_back(name + ": a prefill class's chunk repeats warmup's chunk of the most rows");
-    classes.push_back(SPLASH_PREFILL_TOKEN_BUDGET);
+    classes.push_back(PLOUF_PREFILL_TOKEN_BUDGET);
     return classes;
   };
   const std::vector<uint32_t> warm = warmed(plans.prefillRowClasses(std::nullopt));
@@ -1505,8 +1505,8 @@ void warmupCovers(const std::string &name, const ExecutionPlans &plans, std::vec
     if (std::ranges::find(units, formats) != units.end()) continue;
     units.push_back(formats);
     for (const auto epilogue : {LinearEpilogue::None, LinearEpilogue::Residual, LinearEpilogue::UpWithGate}) {
-      std::vector<uint32_t> whole(SPLASH_PREFILL_TOKEN_BUDGET + 1), read(SPLASH_PREFILL_TOKEN_BUDGET + 1);
-      for (uint32_t rows = 1; rows <= SPLASH_PREFILL_TOKEN_BUDGET; ++rows) {
+      std::vector<uint32_t> whole(PLOUF_PREFILL_TOKEN_BUDGET + 1), read(PLOUF_PREFILL_TOKEN_BUDGET + 1);
+      for (uint32_t rows = 1; rows <= PLOUF_PREFILL_TOKEN_BUDGET; ++rows) {
         whole[rows] = tile(linear.plan(*p, rows, epilogue));
         read[rows] = tile(linear.plan(*p, 1, epilogue, nullptr, rows));
       }
@@ -1629,10 +1629,10 @@ void warmupCovers(const std::string &name, const ExecutionPlans &plans, std::vec
 void startCreatesPipelines(const std::string &name, const ExecutionPlans &plans, const Pipelines &library,
                            std::vector<std::string> &misses) {
   std::vector<uint32_t> chunks = plans.prefillRowClasses(std::nullopt), steps;
-  chunks.push_back(SPLASH_PREFILL_TOKEN_BUDGET);
-  for (const uint32_t first : plans.decodeRowClasses(SPLASH_MAXIMUM_STEP_ROWS, std::nullopt))
+  chunks.push_back(PLOUF_PREFILL_TOKEN_BUDGET);
+  for (const uint32_t first : plans.decodeRowClasses(PLOUF_MAXIMUM_STEP_ROWS, std::nullopt))
     if (first > 1) steps.push_back(first - 1);
-  steps.push_back(SPLASH_MAXIMUM_STEP_ROWS);
+  steps.push_back(PLOUF_MAXIMUM_STEP_ROWS);
   std::vector<FormatSet> sets = formatSets();
   sets.push_back({"q8_0+bf16", {GGUF_FMT_Q80, GGUF_FMT_BF16}});
   for (const ProjectionCase &c : {ProjectionCase{"27b-down", 5120, 17408, 1}, {"27b-gate-up", 17408, 5120, 1},
@@ -1647,8 +1647,8 @@ void startCreatesPipelines(const std::string &name, const ExecutionPlans &plans,
       if (std::ranges::find(units, key) != units.end()) continue;
       units.push_back(key);
       for (const auto &[linear, created, most, what] :
-           {std::tuple{&plans.linear(), &chunks, SPLASH_PREFILL_TOKEN_BUDGET, "a prompt chunk"},
-            {&plans.decodeLinear(), &steps, SPLASH_MAXIMUM_STEP_ROWS, "a decode step"}})
+           {std::tuple{&plans.linear(), &chunks, PLOUF_PREFILL_TOKEN_BUDGET, "a prompt chunk"},
+            {&plans.decodeLinear(), &steps, PLOUF_MAXIMUM_STEP_ROWS, "a decode step"}})
         for (const auto epilogue : {LinearEpilogue::None, LinearEpilogue::Residual, LinearEpilogue::UpWithGate,
                                     LinearEpilogue::GateUp}) {
           if (c.segments > 1 && epilogue != LinearEpilogue::None) continue;
@@ -1711,7 +1711,7 @@ void startCreatesPipelines(const std::string &name, const ExecutionPlans &plans,
 // Adds each class that holds a change, and each start whose runway does not
 // hold them, to `misses`.
 void decodeClassesHold(const std::string &name, const ExecutionPlans &plans, std::vector<std::string> &misses) {
-  static constexpr uint32_t most = SPLASH_MAXIMUM_STEP_ROWS;
+  static constexpr uint32_t most = PLOUF_MAXIMUM_STEP_ROWS;
   const auto check = [&](const std::string &what, std::span<const uint32_t> classes, const auto &select,
                          uint32_t mostRows = most) {
     for (size_t i = 0; i < classes.size(); ++i) {
@@ -1814,7 +1814,7 @@ void decodeClassesHold(const std::string &name, const ExecutionPlans &plans, std
   // A target whose projections take the int8 decode tiles: past the decode
   // tiles' rows each of their row groups starts a class.
   const std::vector<uint32_t> int8 =
-      plans.decodeRowClasses(SPLASH_MAXIMUM_STEP_ROWS, std::nullopt, {.decodeInt8 = true});
+      plans.decodeRowClasses(PLOUF_MAXIMUM_STEP_ROWS, std::nullopt, {.decodeInt8 = true});
   if (!std::ranges::equal(staged, std::span(int8.begin(), std::ranges::upper_bound(int8, kMaximumStagedRows))))
     misses.push_back(name + ": the int8 decode tiles start a decode step's class within the decode tiles' rows");
   const FormatSet pq20{formatName(GGUF_FMT_PQ20), {GGUF_FMT_PQ20}};
@@ -1828,7 +1828,7 @@ void decodeClassesHold(const std::string &name, const ExecutionPlans &plans, std
         const LinearConfig config = selectProjection(plans.calibration(), linear.int8Activations(),
                                                      StepKind::Decode, w, int8Formats(std::span(&unit, 1)));
         return std::pair{tile(Linear::plan(w, config, FloatOutput::BFloat16)), config.decodeInt8};
-      }, SPLASH_MAXIMUM_STEP_ROWS);
+      }, PLOUF_MAXIMUM_STEP_ROWS);
   }
   // The kernels of a layer's calls of message gates, its mixer's three and
   // its FFN's one, of weights of either format.
@@ -1854,14 +1854,14 @@ void decodeClassesHold(const std::string &name, const ExecutionPlans &plans, std
       // checked widths.
       const auto classesOf = [&](bool trellis) {
         std::vector<std::vector<uint32_t>> widths;
-        for (uint32_t lanes = 1; lanes <= SPLASH_MAXIMUM_BATCH_WIDTH; ++lanes)
+        for (uint32_t lanes = 1; lanes <= PLOUF_MAXIMUM_BATCH_WIDTH; ++lanes)
           widths.push_back(plans.decodeRowClasses(
               model::ExecutionLimits::stepRows(lanes), std::pair{shape, routerFormat},
               {.messageGates = family.messageGates(), .hyperNorms = family.hyperConnected(), .trellis = trellis}));
         return widths;
       };
       const std::vector<std::vector<uint32_t>> widths = classesOf(false);
-      for (const uint32_t lanes : checkedLanes(SPLASH_MAXIMUM_BATCH_WIDTH)) {
+      for (const uint32_t lanes : checkedLanes(PLOUF_MAXIMUM_BATCH_WIDTH)) {
         const uint32_t stepRows = model::ExecutionLimits::stepRows(lanes);
         const std::vector<uint32_t> &classes = widths[lanes - 1];
         const std::string at = " " + f + " " + set.name + " B" + std::to_string(lanes);
@@ -1886,7 +1886,7 @@ void decodeClassesHold(const std::string &name, const ExecutionPlans &plans, std
       // be one.
       const auto runwaysHold = [&](const std::string &what, const std::vector<std::vector<uint32_t>> &all,
                                    std::span<const uint32_t> derived) {
-        for (uint32_t lanes = 1; lanes <= SPLASH_MAXIMUM_BATCH_WIDTH; ++lanes) {
+        for (uint32_t lanes = 1; lanes <= PLOUF_MAXIMUM_BATCH_WIDTH; ++lanes) {
           try {
             model::StepCosts(lanes, all[lanes - 1], most, true, derived)
                 .requireRunway(model::ExecutionLimits::decodeWarmupBlock,
@@ -1975,7 +1975,7 @@ void wideDecodePlansHold(const std::string &name, const ExecutionPlans &plans, s
       const ProjectionShape shape = p.shape();
       const std::string at = name + " " + c.name + " " + set.name;
       LinearScratchSize need;
-      for (uint32_t rows = 1; rows <= SPLASH_MAXIMUM_STEP_ROWS; ++rows) {
+      for (uint32_t rows = 1; rows <= PLOUF_MAXIMUM_STEP_ROWS; ++rows) {
         for (const auto epilogue : {LinearEpilogue::None, LinearEpilogue::Residual}) {
           const LinearPlan plan = linear.plan(p, rows, epilogue);
           need.include(plan.scratchSize());
@@ -1986,7 +1986,7 @@ void wideDecodePlansHold(const std::string &name, const ExecutionPlans &plans, s
             misses.push_back(at + ": the plan of " + std::to_string(rows) + " rows runs a tile its shape does not name");
         }
         // The bounds at the steps about the tiles' limits; each holds the plans of any fewer rows.
-        if (rows != 144 && rows != 192 && rows != 208 && rows != 448 && rows != SPLASH_MAXIMUM_STEP_ROWS) continue;
+        if (rows != 144 && rows != 192 && rows != 208 && rows != 448 && rows != PLOUF_MAXIMUM_STEP_ROWS) continue;
         const LinearScratchSize bound = linear.scratchSize(shape, rows);
         if (exceeds(need, bound))
           misses.push_back(at + ": the plans of up to " + std::to_string(rows) + " rows take scratch " + describe(need) +
@@ -2015,8 +2015,8 @@ void rotatedDecodePlansHold(const std::string &name, const ExecutionPlans &plans
     ProjectionShape shape = p.shape();
     shape.rotated = true;
     // The scratch of each rows' plans, every epilogue a decode step runs.
-    std::vector<LinearScratchSize> needs(SPLASH_MAXIMUM_STEP_ROWS + 1);
-    for (uint32_t rows = 1; rows <= SPLASH_MAXIMUM_STEP_ROWS; ++rows) {
+    std::vector<LinearScratchSize> needs(PLOUF_MAXIMUM_STEP_ROWS + 1);
+    for (uint32_t rows = 1; rows <= PLOUF_MAXIMUM_STEP_ROWS; ++rows) {
       const LinearEpilogue pairs = rows <= kMaximumDecodeTileRows ? LinearEpilogue::GateUp : LinearEpilogue::UpWithGate;
       for (const auto epilogue : {LinearEpilogue::None, LinearEpilogue::Residual, pairs}) {
         const LinearWorkload w{{c.n, c.k}, rows, epilogue};
@@ -2043,8 +2043,8 @@ void rotatedDecodePlansHold(const std::string &name, const ExecutionPlans &plans
         needs[rows].include(need);
       }
     }
-    for (uint32_t stepRows = SPLASH_TARGET_VERIFY_ROWS; stepRows <= SPLASH_MAXIMUM_STEP_ROWS;
-         stepRows += SPLASH_TARGET_VERIFY_ROWS) {
+    for (uint32_t stepRows = PLOUF_TARGET_VERIFY_ROWS; stepRows <= PLOUF_MAXIMUM_STEP_ROWS;
+         stepRows += PLOUF_TARGET_VERIFY_ROWS) {
       const LinearScratchSize bound = plans.decodeLinear().scratchSize(shape, stepRows);
       for (uint32_t rows = 1; rows <= stepRows; ++rows) {
         const LinearScratchSize &need = needs[rows];
@@ -2257,7 +2257,7 @@ int main(int argc, char **argv) {
       throw std::runtime_error(std::to_string(misses.size()) + " decode plans past 128 rows leave the decode arena's bound "
                                                                  "or their shape's configurations");
     }
-    std::cout << "PASS kernel selection: every decode plan of 129 to " << SPLASH_MAXIMUM_STEP_ROWS
+    std::cout << "PASS kernel selection: every decode plan of 129 to " << PLOUF_MAXIMUM_STEP_ROWS
               << " rows is within its shape's configurations and the decode arena's bound in every format set on "
               << std::size(kDevices) << " devices, int8 activations on and off\n";
     return 0;

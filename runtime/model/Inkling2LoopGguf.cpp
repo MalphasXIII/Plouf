@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // The two layouts of Inkling 2's GGUFs, of the same tensors of its weight
@@ -259,4 +259,4 @@ GgufTargetPlan ggufTargetPlan(const Inkling2LoopLayout &layout) {
           }};
 }
 
-} // namespace splash::model
+} // namespace plouf::model

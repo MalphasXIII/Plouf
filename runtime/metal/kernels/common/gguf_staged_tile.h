@@ -330,7 +330,7 @@ inline void gguf_staged_pair_steps(device bfloat *input, device uchar *gw0, devi
     operation.run(a_slice, bg, gate);
     operation.run(a_slice, bu, up);
     // Past the products, of the stages, a threadgroup barrier before the lanes go on, as the prompt attention's steps
-    // (splash_attention_chunk_split) and the int8 pair's (gguf_decode_int8_gate_up): the threadgroup is this
+    // (plouf_attention_chunk_split) and the int8 pair's (gguf_decode_int8_gate_up): the threadgroup is this
     // simdgroup alone.
     threadgroup_barrier(mem_flags::mem_threadgroup);
   };

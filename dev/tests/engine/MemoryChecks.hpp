@@ -19,7 +19,7 @@
 #include <string>
 #include <string_view>
 
-namespace splash::test {
+namespace plouf::test {
 
 // What allocates through FakeMemory, as a check reads it.
 struct MemoryHolders final {
@@ -93,4 +93,4 @@ inline void checkMemory(const MemoryHolders &holders) {
   }
 }
 
-} // namespace splash::test
+} // namespace plouf::test

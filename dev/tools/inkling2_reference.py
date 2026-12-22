@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """fp32 reference forward of Inkling-2-Mini's text model, read from a GGUF.
 
-This is the executable specification Splash's Inkling-2-Mini target is graded
+This is the executable specification Plouf's Inkling-2-Mini target is graded
 against. It reads a GGUF of the ``inkling2_loop`` architecture with gguf-py,
 which also dequantizes its tensors (NVFP4 experts included), and runs the
 forward pass of transformers' Inkling2LoopTextModel entirely in numpy fp32, one

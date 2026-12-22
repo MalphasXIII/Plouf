@@ -26,7 +26,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::test {
+namespace plouf::test {
 
 class AneSum final {
 public:
@@ -157,4 +157,4 @@ template <class E, class F> std::string thrown(F &&run) {
   return "nothing thrown";
 }
 
-} // namespace splash::test
+} // namespace plouf::test

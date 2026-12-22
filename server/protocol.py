@@ -1,4 +1,4 @@
-"""The server's side of the Splash native protocol.
+"""The server's side of the Plouf native protocol.
 
 It encodes client frames and decodes engine events; ``runtime/engine/
 Protocol.*`` does the reverse. ``dev/tests/engine/protocol_golden.txt`` pins

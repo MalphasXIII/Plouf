@@ -3,7 +3,7 @@
 // (metal/abi/DenseAttention.h). Grid: {ceil(rows / 32), heads} of 128
 // threads, the query rows and threads of metal/abi/DenseAttention.h.
 // Queries and keys hold each head's D dimensions padded with zeros to DQ
-// (splash_dense_attention_padded). A threadgroup reads whole 128-key tiles
+// (plouf_dense_attention_padded). A threadgroup reads whole 128-key tiles
 // up to the one that holds the sequence's last key, and masks the keys past
 // it.
 //
@@ -35,16 +35,16 @@ kernel void dense_attention(
     uint2 group [[threadgroup_position_in_grid]],
     uint thread_index [[thread_index_in_threadgroup]])
 {
-    constexpr ushort M = SPLASH_DENSE_ATTENTION_ROWS,
-                     N = SPLASH_DENSE_ATTENTION_KEYS;
-    constexpr ushort DQ = splash_dense_attention_padded(D);
-    constexpr ushort Simdgroups = SPLASH_DENSE_ATTENTION_THREADS / 32;
+    constexpr ushort M = PLOUF_DENSE_ATTENTION_ROWS,
+                     N = PLOUF_DENSE_ATTENTION_KEYS;
+    constexpr ushort DQ = plouf_dense_attention_padded(D);
+    constexpr ushort Simdgroups = PLOUF_DENSE_ATTENTION_THREADS / 32;
     // Four lanes own one row, four consecutive keys of every 16, so the row
     // maximum and sum are two xor shuffles and scores and probabilities move
     // as vectors.
     constexpr ushort LanesPerRow = Simdgroups * 32 / M;
     constexpr ushort Runs = N / (LanesPerRow * 4);
-    static_assert(Simdgroups * 32 == SPLASH_DENSE_ATTENTION_THREADS &&
+    static_assert(Simdgroups * 32 == PLOUF_DENSE_ATTENTION_THREADS &&
                       LanesPerRow * M == Simdgroups * 32,
                   "whole simdgroups whose lanes own whole rows");
     static_assert(LanesPerRow == 4, "two xor shuffles reduce a row");

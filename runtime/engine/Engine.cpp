@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace splash::engine {
+namespace plouf::engine {
 namespace {
 
 // While a command is in flight the loop wakes at least this often to run the
@@ -2686,4 +2686,4 @@ Engine::Request &Engine::request(uint64_t id) {
   return found->second;
 }
 
-} // namespace splash::engine
+} // namespace plouf::engine

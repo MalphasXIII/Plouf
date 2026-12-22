@@ -3,7 +3,7 @@
 #include <new>
 #include <utility>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 constexpr uint64_t kAlignment = kv::SlotFormat::kReadAlignmentBytes;
@@ -44,4 +44,4 @@ std::optional<std::span<const std::byte>> readKvCopy(const KvCopy &copy, kv::Slo
   return readKvCopy(copy, range, buffer);
 }
 
-} // namespace splash::model
+} // namespace plouf::model

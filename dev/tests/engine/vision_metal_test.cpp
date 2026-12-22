@@ -19,7 +19,7 @@
 
 namespace {
 
-using namespace splash;
+using namespace plouf;
 using ops::DenseWeights;
 using ops::LayerNormWeights;
 using ops::VisionBlock;

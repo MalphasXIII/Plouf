@@ -10,11 +10,11 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from dev.tools import appcast, package_app
 
-RELEASES = "https://github.com/incoai/splash/releases"
+RELEASES = "https://github.com/MalphasXIII/Plouf/releases"
 APPCAST = """<?xml version="1.0" standalone="yes"?>
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
-        <title>Splash</title>
+        <title>Plouf</title>
 {items}
     </channel>
 </rss>
@@ -41,7 +41,7 @@ class AppcastTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.image = Path(temporary.name) / "Splash-1.5.0.dmg"
+        self.image = Path(temporary.name) / "Plouf-1.5.0.dmg"
         self.image.write_bytes(b"disk image" * 100)
         self.key = Ed25519PrivateKey.generate()
         patch = mock.patch.object(
@@ -59,7 +59,7 @@ class AppcastTests(unittest.TestCase):
             signed = base64.b64encode(key.sign(self.image.read_bytes())).decode()
             signature = f' sparkle:edSignature="{signed}"'
         right = {
-            "url": f"{RELEASES}/download/1.5.0/Splash-1.5.0.dmg",
+            "url": f"{RELEASES}/download/1.5.0/Plouf-1.5.0.dmg",
             "length": self.image.stat().st_size,
             "build": "1600",
             "short": "1.5.0",
@@ -92,7 +92,7 @@ class AppcastTests(unittest.TestCase):
 
     def test_an_appcast_must_offer_this_release_alone(self):
         for fields in (
-            {"url": f"{RELEASES}/download/1.4.9/Splash-1.5.0.dmg"},
+            {"url": f"{RELEASES}/download/1.4.9/Plouf-1.5.0.dmg"},
             {"length": 1},
             {"build": "1599"},
             {"short": "1.4.9"},
@@ -136,7 +136,7 @@ class AppcastTests(unittest.TestCase):
                 [argument.replace(str(folder), "FOLDER") for argument in command]
                 + sorted(path.name for path in folder.iterdir())
             )
-            self.assertEqual((folder / "Splash-1.5.0.md").read_text(), "Notes\n")
+            self.assertEqual((folder / "Plouf-1.5.0.md").read_text(), "Notes\n")
             self.assertTrue((folder / self.image.name).samefile(self.image))
             (folder / "appcast.xml").write_text("appcast")
             return subprocess.CompletedProcess(command, 0)
@@ -158,12 +158,17 @@ class AppcastTests(unittest.TestCase):
             "-o",
             "FOLDER/appcast.xml",
             "FOLDER",
-            "Splash-1.5.0.dmg",
-            "Splash-1.5.0.md",
+            "Plouf-1.5.0.dmg",
+            "Plouf-1.5.0.md",
         ]
         self.assertEqual(
             self.generate_command(None),
-            [f"{tool}/generate_appcast", "--account", "ai.inco.splash", *options],
+            [
+                f"{tool}/generate_appcast",
+                "--account",
+                "io.github.malphasxiii.plouf",
+                *options,
+            ],
         )
         self.assertEqual(
             self.generate_command(Path("/keys/release")),
@@ -183,7 +188,12 @@ class AppcastTests(unittest.TestCase):
             self.assertEqual(
                 run.call_args.args[0],
                 ["security", "find-generic-password"]
-                + ["-s", "https://sparkle-project.org", "-a", "ai.inco.splash"],
+                + [
+                    "-s",
+                    "https://sparkle-project.org",
+                    "-a",
+                    "io.github.malphasxiii.plouf",
+                ],
             )
 
 

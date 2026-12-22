@@ -49,36 +49,36 @@
 
 namespace {
 
-using splash::model::DFlashDraftLayout;
-using splash::model::FlintLayout;
-using splash::model::FlintWeights;
-using splash::model::Qwen4ExpLayout;
-using splash::model::Qwen4ExpWeights;
-using splash::model::ModelDescriptor;
-using splash::model::WeightFile;
-using splash::model::WeightFileRecord;
-using splash::model::QwenAttentionWeights;
-using splash::model::QwenGdnWeights;
-using splash::model::Qwen3_6MoeLayout;
-using splash::model::Qwen3_6MoeWeights;
-using splash::model::Qwen3_8Layout;
-using splash::model::Qwen3_8Weights;
-using splash::model::TargetSource;
-using splash::model::VisionSource;
-using splash::ops::VisionLayout;
-using splash::model::kWeightFileAlignment;
-using splash::model::loadModel;
-using splash::model::makeModelDescriptor;
-using splash::model::streamableWeights;
-using splash::model::weightManifestFingerprint;
-using splash::metal::BufferStorage;
-using splash::metal::MetalBackend;
-using splash::metal::MetalBuffer;
-using splash::test::SyntheticAccounting;
-using splash::test::SyntheticTensor;
-using splash::test::rejects;
-using splash::test::sharedBuffer;
-using splash::test::writeSyntheticModel;
+using plouf::model::DFlashDraftLayout;
+using plouf::model::FlintLayout;
+using plouf::model::FlintWeights;
+using plouf::model::Qwen4ExpLayout;
+using plouf::model::Qwen4ExpWeights;
+using plouf::model::ModelDescriptor;
+using plouf::model::WeightFile;
+using plouf::model::WeightFileRecord;
+using plouf::model::QwenAttentionWeights;
+using plouf::model::QwenGdnWeights;
+using plouf::model::Qwen3_6MoeLayout;
+using plouf::model::Qwen3_6MoeWeights;
+using plouf::model::Qwen3_8Layout;
+using plouf::model::Qwen3_8Weights;
+using plouf::model::TargetSource;
+using plouf::model::VisionSource;
+using plouf::ops::VisionLayout;
+using plouf::model::kWeightFileAlignment;
+using plouf::model::loadModel;
+using plouf::model::makeModelDescriptor;
+using plouf::model::streamableWeights;
+using plouf::model::weightManifestFingerprint;
+using plouf::metal::BufferStorage;
+using plouf::metal::MetalBackend;
+using plouf::metal::MetalBuffer;
+using plouf::test::SyntheticAccounting;
+using plouf::test::SyntheticTensor;
+using plouf::test::rejects;
+using plouf::test::sharedBuffer;
+using plouf::test::writeSyntheticModel;
 
 constexpr std::string_view kGgufImageMagic = "MDGG0001";
 
@@ -99,13 +99,13 @@ uint64_t writeWeightFile(const std::filesystem::path &path, std::string_view mag
     std::filesystem::create_directories(path.parent_path());
     const int descriptor = open(path.c_str(), O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0600);
     require(descriptor >= 0, "unable to create synthetic weight file");
-    const std::array<uint8_t, 16> header = splash::model::weightFileHeader(magic, layer, type);
+    const std::array<uint8_t, 16> header = plouf::model::weightFileHeader(magic, layer, type);
     uint64_t offset = header.size();
     for (uint64_t bytes : sections) {
         require(bytes > 0, "synthetic section is empty");
-        offset = splash::model::alignWeightOffset(offset) + bytes;
+        offset = plouf::model::alignWeightOffset(offset) + bytes;
     }
-    const uint64_t fileBytes = splash::model::alignWeightOffset(offset);
+    const uint64_t fileBytes = plouf::model::alignWeightOffset(offset);
     const bool written = pwrite(descriptor, header.data(), header.size(), 0) ==
                              static_cast<ssize_t>(header.size()) &&
                          fileBytes <= static_cast<uint64_t>(std::numeric_limits<off_t>::max()) &&
@@ -116,9 +116,9 @@ uint64_t writeWeightFile(const std::filesystem::path &path, std::string_view mag
 }
 
 // The image of the weight file at path, read as it is.
-splash::model::ImagePlan fileImage(const std::filesystem::path &path, std::string component,
+plouf::model::ImagePlan fileImage(const std::filesystem::path &path, std::string component,
                                    std::string_view magic, uint32_t layer, uint32_t type) {
-    auto source = std::make_shared<splash::model::WeightSource>(path);
+    auto source = std::make_shared<plouf::model::WeightSource>(path);
     return {std::move(component), std::string(magic), layer, type, source->bytes(),
             [source](std::span<uint8_t> destination, const MetalBuffer &) {
                 source->readData(0, destination);
@@ -127,12 +127,12 @@ splash::model::ImagePlan fileImage(const std::filesystem::path &path, std::strin
 }
 
 void testStartupCapabilities() {
-    using splash::model::ExecutionLimits;
+    using plouf::model::ExecutionLimits;
     require(ExecutionLimits::maximumBatchWidth == 64 &&
                 ExecutionLimits::prefillTokenBudget == 2048 &&
                 ExecutionLimits::draftQueryRows == 8 &&
                 ExecutionLimits::draftProposalTokens == 7 &&
-                ExecutionLimits::targetVerifyRows == 16 && splash::ops::kNarrowLaneRows == 8 &&
+                ExecutionLimits::targetVerifyRows == 16 && plouf::ops::kNarrowLaneRows == 8 &&
                 ExecutionLimits::draftContextTokens == 2048,
             "DFlash execution contract changed");
 }
@@ -149,7 +149,7 @@ public:
     TempDirectory() {
         std::string pattern =
             (std::filesystem::temp_directory_path() /
-             "splash-model-loading.XXXXXX").string();
+             "plouf-model-loading.XXXXXX").string();
         char *created = mkdtemp(pattern.data());
         if (!created) fail("unable to create temporary directory");
         path_ = created;
@@ -191,7 +191,7 @@ void testWeightImages(MetalBackend &backend, const std::filesystem::path &root) 
     const uint64_t baseline = backend.memoryStats().allocatedBytes;
     MetalBuffer retained;
     const auto readBack = [&] {
-        splash::metal::ComputeDispatch dispatch;
+        plouf::metal::ComputeDispatch dispatch;
         dispatch.pipelineName = "test_copy_u32";
         dispatch.buffers = {{0, retained}, {1, output}};
         dispatch.bytes = {{2, &elementCount, sizeof(elementCount)}};
@@ -202,7 +202,7 @@ void testWeightImages(MetalBackend &backend, const std::filesystem::path &root) 
         return std::memcmp(output.contents(), expected.data(), sizeof(expected)) == 0;
     };
     {
-        splash::model::WeightImages images(backend, "fixture");
+        plouf::model::WeightImages images(backend, "fixture");
         WeightFile file = images.load(
             fileImage(validPath, "test/valid.bin", "TEST0001", 7, 9));
         retained = file.section(sizeof(expected), "payload");
@@ -217,7 +217,7 @@ void testWeightImages(MetalBackend &backend, const std::filesystem::path &root) 
         require(!retained.contents() && backend.memoryStats().allocatedBytes == baseline,
                 "released image memory remains");
         rejects([&] { (void)readBack(); }, "binds released memory", "a command bound released image memory");
-        splash::test::restoreWeights(images);
+        plouf::test::restoreWeights(images);
         require(!images.released() && backend.memoryStats().allocatedBytes >= baseline + fileBytes && readBack(),
                 "GPU read of a restored image section was incorrect");
         images.release();
@@ -227,7 +227,7 @@ void testWeightImages(MetalBackend &backend, const std::filesystem::path &root) 
                     pwrite(descriptor, &edit, sizeof(edit), kWeightFileAlignment) == sizeof(edit),
                 "unable to write the loaded file");
         close(descriptor);
-        rejects([&] { splash::test::restoreWeights(images); }, "written while the model is loaded",
+        rejects([&] { plouf::test::restoreWeights(images); }, "written while the model is loaded",
                 "a restore read a file written since it was opened");
     }
     retained = MetalBuffer{};
@@ -236,7 +236,7 @@ void testWeightImages(MetalBackend &backend, const std::filesystem::path &root) 
 
     const auto load = [&](const std::filesystem::path &path, std::string_view magic, uint32_t layer,
                           uint32_t type) {
-        splash::model::WeightImages images(backend, "fixture");
+        plouf::model::WeightImages images(backend, "fixture");
         return images.load(fileImage(path, "test/" + path.filename().string(), magic, layer, type));
     };
     auto headerPath = root / "header.bin";
@@ -285,7 +285,7 @@ void testReservedImages(MetalBackend &backend, const std::filesystem::path &root
     constexpr uint32_t elementCount = kWeightFileAlignment / sizeof(uint32_t);
     std::array<uint32_t, elementCount> expected{};
     for (uint32_t i = 0; i < elementCount; ++i) expected[i] = i * 13 + 5;
-    constexpr uint64_t kDescriptorBytes = splash::model::GgufTensorDescriptor::kBytes;
+    constexpr uint64_t kDescriptorBytes = plouf::model::GgufTensorDescriptor::kBytes;
     const std::array<uint64_t, 2> sections{kDescriptorBytes, sizeof(expected)};
     const auto path = root / "reserved.bin";
     const uint64_t fileBytes = writeWeightFile(path, "TEST0001", 3, 4, sections);
@@ -299,17 +299,17 @@ void testReservedImages(MetalBackend &backend, const std::filesystem::path &root
                     static_cast<ssize_t>(sizeof(expected)),
             "unable to write the reserved image's sections");
     close(descriptor);
-    const std::array<uint8_t, 16> header = splash::model::weightFileHeader("TEST0001", 3, 4);
-    const auto planned = std::make_shared<const std::vector<splash::model::gguf::Fill>>(
-        std::vector<splash::model::gguf::Fill>{{0, {header.begin(), header.end()}},
+    const std::array<uint8_t, 16> header = plouf::model::weightFileHeader("TEST0001", 3, 4);
+    const auto planned = std::make_shared<const std::vector<plouf::model::gguf::Fill>>(
+        std::vector<plouf::model::gguf::Fill>{{0, {header.begin(), header.end()}},
                                                {kWeightFileAlignment, described}});
     const auto image = [&] {
-        splash::model::ImagePlan plan = fileImage(path, "test/reserved.bin", "TEST0001", 3, 4);
+        plouf::model::ImagePlan plan = fileImage(path, "test/reserved.bin", "TEST0001", 3, 4);
         plan.planned = planned;
         return plan;
     };
     const uint64_t baseline = backend.memoryStats().allocatedBytes;
-    splash::model::WeightImages images(backend, "fixture");
+    plouf::model::WeightImages images(backend, "fixture");
     images.release();
     WeightFile file = images.load(image());
     const std::span<const uint8_t> read = file.read(kDescriptorBytes, "descriptor");
@@ -321,10 +321,10 @@ void testReservedImages(MetalBackend &backend, const std::filesystem::path &root
             "an image loaded while released was not reserved, or its file did not read its plan's bytes");
     rejects([&] { (void)images.load(fileImage(path, "test/unplanned.bin", "TEST0001", 3, 4)); },
             "weight image is not host visible", "an image without the bytes its readers parse was read without memory");
-    require(!images.restore(splash::test::admitAll) && images.released(), "the restore did not start");
+    require(!images.restore(plouf::test::admitAll) && images.released(), "the restore did not start");
     rejects([&] { (void)images.load(image()); }, "while a restore is under way",
             "an image loaded while a restore was under way");
-    splash::test::restoreWeights(images);
+    plouf::test::restoreWeights(images);
     require(!images.released() && backend.memoryStats().allocatedBytes >= baseline + fileBytes &&
                 payload.contents() &&
                 std::memcmp(payload.contents(), expected.data(), sizeof(expected)) == 0,
@@ -339,7 +339,7 @@ void testReservedImages(MetalBackend &backend, const std::filesystem::path &root
 void testRestoreAdmission(MetalBackend &backend, const std::filesystem::path &root) {
     const uint64_t baseline = backend.memoryStats().allocatedBytes;
     bool writerRefused = false;
-    splash::model::WeightImages images(backend, "fixture");
+    plouf::model::WeightImages images(backend, "fixture");
     for (uint32_t index = 0; index < 2; ++index) {
         const std::array<uint64_t, 1> sections{kWeightFileAlignment};
         const auto path = root / ("restore-" + std::to_string(index) + ".bin");
@@ -351,12 +351,12 @@ void testRestoreAdmission(MetalBackend &backend, const std::filesystem::path &ro
                         static_cast<ssize_t>(payload.size()),
                 "unable to write a restore payload");
         close(descriptor);
-        splash::model::ImagePlan image =
+        plouf::model::ImagePlan image =
             fileImage(path, "test/" + path.filename().string(), "TEST0001", index, 9);
         image.write = [&writerRefused, write = std::move(image.write)](std::span<uint8_t> bytes,
                                                                        const MetalBuffer &buffer) {
             if (writerRefused)
-                throw splash::metal::MetalAllocationError("writer refused memory");
+                throw plouf::metal::MetalAllocationError("writer refused memory");
             write(bytes, buffer);
         };
         WeightFile file = images.load(std::move(image));
@@ -373,7 +373,7 @@ void testRestoreAdmission(MetalBackend &backend, const std::filesystem::path &ro
 
     images.release();
     require(holdsNone(), "released images hold memory");
-    require(!images.restore(splash::test::admitAll) && !images.contents()[0].bytes.empty() &&
+    require(!images.restore(plouf::test::admitAll) && !images.contents()[0].bytes.empty() &&
                 images.contents()[1].bytes.empty(),
             "a restore did not write back the first image alone");
     const uint64_t firstBack = backend.memoryStats().allocatedBytes;
@@ -381,21 +381,21 @@ void testRestoreAdmission(MetalBackend &backend, const std::filesystem::path &ro
         return images.released() && !images.contents()[0].bytes.empty() &&
                images.contents()[1].bytes.empty() && backend.memoryStats().allocatedBytes == firstBack;
     };
-    const splash::metal::AllocationAdmission refuse = [](uint64_t, const std::function<void()> &) {
-        return splash::metal::AllocationResult{splash::metal::AllocationFailure::HostPressure};
+    const plouf::metal::AllocationAdmission refuse = [](uint64_t, const std::function<void()> &) {
+        return plouf::metal::AllocationResult{plouf::metal::AllocationFailure::HostPressure};
     };
-    splash::test::awaitWritten(images);
+    plouf::test::awaitWritten(images);
     rejects([&] { static_cast<void>(images.restore(refuse)); }, "host memory reserve protected",
             "an image admission refused was restored");
     require(keepsTheFirst(), "an image admission refused holds memory, or the image before it went");
     writerRefused = true;
-    rejects([&] { splash::test::restoreWeights(images); }, "writer refused memory",
+    rejects([&] { plouf::test::restoreWeights(images); }, "writer refused memory",
             "an image whose writer was refused memory was restored");
     require(keepsTheFirst(), "an image whose writer was refused memory holds its own, or the image before it went");
     writerRefused = false;
     images.release();
     require(holdsNone(), "a release during a restore kept an image it wrote back");
-    splash::test::restoreWeights(images);
+    plouf::test::restoreWeights(images);
     for (size_t index = 0; index < loaded.size(); ++index) {
         const auto restored = images.contents()[index].bytes;
         require(std::equal(restored.begin(), restored.end(), loaded[index].begin(), loaded[index].end()),
@@ -431,8 +431,8 @@ void testRestoreWritesEachImageOnItsThread(MetalBackend &backend, const std::fil
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         return flag.load();
     };
-    splash::model::WeightImages images(backend, "fixture");
-    splash::model::ImagePlan image = fileImage(path, "test/threaded.bin", "TEST0001", 0, 9);
+    plouf::model::WeightImages images(backend, "fixture");
+    plouf::model::ImagePlan image = fileImage(path, "test/threaded.bin", "TEST0001", 0, 9);
     image.write = [&, write = std::move(image.write)](std::span<uint8_t> bytes, const MetalBuffer &buffer) {
         if (hold) {
             static_cast<void>(await(go));
@@ -458,32 +458,32 @@ void testRestoreWritesEachImageOnItsThread(MetalBackend &backend, const std::fil
 
     images.release();
     hold = true;
-    const bool restoredAtOnce = images.restore(splash::test::admitAll);
+    const bool restoredAtOnce = images.restore(plouf::test::admitAll);
     returned = true;
     require(!restoredAtOnce && images.writing() && images.released(),
             "restore() waited for the image's write, or did not report it under way");
-    rejects([&] { static_cast<void>(images.restore(splash::test::admitAll)); },
+    rejects([&] { static_cast<void>(images.restore(plouf::test::admitAll)); },
             "while an image is being written", "a restore went on while an image was written");
     go = true;
     require(await(writtenSeen) && returnedFirst && writtenCalls == 1 && writtenAfterEnd && writtenOnItsThread,
             "the write did not run after restore() returned, or did not call the notifier on its thread once over");
-    require(images.restore(splash::test::admitAll) && !images.released() &&
+    require(images.restore(plouf::test::admitAll) && !images.released() &&
                 std::ranges::equal(images.contents()[0].bytes, loaded) && writtenCalls == 1,
             "the restore after the write did not end with the image as it was loaded");
 
     hold = false;
     fail = true;
     images.release();
-    require(!images.restore(splash::test::admitAll), "a restore wrote its image before it returned");
-    splash::test::awaitWritten(images);
-    rejects([&] { static_cast<void>(images.restore(splash::test::admitAll)); }, "the writer failed",
+    require(!images.restore(plouf::test::admitAll), "a restore wrote its image before it returned");
+    plouf::test::awaitWritten(images);
+    rejects([&] { static_cast<void>(images.restore(plouf::test::admitAll)); }, "the writer failed",
             "a writer's failure did not come from the restore after it");
     fail = false;
 
     images.release();
     hold = true;
     go = false;
-    require(!images.restore(splash::test::admitAll) && images.writing(), "the image was not being written");
+    require(!images.restore(plouf::test::admitAll) && images.writing(), "the image was not being written");
     std::thread opener([&] {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         go = true;
@@ -497,8 +497,8 @@ void testRestoreWritesEachImageOnItsThread(MetalBackend &backend, const std::fil
 
 // One tensor of a GGUF image: its descriptor, then its sections.
 std::filesystem::path writeGgufTensor(const std::filesystem::path &path,
-                                      const splash::model::GgufTensorDescriptor &tensor) {
-    std::vector<uint64_t> sections{splash::model::GgufTensorDescriptor::kBytes};
+                                      const plouf::model::GgufTensorDescriptor &tensor) {
+    std::vector<uint64_t> sections{plouf::model::GgufTensorDescriptor::kBytes};
     for (uint64_t bytes : {tensor.plane0Bytes, tensor.plane1Bytes, tensor.metaTotalBytes})
         if (bytes) sections.push_back(bytes);
     writeWeightFile(path, kGgufImageMagic, 0, 0, sections);
@@ -521,7 +521,7 @@ void testGgufImageLayout(MetalBackend &backend, const std::filesystem::path &roo
     constexpr uint32_t rows = 256, columns = 256;
     // Q8_0 planes and native rows as the planner lays them out.
     const QuantFormat &q80 = kQuantFormats[GGUF_FMT_Q80];
-    const splash::model::GgufPlaneBytes planes = splash::model::ggufPlaneBytes(q80, rows, columns);
+    const plouf::model::GgufPlaneBytes planes = plouf::model::ggufPlaneBytes(q80, rows, columns);
     const auto projection = writeGgufTensor(root / "projection.bin",
                                             {.type = q80.ggml_type,
                                              .outputSize = rows,
@@ -537,8 +537,8 @@ void testGgufImageLayout(MetalBackend &backend, const std::filesystem::path &roo
                                            {.type = q80.ggml_type,
                                             .outputSize = rows,
                                             .inputSize = columns,
-                                            .plane0Bytes = rows * splash::model::ggufRowBytes(q80, columns)});
-    splash::model::WeightImages images(backend, "fixture");
+                                            .plane0Bytes = rows * plouf::model::ggufRowBytes(q80, columns)});
+    plouf::model::WeightImages images(backend, "fixture");
     const auto loaded = [&](const std::filesystem::path &path) {
         return images.load(
             fileImage(path, "test/" + path.filename().string(), kGgufImageMagic, 0, 0));
@@ -547,7 +547,7 @@ void testGgufImageLayout(MetalBackend &backend, const std::filesystem::path &roo
         // finish() proves the reader took exactly the descriptor, plane0 and
         // meta sections; the segment's format comes from the descriptor.
         WeightFile file = loaded(projection);
-        const auto read = splash::model::readBlockProjection(file, rows, columns, "projection");
+        const auto read = plouf::model::readBlockProjection(file, rows, columns, "projection");
         file.finish();
         const auto &segment = read.blocks().segments.at(0);
         require(segment.formatId == GGUF_FMT_Q80 && !segment.plane1, "GGUF projection did not read a Q8_0 segment");
@@ -556,14 +556,14 @@ void testGgufImageLayout(MetalBackend &backend, const std::filesystem::path &roo
         rejects(
             [&] {
                 WeightFile file = loaded(projection);
-                (void)splash::model::readBlockProjection(file, output, input, "projection");
+                (void)plouf::model::readBlockProjection(file, output, input, "projection");
             },
             "GGUF tensor does not match the layout",
             "GGUF projection of other sizes than the layout's was accepted");
         rejects(
             [&] {
                 WeightFile file = loaded(embedding);
-                (void)splash::model::readBlockEmbedding(file, output, input, "embedding");
+                (void)plouf::model::readBlockEmbedding(file, output, input, "embedding");
             },
             "GGUF embedding does not match the layout",
             "GGUF embedding of other sizes than the layout's was accepted");
@@ -572,7 +572,7 @@ void testGgufImageLayout(MetalBackend &backend, const std::filesystem::path &roo
     // a projection refuses them, and the router refuses planes.
     {
         WeightFile file = loaded(embedding);
-        const splash::ops::QuantizedSegment router = splash::model::readFloatSegment(file, "router");
+        const plouf::ops::QuantizedSegment router = plouf::model::readFloatSegment(file, "router");
         file.finish();
         require(router.isFloat() && router.quantizedRows() && router.formatId == GGUF_FMT_Q80 &&
                     router.outputSize == rows && router.inputSize == columns,
@@ -581,43 +581,43 @@ void testGgufImageLayout(MetalBackend &backend, const std::filesystem::path &roo
     rejects(
         [&] {
             WeightFile file = loaded(embedding);
-            (void)splash::model::readBlockProjection(file, rows, columns, "projection");
+            (void)plouf::model::readBlockProjection(file, rows, columns, "projection");
         },
         "GGUF section sizes are inconsistent", "GGUF native rows were read as a projection");
     rejects(
         [&] {
             WeightFile file = loaded(projection);
-            (void)splash::model::readFloatSegment(file, "router");
+            (void)plouf::model::readFloatSegment(file, "router");
         },
         "GGUF rows are inconsistent", "GGUF planes were read as a float segment");
     // A GGUF's F16 and BF16 token rows read as their formats' rows as stored.
-    for (const auto &[type, format] : {std::pair{splash::model::ggml::kF16, GGUF_FMT_F16},
-                                       std::pair{splash::model::ggml::kBF16, GGUF_FMT_BF16}})
+    for (const auto &[type, format] : {std::pair{plouf::model::ggml::kF16, GGUF_FMT_F16},
+                                       std::pair{plouf::model::ggml::kBF16, GGUF_FMT_BF16}})
         for (const uint32_t width : {columns, 160u}) {
             WeightFile file = loaded(writeGgufTensor(
                 root / ("embedding-" + std::to_string(type) + "-" + std::to_string(width) + ".bin"),
                 {.type = type, .outputSize = rows, .inputSize = width, .plane0Bytes = uint64_t{rows} * width * 2}));
-            const auto table = splash::model::readBlockEmbedding(file, rows, width, "embedding");
+            const auto table = plouf::model::readBlockEmbedding(file, rows, width, "embedding");
             file.finish();
             require(table.rows().formatId == format,
                     "GGUF 16-bit embedding did not read as its format's rows at " + std::to_string(width) + " values");
         }
     WeightFile file = loaded(embedding);
-    const auto table = splash::model::readBlockEmbedding(file, rows, columns, "embedding");
+    const auto table = plouf::model::readBlockEmbedding(file, rows, columns, "embedding");
     file.finish();
     constexpr uint32_t gathered = 8;
     const MetalBuffer tokens = sharedBuffer(backend, gathered * sizeof(uint32_t));
     const MetalBuffer output =
-        sharedBuffer(backend, uint64_t{gathered} * columns * splash::model::kBFloat16Bytes);
-    splash::metal::CommandGraph graph;
-    splash::ops::Embedding::add(graph, tokens, table, output, gathered);
+        sharedBuffer(backend, uint64_t{gathered} * columns * plouf::model::kBFloat16Bytes);
+    plouf::metal::CommandGraph graph;
+    plouf::ops::Embedding::add(graph, tokens, table, output, gathered);
     for (const auto &[tokenBytes, outputBytes, refusal] :
          {std::tuple{tokens.sizeBytes() - sizeof(uint32_t), output.sizeBytes(), "embedding token buffer holds"},
-          std::tuple{tokens.sizeBytes(), output.sizeBytes() - splash::model::kBFloat16Bytes,
+          std::tuple{tokens.sizeBytes(), output.sizeBytes() - plouf::model::kBFloat16Bytes,
                      "embedding output buffer holds"}})
         rejects(
             [&] {
-                splash::ops::Embedding::add(graph, backend.view(tokens, 0, tokenBytes), table,
+                plouf::ops::Embedding::add(graph, backend.view(tokens, 0, tokenBytes), table,
                                             backend.view(output, 0, outputBytes), gathered);
             },
             refusal, "token gather past its buffers was accepted");
@@ -646,7 +646,7 @@ template <class Layout = Qwen3_8Layout> Layout syntheticTarget() {
     target.attentionHeadDimension = 64;
     target.packedFullWidth = 1024;
     // The dense FFN, or each expert and the shared expert, 256 wide.
-    if (target.ffnKind == splash::model::QwenFfnKind::SparseMoe)
+    if (target.ffnKind == plouf::model::QwenFfnKind::SparseMoe)
         target.expertIntermediateSize = 256;
     else
         target.intermediateSize = 256;
@@ -800,10 +800,10 @@ void testSyntheticModel(MetalBackend &backend,
                         declaredBytes(model.draft.files) - declaredBytes(model.vision.files),
                 "released weights remain in backend accounting");
         // They come back an image at a time, in load order.
-        require(!model.images->restore(splash::test::admitAll) &&
+        require(!model.images->restore(plouf::test::admitAll) &&
                     !model.images->contents()[0].bytes.empty() && model.images->contents()[1].bytes.empty(),
                 "a restore wrote back other than the next image");
-        splash::test::restoreWeights(*model.images);
+        plouf::test::restoreWeights(*model.images);
         const auto restored = model.images->contents();
         require(restored.size() == loaded.size() &&
                     std::equal(restored.begin(), restored.end(), loaded.begin(),
@@ -825,7 +825,7 @@ void testSyntheticModel(MetalBackend &backend,
 }  // namespace
 
 // The format of each of a projection's segments, in order.
-std::vector<uint32_t> segmentFormats(const splash::ops::Projection &projection) {
+std::vector<uint32_t> segmentFormats(const plouf::ops::Projection &projection) {
     std::vector<uint32_t> result;
     for (const auto &segment : projection.blocks().segments) result.push_back(segment.formatId);
     return result;
@@ -838,8 +838,8 @@ template <class Layout>
 ModelDescriptor writeBlockModel(const std::filesystem::path &root, const Layout &target,
                                 const std::vector<SyntheticTensor> &tensors) {
     const DFlashDraftLayout draft = syntheticDraft(target);
-    splash::test::writeSyntheticShard(root / "target" / "model.safetensors", tensors);
-    splash::test::writeSyntheticShard(root / "draft" / "model.safetensors", splash::test::draftTensors(draft));
+    plouf::test::writeSyntheticShard(root / "target" / "model.safetensors", tensors);
+    plouf::test::writeSyntheticShard(root / "draft" / "model.safetensors", plouf::test::draftTensors(draft));
     ModelDescriptor descriptor = makeModelDescriptor("Qwen block loader", target, draft, syntheticVision(),
                                                      TargetSource::Safetensors, VisionSource::None);
     descriptor.sourceIdentity = "sources";
@@ -871,17 +871,17 @@ void testSyntheticBlockModel(MetalBackend &backend, const std::filesystem::path 
         return quant_affine_format_of(bits, group);
     };
     const ModelDescriptor descriptor =
-        writeBlockModel(root, target, splash::test::mlxTargetTensors(target, bitsAndGroup));
-    const uint64_t planned = splash::model::streamableWeights(root, descriptor, {}).loadedBytes;
+        writeBlockModel(root, target, plouf::test::mlxTargetTensors(target, bitsAndGroup));
+    const uint64_t planned = plouf::model::streamableWeights(root, descriptor, {}).loadedBytes;
     auto model = loadModel(backend, root, descriptor);
     const auto &weights = std::get<Qwen3_8Weights>(model.target);
     const auto &gdn = std::get<QwenGdnWeights>(weights.layers[0].mixer);
     require(segmentFormats(gdn.inputProjection) ==
                 std::vector<uint32_t>{format("in_proj_qkv"), format("in_proj_z"),
-                                      splash::ops::QuantizedSegment::kFloat32} &&
+                                      plouf::ops::QuantizedSegment::kFloat32} &&
                 segmentFormats(gdn.outputProjection) == std::vector<uint32_t>{format("out_proj")},
             "a block GDN did not keep its modules' formats and F32 alpha/beta");
-    require(gdn.outputHeadOrder == splash::ops::GdnHeadOrder::Grouped && !weights.layers[0].inputNorm.float32,
+    require(gdn.outputHeadOrder == plouf::ops::GdnHeadOrder::Grouped && !weights.layers[0].inputNorm.float32,
             "an MLX block target did not keep its grouped value heads and bf16 norms");
     const auto &attention = std::get<QwenAttentionWeights>(weights.layers[3].mixer);
     require(segmentFormats(attention.inputProjection) ==
@@ -897,10 +897,10 @@ void testSyntheticBlockModel(MetalBackend &backend, const std::filesystem::path 
     require(declaredBytes(weights.files) + declaredBytes(model.draft.files) == planned,
             "streamableWeights is not what an MLX block target loads");
 
-    std::vector<splash::test::SyntheticTensor> raw = splash::test::mlxTargetTensors(target, bitsAndGroup);
-    for (splash::test::SyntheticTensor &tensor : raw)
+    std::vector<plouf::test::SyntheticTensor> raw = plouf::test::mlxTargetTensors(target, bitsAndGroup);
+    for (plouf::test::SyntheticTensor &tensor : raw)
         if (tensor.name.ends_with("conv1d.weight")) tensor.shape = {tensor.shape[0], 1, tensor.shape[1]};
-    splash::test::writeSyntheticShard(root / "target" / "model.safetensors", raw);
+    plouf::test::writeSyntheticShard(root / "target" / "model.safetensors", raw);
     {
         const auto rawModel = loadModel(backend, root, descriptor);
         const MetalBuffer &loaded = std::get<QwenGdnWeights>(
@@ -916,12 +916,12 @@ void testSyntheticBlockModel(MetalBackend &backend, const std::filesystem::path 
     // stored 1 below their multipliers and load as their F32 1 + w; nearer the
     // mean, even 0.3 from it, as the multipliers stored.
     const auto qkNorms = [&](uint16_t value) {
-        std::vector<splash::test::SyntheticTensor> tensors = splash::test::mlxTargetTensors(target, bitsAndGroup);
-        for (splash::test::SyntheticTensor &tensor : tensors)
+        std::vector<plouf::test::SyntheticTensor> tensors = plouf::test::mlxTargetTensors(target, bitsAndGroup);
+        for (plouf::test::SyntheticTensor &tensor : tensors)
             if (tensor.name.ends_with("q_norm.weight") || tensor.name.ends_with("k_norm.weight"))
                 for (uint64_t at = 0; at < tensor.data.size(); at += 2)
                     tensor.data[at] = value & 0xFF, tensor.data[at + 1] = value >> 8;
-        splash::test::writeSyntheticShard(root / "target" / "model.safetensors", tensors);
+        plouf::test::writeSyntheticShard(root / "target" / "model.safetensors", tensors);
     };
     qkNorms(0x3F00); // 0.5
     require(std::get<Qwen3_8Weights>(loadModel(backend, root, descriptor).target).layers[0].inputNorm.float32,
@@ -934,8 +934,8 @@ void testSyntheticBlockModel(MetalBackend &backend, const std::filesystem::path 
     // (none for zeros), without scales and biases.
     const auto unquantized = [&](const std::string &module, const std::string &dtype = "BF16",
                                  const std::vector<uint16_t> &bits = {}) {
-        std::vector<splash::test::SyntheticTensor> tensors;
-        for (splash::test::SyntheticTensor &tensor : splash::test::mlxTargetTensors(target, bitsAndGroup))
+        std::vector<plouf::test::SyntheticTensor> tensors;
+        for (plouf::test::SyntheticTensor &tensor : plouf::test::mlxTargetTensors(target, bitsAndGroup))
             if (tensor.name == module + ".weight") {
                 std::vector<uint8_t> data(bits.size() * 2);
                 std::memcpy(data.data(), bits.data(), data.size());
@@ -943,19 +943,19 @@ void testSyntheticBlockModel(MetalBackend &backend, const std::filesystem::path 
             } else if (tensor.name != module + ".scales" && tensor.name != module + ".biases") {
                 tensors.push_back(std::move(tensor));
             }
-        splash::test::writeSyntheticShard(root / "target" / "model.safetensors", tensors);
+        plouf::test::writeSyntheticShard(root / "target" / "model.safetensors", tensors);
     };
     // A head of random values, BF16 then F16, loads under auto as Q8_0, its planned rows those
     // gguf_reference::quantizeQ8_0 writes from the values, and under original in its own format, its planned
     // rows its values as stored.
     std::mt19937 rng(11);
     std::normal_distribution<float> weight(0.0f, 0.02f);
-    using splash::model::gguf::Float16Weights;
+    using plouf::model::gguf::Float16Weights;
     for (const bool float16 : {false, true}) {
         std::vector<uint16_t> bits(uint64_t{target.vocabularySize} * target.hiddenSize);
         std::vector<float> values(bits.size());
         for (size_t i = 0; i < bits.size(); ++i) {
-            bits[i] = float16 ? gguf_reference::f2h(weight(rng)) : splash::test::floatToBf16(weight(rng));
+            bits[i] = float16 ? gguf_reference::f2h(weight(rng)) : plouf::test::floatToBf16(weight(rng));
             values[i] = float16 ? gguf_reference::h2f(bits[i]) : gguf_reference::bf2f(bits[i]);
         }
         unquantized("language_model.lm_head", float16 ? "F16" : "BF16", bits);
@@ -968,13 +968,13 @@ void testSyntheticBlockModel(MetalBackend &backend, const std::filesystem::path 
                                        loadModel(backend, root, descriptor, {.weights = weights}).target)
                                        .logitsProjection) == std::vector<uint32_t>{format},
                     name + " did not load in " + kQuantFormats[format].name);
-            const splash::model::SafetensorsCheckpoint checkpoint(root / "target");
-            const std::vector<splash::model::gguf::Image> images = splash::model::safetensors::planImages(
-                checkpoint, target, splash::model::safetensors::normStorage(checkpoint, target), {.weights = weights});
-            const splash::model::gguf::Repack &head = images[target.layers].repacks.front();
+            const plouf::model::SafetensorsCheckpoint checkpoint(root / "target");
+            const std::vector<plouf::model::gguf::Image> images = plouf::model::safetensors::planImages(
+                checkpoint, target, plouf::model::safetensors::normStorage(checkpoint, target), {.weights = weights});
+            const plouf::model::gguf::Repack &head = images[target.layers].repacks.front();
             std::vector<uint8_t> rows(uint64_t{target.vocabularySize} *
-                                      splash::model::ggufRowBytes(kQuantFormats[format], target.hiddenSize));
-            splash::model::readRepackRows(head, 0, target.vocabularySize, rows.data());
+                                      plouf::model::ggufRowBytes(kQuantFormats[format], target.hiddenSize));
+            plouf::model::readRepackRows(head, 0, target.vocabularySize, rows.data());
             const std::vector<uint8_t> stored(reinterpret_cast<const uint8_t *>(bits.data()),
                                               reinterpret_cast<const uint8_t *>(bits.data() + bits.size()));
             require(head.format == format && rows == (q8 ? gguf_reference::quantizeQ8_0(values) : stored),
@@ -983,11 +983,11 @@ void testSyntheticBlockModel(MetalBackend &backend, const std::filesystem::path 
         }
     }
     // A module the checkpoint lacks altogether is missing, not unquantized.
-    std::vector<splash::test::SyntheticTensor> lacking;
-    for (splash::test::SyntheticTensor &tensor : splash::test::mlxTargetTensors(target, bitsAndGroup))
+    std::vector<plouf::test::SyntheticTensor> lacking;
+    for (plouf::test::SyntheticTensor &tensor : plouf::test::mlxTargetTensors(target, bitsAndGroup))
         if (!tensor.name.starts_with("language_model.lm_head."))
             lacking.push_back(std::move(tensor));
-    splash::test::writeSyntheticShard(root / "target" / "model.safetensors", lacking);
+    plouf::test::writeSyntheticShard(root / "target" / "model.safetensors", lacking);
     rejects([&] { static_cast<void>(loadModel(backend, root, descriptor)); },
             "missing source tensor: language_model.lm_head.weight",
             "a checkpoint without language_model.lm_head was accepted");
@@ -998,8 +998,8 @@ void testSyntheticBlockModel(MetalBackend &backend, const std::filesystem::path 
 }
 
 // The name of a convention of NVFP4 and FP8 checkpoints.
-std::string checkpointName(splash::test::FloatCheckpoint checkpoint) {
-    return checkpoint == splash::test::FloatCheckpoint::ModelOptimizer ? "Model Optimizer" : "compressed-tensors";
+std::string checkpointName(plouf::test::FloatCheckpoint checkpoint) {
+    return checkpoint == plouf::test::FloatCheckpoint::ModelOptimizer ? "Model Optimizer" : "compressed-tensors";
 }
 
 // A target of transformers names in NVFP4 and FP8, as Model Optimizer or
@@ -1009,7 +1009,7 @@ std::string checkpointName(splash::test::FloatCheckpoint checkpoint) {
 // as its w, the bf16 token table as its bf16 rows, and streamableWeights plans
 // the bytes it loads.
 void testSyntheticFloatModel(MetalBackend &backend, const std::filesystem::path &root,
-                             splash::test::FloatCheckpoint checkpoint) {
+                             plouf::test::FloatCheckpoint checkpoint) {
     const Qwen3_8Layout target = syntheticTarget();
     const std::string name = checkpointName(checkpoint);
     // FP8 for the output projections and the head, as NVIDIA's and unsloth's
@@ -1019,15 +1019,15 @@ void testSyntheticFloatModel(MetalBackend &backend, const std::filesystem::path 
                                                                                                  : GGUF_FMT_NVFP4;
     };
     const ModelDescriptor descriptor =
-        writeBlockModel(root, target, splash::test::floatTargetTensors(target, format, checkpoint));
-    const uint64_t planned = splash::model::streamableWeights(root, descriptor, {}).loadedBytes;
+        writeBlockModel(root, target, plouf::test::floatTargetTensors(target, format, checkpoint));
+    const uint64_t planned = plouf::model::streamableWeights(root, descriptor, {}).loadedBytes;
     auto model = loadModel(backend, root, descriptor);
     const auto &weights = std::get<Qwen3_8Weights>(model.target);
     const auto &gdn = std::get<QwenGdnWeights>(weights.layers[0].mixer);
     const auto &attention = std::get<QwenAttentionWeights>(weights.layers[3].mixer);
     const std::vector<uint32_t> nvfp4{GGUF_FMT_NVFP4}, fp8{GGUF_FMT_FP8};
     require(segmentFormats(gdn.inputProjection) ==
-                    std::vector<uint32_t>{GGUF_FMT_NVFP4, GGUF_FMT_NVFP4, splash::ops::QuantizedSegment::kFloat32} &&
+                    std::vector<uint32_t>{GGUF_FMT_NVFP4, GGUF_FMT_NVFP4, plouf::ops::QuantizedSegment::kFloat32} &&
                 segmentFormats(gdn.outputProjection) == fp8 &&
                 segmentFormats(attention.inputProjection) ==
                     std::vector<uint32_t>{GGUF_FMT_NVFP4, GGUF_FMT_NVFP4, GGUF_FMT_NVFP4} &&
@@ -1040,7 +1040,7 @@ void testSyntheticFloatModel(MetalBackend &backend, const std::filesystem::path 
             "a " + name + " target did not keep its modules' formats and its bf16 token table");
     // Every stored norm weight is zero, but the q and k norms' 0.5: 1 + w is 1
     // (1.5), the gated norm's w 0.
-    const auto first = [](const splash::ops::NormWeights &norm) {
+    const auto first = [](const plouf::ops::NormWeights &norm) {
         return norm.float32 ? static_cast<const float *>(norm.buffer.contents())[0] : -1.0f;
     };
     require(first(weights.layers[0].inputNorm) == 1.0f && first(weights.layers[0].postAttentionNorm) == 1.0f &&
@@ -1050,17 +1050,17 @@ void testSyntheticFloatModel(MetalBackend &backend, const std::filesystem::path 
     // The tensor scale g each convention stores: Model Optimizer's NVFP4
     // weight_scale_2 and FP8 weight_scale, g of the tensor; compressed-tensors'
     // weight_global_scale, 1 / g, and its bf16 FP8 weight_scale, each row's g.
-    const splash::model::SafetensorsCheckpoint safetensors(root / "target");
-    const std::vector<splash::model::gguf::Image> images = splash::model::safetensors::planImages(safetensors, target, splash::model::safetensors::normStorage(safetensors, target));
+    const plouf::model::SafetensorsCheckpoint safetensors(root / "target");
+    const std::vector<plouf::model::gguf::Image> images = plouf::model::safetensors::planImages(safetensors, target, plouf::model::safetensors::normStorage(safetensors, target));
     const auto rowsOf = [&](const std::string &module) {
-        for (const splash::model::gguf::Image &image : images)
-            for (const splash::model::gguf::Repack &repack : image.repacks)
-                for (const splash::model::gguf::TensorRows &rows : repack.sources)
+        for (const plouf::model::gguf::Image &image : images)
+            for (const plouf::model::gguf::Repack &repack : image.repacks)
+                for (const plouf::model::gguf::TensorRows &rows : repack.sources)
                     if (rows.name == module) return rows;
         throw std::runtime_error("no planned rows of " + module);
     };
-    const bool compressed = checkpoint == splash::test::FloatCheckpoint::CompressedTensors;
-    const splash::model::gguf::TensorRows nvfp4Rows = rowsOf("model.language_model.layers.1.mlp.gate_proj"),
+    const bool compressed = checkpoint == plouf::test::FloatCheckpoint::CompressedTensors;
+    const plouf::model::gguf::TensorRows nvfp4Rows = rowsOf("model.language_model.layers.1.mlp.gate_proj"),
                                           fp8Rows = rowsOf("lm_head");
     const auto &g4 = nvfp4Rows.scale, &g8 = fp8Rows.scale;
     require(g4.rowsPerValue == nvfp4Rows.rows && !g4.bfloat16 && g4.reciprocal == compressed &&
@@ -1070,13 +1070,13 @@ void testSyntheticFloatModel(MetalBackend &backend, const std::filesystem::path 
             "streamableWeights is not what a " + name + " target loads");
     // Under transformers' names too, the q and k norms tell the storage: at
     // 1.5, near Qwen3.8-27B's mean, the norms load as the multipliers stored.
-    std::vector<splash::test::SyntheticTensor> multipliers = splash::test::floatTargetTensors(target, format, checkpoint);
-    for (splash::test::SyntheticTensor &tensor : multipliers)
+    std::vector<plouf::test::SyntheticTensor> multipliers = plouf::test::floatTargetTensors(target, format, checkpoint);
+    for (plouf::test::SyntheticTensor &tensor : multipliers)
         if (tensor.name.ends_with("q_norm.weight") || tensor.name.ends_with("k_norm.weight")) {
             tensor.data.resize(tensor.shape.front() * 2);
             for (uint64_t at = 0; at < tensor.data.size(); at += 2) tensor.data[at] = 0xC0, tensor.data[at + 1] = 0x3F;
         }
-    splash::test::writeSyntheticShard(root / "target" / "model.safetensors", multipliers);
+    plouf::test::writeSyntheticShard(root / "target" / "model.safetensors", multipliers);
     require(!std::get<Qwen3_8Weights>(loadModel(backend, root, descriptor).target).layers[0].inputNorm.float32,
             "a " + name + " target whose q and k norms are multipliers did not load its norms as stored");
 }
@@ -1087,30 +1087,30 @@ void testSyntheticFloatModel(MetalBackend &backend, const std::filesystem::path 
 // the shared expert in its own, the bf16 router as its BF16 rows and the
 // shared-expert gate as F32, and streamableWeights plans the bytes it loads.
 void testSyntheticFloatMoeModel(MetalBackend &backend, const std::filesystem::path &root,
-                                splash::test::FloatCheckpoint checkpoint) {
+                                plouf::test::FloatCheckpoint checkpoint) {
     const auto target = syntheticTarget<Qwen3_6MoeLayout>();
     const std::string name = checkpointName(checkpoint);
     const auto format = [](const std::string &module) -> uint32_t {
         return module.find(".shared_expert.") != std::string::npos ? GGUF_FMT_FP8 : GGUF_FMT_NVFP4;
     };
     const ModelDescriptor descriptor =
-        writeBlockModel(root, target, splash::test::floatTargetTensors(target, format, checkpoint));
-    const uint64_t planned = splash::model::streamableWeights(root, descriptor, {}).loadedBytes;
+        writeBlockModel(root, target, plouf::test::floatTargetTensors(target, format, checkpoint));
+    const uint64_t planned = plouf::model::streamableWeights(root, descriptor, {}).loadedBytes;
     const auto model = loadModel(backend, root, descriptor);
     const auto &weights = std::get<Qwen3_6MoeWeights>(model.target);
     for (const auto &layer : weights.layers) {
-        const splash::ops::BlockMoeWeights &ffn = layer.ffn;
+        const plouf::ops::BlockMoeWeights &ffn = layer.ffn;
         require(ffn.gate.routed.formatId == GGUF_FMT_NVFP4 && ffn.up.routed.formatId == GGUF_FMT_NVFP4 &&
                     ffn.down.routed.formatId == GGUF_FMT_NVFP4 && ffn.gate.shared.formatId == GGUF_FMT_FP8 &&
                     ffn.up.shared.formatId == GGUF_FMT_FP8 && ffn.down.shared.formatId == GGUF_FMT_FP8 &&
                     ffn.router.isFloat() && ffn.router.formatId == GGUF_FMT_BF16 &&
-                    ffn.sharedScalarGate.formatId == splash::ops::QuantizedSegment::kFloat32,
+                    ffn.sharedScalarGate.formatId == plouf::ops::QuantizedSegment::kFloat32,
                 "a " + name + " MoE did not keep its experts' and its router's formats and an F32 shared-expert gate");
     }
-    const splash::model::SafetensorsCheckpoint safetensors(root / "target");
+    const plouf::model::SafetensorsCheckpoint safetensors(root / "target");
     uint32_t stacks = 0;
-    for (const splash::model::gguf::Image &image : splash::model::safetensors::planImages(safetensors, target, splash::model::safetensors::normStorage(safetensors, target)))
-        for (const splash::model::gguf::Repack &repack : image.repacks) {
+    for (const plouf::model::gguf::Image &image : plouf::model::safetensors::planImages(safetensors, target, plouf::model::safetensors::normStorage(safetensors, target)))
+        for (const plouf::model::gguf::Repack &repack : image.repacks) {
             if (repack.sources.empty() || repack.sources.front().name.find(".experts.") == std::string::npos) continue;
             ++stacks;
             require(repack.sources.size() == target.experts, "a " + name + " layer did not stack all its experts");
@@ -1125,11 +1125,11 @@ void testSyntheticFloatMoeModel(MetalBackend &backend, const std::filesystem::pa
 }
 
 // The planned rows of `module` among the repacks of images.
-splash::model::gguf::TensorRows plannedRows(const std::vector<splash::model::gguf::Image> &images,
+plouf::model::gguf::TensorRows plannedRows(const std::vector<plouf::model::gguf::Image> &images,
                                             const std::string &module) {
-    for (const splash::model::gguf::Image &image : images)
-        for (const splash::model::gguf::Repack &repack : image.repacks)
-            for (const splash::model::gguf::TensorRows &rows : repack.sources)
+    for (const plouf::model::gguf::Image &image : images)
+        for (const plouf::model::gguf::Repack &repack : image.repacks)
+            for (const plouf::model::gguf::TensorRows &rows : repack.sources)
                 if (rows.name == module) return rows;
     throw std::runtime_error("no planned rows of " + module);
 }
@@ -1143,11 +1143,11 @@ splash::model::gguf::TensorRows plannedRows(const std::vector<splash::model::ggu
 // [ceil(rows / 128), 1, columns / 128, 1], plan alike; a grid of another
 // shape is refused. streamableWeights plans the bytes it loads.
 void testSyntheticFineGrainedFp8(MetalBackend &backend, const std::filesystem::path &root) {
-    using splash::test::FloatCheckpoint;
+    using plouf::test::FloatCheckpoint;
     const auto fp8128 = [](const std::string &) -> uint32_t { return GGUF_FMT_FP8128; };
     const std::vector<uint32_t> blocks{GGUF_FMT_FP8128};
     const Qwen3_8Layout dense = syntheticTarget();
-    std::vector<SyntheticTensor> tensors = splash::test::floatTargetTensors(dense, fp8128, FloatCheckpoint::FineGrainedFp8);
+    std::vector<SyntheticTensor> tensors = plouf::test::floatTargetTensors(dense, fp8128, FloatCheckpoint::FineGrainedFp8);
     const ModelDescriptor descriptor = writeBlockModel(root / "dense", dense, tensors);
     const uint64_t planned = streamableWeights(root / "dense", descriptor, {}).loadedBytes;
     {
@@ -1157,7 +1157,7 @@ void testSyntheticFineGrainedFp8(MetalBackend &backend, const std::filesystem::p
         const auto &attention = std::get<QwenAttentionWeights>(weights.layers[3].mixer);
         require(segmentFormats(gdn.inputProjection) ==
                         std::vector<uint32_t>{GGUF_FMT_FP8128, GGUF_FMT_FP8128,
-                                              splash::ops::QuantizedSegment::kFloat32} &&
+                                              plouf::ops::QuantizedSegment::kFloat32} &&
                     segmentFormats(gdn.outputProjection) == blocks &&
                     segmentFormats(attention.inputProjection) ==
                         std::vector<uint32_t>{GGUF_FMT_FP8128, GGUF_FMT_FP8128, GGUF_FMT_FP8128} &&
@@ -1173,10 +1173,10 @@ void testSyntheticFineGrainedFp8(MetalBackend &backend, const std::filesystem::p
     }
     // Each scale's grid, as each convention stores it.
     const auto scaleOf = [&](std::vector<SyntheticTensor> shard) {
-        splash::test::writeSyntheticShard(root / "dense" / "target" / "model.safetensors", shard);
-        const splash::model::SafetensorsCheckpoint safetensors(root / "dense" / "target");
-        return plannedRows(splash::model::safetensors::planImages(
-                               safetensors, dense, splash::model::safetensors::normStorage(safetensors, dense)),
+        plouf::test::writeSyntheticShard(root / "dense" / "target" / "model.safetensors", shard);
+        const plouf::model::SafetensorsCheckpoint safetensors(root / "dense" / "target");
+        return plannedRows(plouf::model::safetensors::planImages(
+                               safetensors, dense, plouf::model::safetensors::normStorage(safetensors, dense)),
                            "lm_head");
     };
     const auto withScale = [&](std::string dtype, std::vector<uint64_t> shape) {
@@ -1190,7 +1190,7 @@ void testSyntheticFineGrainedFp8(MetalBackend &backend, const std::filesystem::p
              {"BF16", {vocabulary / 128, hidden / 128}},
              {"F32", {vocabulary / 128, hidden / 128}},
              {"F32", {vocabulary / 128, 1, hidden / 128, 1}}}) {
-        const splash::model::gguf::TensorRows head = scaleOf(withScale(dtype, shape));
+        const plouf::model::gguf::TensorRows head = scaleOf(withScale(dtype, shape));
         require(head.type == kQuantFormats[GGUF_FMT_FP8128].ggml_type && head.scale.rowsPerValue == 128 &&
                     head.scale.blocks == hidden / 128 && head.scale.bfloat16 == (dtype == "BF16") &&
                     !head.scale.reciprocal && head.scale.bytes == vocabulary / 128 * hidden / 128 * (dtype == "BF16" ? 2 : 4),
@@ -1205,12 +1205,12 @@ void testSyntheticFineGrainedFp8(MetalBackend &backend, const std::filesystem::p
 
     const auto moe = syntheticTarget<Qwen3_6MoeLayout>();
     const ModelDescriptor moeDescriptor = writeBlockModel(
-        root / "moe", moe, splash::test::floatTargetTensors(moe, fp8128, FloatCheckpoint::FineGrainedFp8));
+        root / "moe", moe, plouf::test::floatTargetTensors(moe, fp8128, FloatCheckpoint::FineGrainedFp8));
     const uint64_t moePlanned = streamableWeights(root / "moe", moeDescriptor, {}).loadedBytes;
     const auto model = loadModel(backend, root / "moe", moeDescriptor);
     const auto &weights = std::get<Qwen3_6MoeWeights>(model.target);
     for (const auto &layer : weights.layers)
-        for (const splash::ops::BlockExpertProjection *projection : {&layer.ffn.gate, &layer.ffn.up, &layer.ffn.down})
+        for (const plouf::ops::BlockExpertProjection *projection : {&layer.ffn.gate, &layer.ffn.up, &layer.ffn.down})
             require(projection->routed.formatId == GGUF_FMT_FP8128 && projection->shared.formatId == GGUF_FMT_FP8128,
                     "a fine-grained FP8 MoE did not load its experts as FP8_128");
     require(declaredBytes(weights.files) + declaredBytes(model.draft.files) == moePlanned,
@@ -1222,20 +1222,20 @@ void testSyntheticFineGrainedFp8(MetalBackend &backend, const std::filesystem::p
 // projection of 640 inputs (Qwen3.8-Flash-Next's experts'), plan as FP8_128
 // under that g; rows of whole 256-value blocks keep FP8's.
 void testFp8RowsOf128(const std::filesystem::path &root) {
-    using splash::test::FloatCheckpoint;
+    using plouf::test::FloatCheckpoint;
     Qwen3_8Layout target = syntheticTarget();
     target.intermediateSize = 640;
     const auto fp8 = [](const std::string &) -> uint32_t { return GGUF_FMT_FP8; };
     for (const FloatCheckpoint checkpoint : {FloatCheckpoint::ModelOptimizer, FloatCheckpoint::CompressedTensors}) {
         const std::string name = checkpointName(checkpoint);
         const std::filesystem::path directory = root / name;
-        splash::test::writeSyntheticShard(directory / "model.safetensors",
-                                          splash::test::floatTargetTensors(target, fp8, checkpoint));
-        const splash::model::SafetensorsCheckpoint safetensors(directory);
-        const std::vector<splash::model::gguf::Image> images = splash::model::safetensors::planImages(
-            safetensors, target, splash::model::safetensors::normStorage(safetensors, target));
+        plouf::test::writeSyntheticShard(directory / "model.safetensors",
+                                          plouf::test::floatTargetTensors(target, fp8, checkpoint));
+        const plouf::model::SafetensorsCheckpoint safetensors(directory);
+        const std::vector<plouf::model::gguf::Image> images = plouf::model::safetensors::planImages(
+            safetensors, target, plouf::model::safetensors::normStorage(safetensors, target));
         const std::string mlp = "model.language_model.layers.1.mlp.";
-        const splash::model::gguf::TensorRows down = plannedRows(images, mlp + "down_proj"),
+        const plouf::model::gguf::TensorRows down = plannedRows(images, mlp + "down_proj"),
                                               up = plannedRows(images, mlp + "up_proj");
         const uint64_t perValue = checkpoint == FloatCheckpoint::CompressedTensors ? 1 : 0;
         require(down.type == kQuantFormats[GGUF_FMT_FP8128].ggml_type &&
@@ -1272,7 +1272,7 @@ void testSyntheticBlockMoeModel(MetalBackend &backend, const std::filesystem::pa
         if (ffn == std::string::npos) return {4, 64};
         return formats.at(std::string_view(module).substr(ffn + 5));
     };
-    std::vector<SyntheticTensor> tensors = splash::test::mlxTargetTensors(target, bitsAndGroup);
+    std::vector<SyntheticTensor> tensors = plouf::test::mlxTargetTensors(target, bitsAndGroup);
     // The routed gate projection's scales are nvfp4's E4M3 bytes (each below
     // 0x7F, no NaN) and the down projection's mxfp4's E8M0 exponents, both
     // without biases, the gate beside each expert's global_scale; the
@@ -1311,14 +1311,14 @@ void testSyntheticBlockMoeModel(MetalBackend &backend, const std::filesystem::pa
         const uint64_t values = uint64_t{target.experts} * target.expertIntermediateSize * target.hiddenSize;
         std::vector<uint8_t> bytes(values * 2);
         for (uint64_t i = 0; i < values; ++i) {
-            const uint16_t bits = splash::test::floatToBf16(float(int64_t((i * 2654435761u + layer) % 33) - 16) / 128.0f);
+            const uint16_t bits = plouf::test::floatToBf16(float(int64_t((i * 2654435761u + layer) % 33) - 16) / 128.0f);
             std::memcpy(bytes.data() + 2 * i, &bits, 2);
         }
         tensors.push_back({"language_model.model.layers." + std::to_string(layer) + ".mlp.switch_mlp.up_proj.weight",
                            "BF16", {target.experts, target.expertIntermediateSize, target.hiddenSize}, bytes});
     }
     const ModelDescriptor descriptor = writeBlockModel(root, target, tensors);
-    const uint64_t planned = splash::model::streamableWeights(root, descriptor, {}).loadedBytes;
+    const uint64_t planned = plouf::model::streamableWeights(root, descriptor, {}).loadedBytes;
     const auto model = loadModel(backend, root, descriptor);
     const auto &weights = std::get<Qwen3_6MoeWeights>(model.target);
     const auto format = [&](std::string_view name) {
@@ -1326,7 +1326,7 @@ void testSyntheticBlockMoeModel(MetalBackend &backend, const std::filesystem::pa
         return quant_affine_format_of(bits, group);
     };
     for (const auto &layer : weights.layers) {
-        const splash::ops::BlockMoeWeights &ffn = layer.ffn;
+        const plouf::ops::BlockMoeWeights &ffn = layer.ffn;
         std::vector<float> expertScales(3 * target.experts);
         std::memcpy(expertScales.data(), ffn.expertScales.contents(), expertScales.size() * 4);
         bool scaled = true;
@@ -1344,8 +1344,8 @@ void testSyntheticBlockMoeModel(MetalBackend &backend, const std::filesystem::pa
         require(ffn.router.quantizedRows() && ffn.router.formatId == format("gate") &&
                     ffn.router.outputSize == target.experts && ffn.router.inputSize == target.hiddenSize &&
                     ffn.router.plane0.sizeBytes() >= uint64_t{target.experts} *
-                        splash::ops::QuantizedSegment::rowBytes(ffn.router.formatId, target.hiddenSize) &&
-                    ffn.sharedScalarGate.formatId == splash::ops::QuantizedSegment::kFloat32 &&
+                        plouf::ops::QuantizedSegment::rowBytes(ffn.router.formatId, target.hiddenSize) &&
+                    ffn.sharedScalarGate.formatId == plouf::ops::QuantizedSegment::kFloat32 &&
                     ffn.sharedScalarGate.outputSize == 1,
                 "a block MoE did not read its router as its native rows and its shared-expert gate as F32");
     }
@@ -1388,7 +1388,7 @@ void testSyntheticFlintModel(MetalBackend &backend, const std::filesystem::path 
                : module.ends_with("embed_tokens")                 ? std::pair{8u, 64u}
                                                                   : std::pair{4u, 64u};
     };
-    std::vector<SyntheticTensor> tensors = splash::test::mlxTargetTensors(target, bitsAndGroup);
+    std::vector<SyntheticTensor> tensors = plouf::test::mlxTargetTensors(target, bitsAndGroup);
     // Each query head's sink a bf16 value of its own: head h's h + 1.5.
     const auto sinkOf = [](uint32_t head) { return static_cast<float>(head) + 1.5F; };
     for (SyntheticTensor &tensor : tensors)
@@ -1401,7 +1401,7 @@ void testSyntheticFlintModel(MetalBackend &backend, const std::filesystem::path 
                 tensor.data.push_back(static_cast<uint8_t>(bits >> 24));
             }
     const ModelDescriptor descriptor = writeBlockModel(root, target, tensors);
-    const uint64_t planned = splash::model::streamableWeights(root, descriptor, {}).loadedBytes;
+    const uint64_t planned = plouf::model::streamableWeights(root, descriptor, {}).loadedBytes;
     const auto model = loadModel(backend, root, descriptor);
     const auto &weights = std::get<FlintWeights>(model.target);
     const uint32_t af4g64 = quant_affine_format_of(4, 64), af3g64 = quant_affine_format_of(3, 64);
@@ -1417,9 +1417,9 @@ void testSyntheticFlintModel(MetalBackend &backend, const std::filesystem::path 
                     attention.inputProjection.outputSize == target.packedFullWidth && layer.inputNorm.float32 &&
                     layer.postAttentionNorm.float32 && attention.queryNorm.float32,
                 "an MLX Flint layer did not read its ungated attention, its F32 sinks and its F32 norms");
-        const splash::ops::BlockMoeWeights *moe = splash::model::qwenMoeBlock(layer);
+        const plouf::ops::BlockMoeWeights *moe = plouf::model::qwenMoeBlock(layer);
         require((moe != nullptr) == (index >= target.leadingDenseLayers) &&
-                    splash::model::denseFfn(layer).has_value() == (index < target.leadingDenseLayers),
+                    plouf::model::denseFfn(layer).has_value() == (index < target.leadingDenseLayers),
                 "an MLX Flint layer did not read its dense FFN or its MoE");
         if (!moe) continue;
         require(moe->gate.routed.formatId == af3g64 && moe->down.routed.formatId == af3g64 &&
@@ -1429,11 +1429,11 @@ void testSyntheticFlintModel(MetalBackend &backend, const std::filesystem::path 
     }
     require(declaredBytes(weights.files) + declaredBytes(model.draft.files) == planned,
             "streamableWeights is not what an MLX Flint loads");
-    const splash::model::SafetensorsCheckpoint safetensors(root / "target");
-    const std::vector<splash::model::gguf::Image> images =
-        splash::model::safetensors::planImages(safetensors, target, splash::model::safetensors::normStorage(safetensors, target));
-    const auto repackOf = [&](uint32_t layer, const std::string &module) -> const splash::model::gguf::Repack * {
-        for (const splash::model::gguf::Repack &repack : images[layer].repacks)
+    const plouf::model::SafetensorsCheckpoint safetensors(root / "target");
+    const std::vector<plouf::model::gguf::Image> images =
+        plouf::model::safetensors::planImages(safetensors, target, plouf::model::safetensors::normStorage(safetensors, target));
+    const auto repackOf = [&](uint32_t layer, const std::string &module) -> const plouf::model::gguf::Repack * {
+        for (const plouf::model::gguf::Repack &repack : images[layer].repacks)
             if (!repack.sources.empty() && repack.sources.front().name == module) return &repack;
         return nullptr;
     };
@@ -1441,9 +1441,9 @@ void testSyntheticFlintModel(MetalBackend &backend, const std::filesystem::path 
     require(down && down->rows == 2 * target.hiddenSize && down->columns == target.expertIntermediateSize &&
                 down->sources.size() == 2 && down->sources[0].windows == 2 && down->sources[1].window == 1,
             "an MLX Flint's shared expert down projection is not two slices of the routed width");
-    splash::model::WeightImages streamedImages(backend, "sources");
-    splash::model::SafetensorsTargetLoader streamed(backend, streamedImages, root / "target",
-                                                     splash::model::safetensorsTargetPlan(target), {},
+    plouf::model::WeightImages streamedImages(backend, "sources");
+    plouf::model::SafetensorsTargetLoader streamed(backend, streamedImages, root / "target",
+                                                     plouf::model::safetensorsTargetPlan(target), {},
                                                      {.memoryBytes = 64ull << 20});
     require(streamed.streamedExperts().blocks.size() == target.layers - target.leadingDenseLayers,
             "an MLX Flint's streamed experts are not its MoE layers'");
@@ -1455,9 +1455,9 @@ void testSyntheticFlintModel(MetalBackend &backend, const std::filesystem::path 
     for (SyntheticTensor &tensor : tensors)
         if (tensor.name.ends_with("q_norm.weight") || tensor.name.ends_with("k_norm.weight"))
             for (uint64_t at = 0; at < tensor.data.size(); at += 2) tensor.data[at] = 0x88, tensor.data[at + 1] = 0x3F;
-    splash::test::writeSyntheticShard(root / "target" / "model.safetensors", tensors);
+    plouf::test::writeSyntheticShard(root / "target" / "model.safetensors", tensors);
     const auto below = loadModel(backend, root, descriptor);
-    const splash::ops::NormWeights &inputNorm = std::get<FlintWeights>(below.target).layers[0].inputNorm;
+    const plouf::ops::NormWeights &inputNorm = std::get<FlintWeights>(below.target).layers[0].inputNorm;
     require(inputNorm.float32 && static_cast<const float *>(inputNorm.buffer.contents())[0] == 1.0f,
             "an MLX Flint whose q and k norms are stored 1 below its multipliers did not load its norms as 1 + w");
 }
@@ -1570,7 +1570,7 @@ std::vector<SyntheticTensor> flashNextTensors(const Qwen4ExpLayout &g) {
             quantized(l + "in_proj_z", g.attentionWidth, hidden);
             quantized(l + "in_proj_b", g.gdnValueHeads, hidden);
             quantized(l + "in_proj_a", g.gdnValueHeads, hidden);
-            bfloat16(l + "conv1d.weight", {g.convolutionDimension, splash::model::kGdnConvolutionTaps, 1});
+            bfloat16(l + "conv1d.weight", {g.convolutionDimension, plouf::model::kGdnConvolutionTaps, 1});
             bfloat16(l + "A_log", {g.gdnValueHeads});
             bfloat16(l + "dt_bias", {g.gdnValueHeads});
             bfloat16(l + "norm.weight", {g.gdnHeadDimension});
@@ -1638,13 +1638,13 @@ std::vector<uint8_t> af4g32Row(const std::vector<SyntheticTensor> &tensors, cons
 void testSyntheticFlashNext(MetalBackend &backend, const std::filesystem::path &root) {
     const Qwen4ExpLayout target = syntheticFlashNext();
     const std::vector<SyntheticTensor> tensors = flashNextTensors(target);
-    splash::test::writeSyntheticShard(root / "target" / "model.safetensors", tensors);
-    splash::model::WeightImages images(backend, "sources");
-    splash::model::SafetensorsTargetLoader loaded(backend, images, root / "target",
-                                                   splash::model::safetensorsTargetPlan(target));
+    plouf::test::writeSyntheticShard(root / "target" / "model.safetensors", tensors);
+    plouf::model::WeightImages images(backend, "sources");
+    plouf::model::SafetensorsTargetLoader loaded(backend, images, root / "target",
+                                                   plouf::model::safetensorsTargetPlan(target));
     const Qwen4ExpWeights weights =
-        splash::model::loadQwen4ExpWeights(backend, target, splash::model::QwenTargetFiles{std::ref(loaded)});
-    const auto first = [](const splash::ops::NormWeights &norm) {
+        plouf::model::loadQwen4ExpWeights(backend, target, plouf::model::QwenTargetFiles{std::ref(loaded)});
+    const auto first = [](const plouf::ops::NormWeights &norm) {
         return norm.float32 ? static_cast<const float *>(norm.buffer.contents())[0] : -1.0f;
     };
     const auto &layer0 = weights.layers[0], &layer1 = weights.layers[1];
@@ -1691,9 +1691,9 @@ void testSyntheticFlashNext(MetalBackend &backend, const std::filesystem::path &
             if (fcntl(descriptor, F_GETPATH, path) == 0 && std::filesystem::path(path) == shard) ++count;
         return count;
     };
-    using splash::model::TableFileCache;
+    using plouf::model::TableFileCache;
     const auto readsCached = [&](TableFileCache fileCache) {
-        return splash::model::tableFileCacheOf(fileCache, true, backend.capabilities().physicalMemoryBytes) !=
+        return plouf::model::tableFileCacheOf(fileCache, true, backend.capabilities().physicalMemoryBytes) !=
                TableFileCache::Off;
     };
     const auto streamRows = [&](TableFileCache fileCache) {
@@ -1701,21 +1701,21 @@ void testSyntheticFlashNext(MetalBackend &backend, const std::filesystem::path &
                                   : fileCache == TableFileCache::Auto ? "auto"
                                                                       : "off";
         const bool reopened = readsCached(fileCache);
-        splash::model::WeightImages streamedImages(backend, "sources");
-        splash::model::SafetensorsTargetLoader streaming(
-            backend, streamedImages, root / "target", splash::model::safetensorsTargetPlan(target),
+        plouf::model::WeightImages streamedImages(backend, "sources");
+        plouf::model::SafetensorsTargetLoader streaming(
+            backend, streamedImages, root / "target", plouf::model::safetensorsTargetPlan(target),
             {.cacheBytes = 1 << 20,
-             .readers = std::make_shared<splash::model::SsdReaders>(splash::model::kSsdReaders),
+             .readers = std::make_shared<plouf::model::SsdReaders>(plouf::model::kSsdReaders),
              .fileCache = fileCache});
         const Qwen4ExpWeights streamed =
-            splash::model::loadQwen4ExpWeights(backend, target, splash::model::QwenTargetFiles{std::ref(streaming)});
+            plouf::model::loadQwen4ExpWeights(backend, target, plouf::model::QwenTargetFiles{std::ref(streaming)});
         require(streamed.streamedTable && streamed.pleFormat == quant_affine_format_of(4, 32),
                 "an MLX Flash-Next's table did not stream");
         const uint32_t rowBytes = streamed.streamedTable->table().rowBytes;
         const std::vector<uint32_t> ids{0, 63, 64, 191, 130};
         std::vector<uint8_t> rows(ids.size() * rowBytes);
         std::vector<uint32_t> slots(ids.size());
-        streamed.streamedTable->stage(ids, rows, slots, splash::model::SparseRowUse::Decode);
+        streamed.streamedTable->stage(ids, rows, slots, plouf::model::SparseRowUse::Decode);
         for (size_t index = 0; index < ids.size(); ++index) {
             const uint32_t shard = ids[index] / kPleShardRows, row = ids[index] % kPleShardRows;
             const std::vector<uint8_t> expected = af4g32Row(
@@ -1731,8 +1731,8 @@ void testSyntheticFlashNext(MetalBackend &backend, const std::filesystem::path &
         // the host, and the rows read through the file cache are those read
         // once the sample allowed it (rows read beside the sample read
         // uncached), so the stage read through it if any did.
-        const splash::model::SparseRowStats stats = streamed.streamedTable->stats();
-        const splash::model::SparseRowStats::Use &decode = stats.uses[1];
+        const plouf::model::SparseRowStats stats = streamed.streamedTable->stats();
+        const plouf::model::SparseRowStats::Use &decode = stats.uses[1];
         require(decode.readStages == 1 && stats.fileCache.has_value() == reopened &&
                     (reopened ? stats.fileCache->bytes == streamed.streamedTable->table().rows * rowBytes &&
                                     stats.fileCache->samples >= 1 && decode.cachedReadRows <= decode.readRows &&
@@ -1823,20 +1823,20 @@ void testSyntheticFlashNextSixteenBit(MetalBackend &backend, const std::filesyst
                 }
             }
             const std::filesystem::path directory = root / (std::to_string(width) + "-" + layout);
-            splash::test::writeSyntheticShard(directory / "model.safetensors", tensors);
+            plouf::test::writeSyntheticShard(directory / "model.safetensors", tensors);
             return directory;
         };
         // Every image's bytes, the table loaded and its weights.
-        const auto load = [&](const std::filesystem::path &directory, splash::model::gguf::Float16Weights weights) {
-            splash::model::WeightImages images(backend, "sources");
-            splash::model::SafetensorsTargetLoader loader(backend, images, directory,
-                                                          splash::model::safetensorsTargetPlan(target), {}, {}, weights);
+        const auto load = [&](const std::filesystem::path &directory, plouf::model::gguf::Float16Weights weights) {
+            plouf::model::WeightImages images(backend, "sources");
+            plouf::model::SafetensorsTargetLoader loader(backend, images, directory,
+                                                          plouf::model::safetensorsTargetPlan(target), {}, {}, weights);
             const Qwen4ExpWeights loaded =
-                splash::model::loadQwen4ExpWeights(backend, target, splash::model::QwenTargetFiles{std::ref(loader)});
+                plouf::model::loadQwen4ExpWeights(backend, target, plouf::model::QwenTargetFiles{std::ref(loader)});
             std::vector<std::vector<uint8_t>> bytes;
             for (const auto &image : images.contents()) bytes.emplace_back(image.bytes.begin(), image.bytes.end());
             std::vector<uint8_t> tableRows;
-            const splash::ops::StoredRows &stored = loaded.pleTable.rows();
+            const plouf::ops::StoredRows &stored = loaded.pleTable.rows();
             if (stored.formatId == GGUF_FMT_BF16 && stored.rows.contents())
                 tableRows.assign(static_cast<const uint8_t *>(stored.rows.contents()),
                                  static_cast<const uint8_t *>(stored.rows.contents()) +
@@ -1846,8 +1846,8 @@ void testSyntheticFlashNextSixteenBit(MetalBackend &backend, const std::filesyst
         std::vector<uint8_t> expectedTable;
         for (const auto &[module, bytes] : shards) expectedTable.insert(expectedTable.end(), bytes.begin(), bytes.end());
         const std::string wide = " (table " + std::to_string(width) + " wide)";
-        for (const auto weights : {splash::model::gguf::Float16Weights::Published, splash::model::gguf::Float16Weights::Q8_0}) {
-            const std::string mode = weights == splash::model::gguf::Float16Weights::Q8_0 ? " under q8" : " as stored";
+        for (const auto weights : {plouf::model::gguf::Float16Weights::Published, plouf::model::gguf::Float16Weights::Q8_0}) {
+            const std::string mode = weights == plouf::model::gguf::Float16Weights::Q8_0 ? " under q8" : " as stored";
             const auto [stacked, stackedTable] = load(checkpoint("stacked"), weights);
             const auto [fused, fusedTable] = load(checkpoint("fused"), weights);
             const auto [perExpert, perExpertTable] = load(checkpoint("per-expert"), weights);
@@ -1861,19 +1861,19 @@ void testSyntheticFlashNextSixteenBit(MetalBackend &backend, const std::filesyst
         // stored, with --ple-file-cache off, auto and on. A BF16 row is one
         // read, as a GGUF's: auto reads it as off, uncached, with no span of
         // the file cache; on reads the table's spans through it.
-        using splash::model::TableFileCache;
+        using plouf::model::TableFileCache;
         for (const TableFileCache fileCache : {TableFileCache::Off, TableFileCache::Auto, TableFileCache::On}) {
             const std::string named = fileCache == TableFileCache::On     ? ", --ple-file-cache on"
                                       : fileCache == TableFileCache::Auto ? ", --ple-file-cache auto"
                                                                           : ", --ple-file-cache off";
-            splash::model::WeightImages streamedImages(backend, "sources");
-            splash::model::SafetensorsTargetLoader streaming(
-                backend, streamedImages, checkpoint("fused"), splash::model::safetensorsTargetPlan(target),
+            plouf::model::WeightImages streamedImages(backend, "sources");
+            plouf::model::SafetensorsTargetLoader streaming(
+                backend, streamedImages, checkpoint("fused"), plouf::model::safetensorsTargetPlan(target),
                 {.cacheBytes = 1 << 20,
-                 .readers = std::make_shared<splash::model::SsdReaders>(splash::model::kSsdReaders),
+                 .readers = std::make_shared<plouf::model::SsdReaders>(plouf::model::kSsdReaders),
                  .fileCache = fileCache});
-            const Qwen4ExpWeights streamed = splash::model::loadQwen4ExpWeights(
-                backend, target, splash::model::QwenTargetFiles{std::ref(streaming)});
+            const Qwen4ExpWeights streamed = plouf::model::loadQwen4ExpWeights(
+                backend, target, plouf::model::QwenTargetFiles{std::ref(streaming)});
             require(streamed.streamedTable && streamed.pleFormat == GGUF_FMT_BF16 &&
                         streamed.streamedTable->table().rowBytes == width * 2,
                     "a 16-bit Flash-Next's BF16 table did not stream as BF16 rows" + wide + named);
@@ -1881,14 +1881,14 @@ void testSyntheticFlashNextSixteenBit(MetalBackend &backend, const std::filesyst
             const std::vector<uint32_t> ids{0, 63, 64, 191, 130};
             std::vector<uint8_t> read(ids.size() * rowBytes);
             std::vector<uint32_t> slots(ids.size());
-            streamed.streamedTable->stage(ids, read, slots, splash::model::SparseRowUse::Decode);
+            streamed.streamedTable->stage(ids, read, slots, plouf::model::SparseRowUse::Decode);
             for (size_t index = 0; index < ids.size(); ++index)
                 require(std::equal(expectedTable.begin() + uint64_t{ids[index]} * rowBytes,
                                    expectedTable.begin() + uint64_t{ids[index] + 1} * rowBytes,
                                    read.begin() + uint64_t{slots[index]} * rowBytes),
                         "a 16-bit Flash-Next's streamed BF16 row " + std::to_string(ids[index]) +
                             " is not its shard's as stored" + wide + named);
-            const splash::model::SparseRowStats stats = streamed.streamedTable->stats();
+            const plouf::model::SparseRowStats stats = streamed.streamedTable->stats();
             require(stats.fileCache.has_value() == (fileCache == TableFileCache::On) &&
                         (fileCache == TableFileCache::On || !stats.uses[1].cachedReadRows),
                     "a 16-bit Flash-Next's streamed BF16 table read through the file cache other than its one read a "
@@ -1981,26 +1981,26 @@ void testSyntheticLoopAdapter(MetalBackend &backend, const std::filesystem::path
     };
     const auto load = [&](const std::string &name, const std::vector<SyntheticTensor> &adapter) {
         const std::filesystem::path directory = root / name;
-        splash::test::writeSyntheticShard(directory / splash::model::kLoopAdapterWeights, adapter);
-        splash::model::WeightImages images(backend, "sources");
-        splash::model::Qwen4LoopFiles files(backend, images, directory, layout);
+        plouf::test::writeSyntheticShard(directory / plouf::model::kLoopAdapterWeights, adapter);
+        plouf::model::WeightImages images(backend, "sources");
+        plouf::model::Qwen4LoopFiles files(backend, images, directory, layout);
         WeightFile file = files.open();
-        return splash::model::readQwen4Loop(file, layout);
+        return plouf::model::readQwen4Loop(file, layout);
     };
 
-    const splash::model::Qwen4LoopWeights loop = load("released", tensors(8, width));
-    const auto every = [](const splash::metal::MetalBuffer &buffer, uint64_t count, float value) {
+    const plouf::model::Qwen4LoopWeights loop = load("released", tensors(8, width));
+    const auto every = [](const plouf::metal::MetalBuffer &buffer, uint64_t count, float value) {
         const auto *values = static_cast<const float *>(buffer.contents());
         return std::all_of(values, values + count, [=](float v) { return v == value; });
     };
-    const auto norm = [&](const splash::ops::NormWeights &weights, float value) {
+    const auto norm = [&](const plouf::ops::NormWeights &weights, float value) {
         return weights.float32 && every(weights.buffer, width, value);
     };
     // Output o's row holds input i's value at column i.
-    const auto rowsOfOutputs = [&](const splash::ops::Projection &projection, uint64_t outputs, uint64_t inputs) {
+    const auto rowsOfOutputs = [&](const plouf::ops::Projection &projection, uint64_t outputs, uint64_t inputs) {
         const auto &segment = projection.blocks().segments.front();
         if (projection.outputSize != outputs || projection.inputSize != inputs ||
-            segment.formatId != splash::ops::QuantizedSegment::kFloat32)
+            segment.formatId != plouf::ops::QuantizedSegment::kFloat32)
             return false;
         const auto *values = static_cast<const float *>(segment.plane0.contents());
         for (uint64_t o = 0; o < outputs; ++o)
@@ -2016,7 +2016,7 @@ void testSyntheticLoopAdapter(MetalBackend &backend, const std::filesystem::path
             "a loop adapter's mixer did not load as its weight layer's norm and projections");
     bool gates = loop.passes.size() == 2;
     for (uint32_t pass = 1; gates && pass <= 2; ++pass) {
-        const splash::model::Qwen4LoopPass &weights = loop.passes[pass - 1];
+        const plouf::model::Qwen4LoopPass &weights = loop.passes[pass - 1];
         gates = every(weights.entry.first, width, 0.125f * pass) && every(weights.entry.second, width, 0.25f * pass) &&
                 weights.mixers.size() == 1 && every(weights.mixers[0].first, width, 1.0f + 0.0625f * pass) &&
                 every(weights.mixers[0].second, width, 0.5f * pass);
@@ -2025,7 +2025,7 @@ void testSyntheticLoopAdapter(MetalBackend &backend, const std::filesystem::path
 
     std::vector<SyntheticTensor> extra = tensors(8, width);
     extra.push_back({"pass.1.mixer.1.gamma_lora", "F32", {streams, hidden}});
-    rejects([&] { (void)load("extra", extra); }, "holds a tensor Splash does not run: pass.1.mixer.1.gamma_lora",
+    rejects([&] { (void)load("extra", extra); }, "holds a tensor Plouf does not run: pass.1.mixer.1.gamma_lora",
             "a loop adapter with a tensor the steps do not read loaded");
     rejects([&] { (void)load("narrow", tensors(8, width - 8)); }, "shape does not match: workspace_entry.entry_b_t",
             "a loop adapter projection of another shape loaded");
@@ -2117,25 +2117,25 @@ std::vector<SyntheticTensor> mlxCommunityQwen4Tensors(const std::vector<Syntheti
 // multipliers equal those every Qwen4 GGUF states.
 void testSyntheticQwen4MlxCommunity(MetalBackend &backend, const std::filesystem::path &root) {
     const std::vector<uint64_t> released{23703573157769ULL, 20109073645365ULL, 8052911324071ULL};
-    require(splash::model::qwen4PleMultipliers(splash::model::kQwen4_35BLayout) == released &&
-                splash::model::qwen4PleMultipliers(Qwen4ExpLayout{}) == released,
+    require(plouf::model::qwen4PleMultipliers(plouf::model::kQwen4_35BLayout) == released &&
+                plouf::model::qwen4PleMultipliers(Qwen4ExpLayout{}) == released,
             "the derived PLE multipliers are not those the Qwen4 GGUFs state");
     const Qwen4ExpLayout target = syntheticFlashNext();
     const std::vector<SyntheticTensor> mlxVlm = randomHyperTensors(target);
     const auto load = [&](const std::filesystem::path &at, const std::vector<SyntheticTensor> &tensors) {
-        splash::test::writeSyntheticShard(at / "target" / "model.safetensors", tensors);
-        auto images = std::make_unique<splash::model::WeightImages>(backend, "sources");
-        splash::model::SafetensorsTargetLoader loader(backend, *images, at / "target",
-                                                      splash::model::safetensorsTargetPlan(target));
-        return splash::model::loadQwen4ExpWeights(backend, target, splash::model::QwenTargetFiles{std::ref(loader)});
+        plouf::test::writeSyntheticShard(at / "target" / "model.safetensors", tensors);
+        auto images = std::make_unique<plouf::model::WeightImages>(backend, "sources");
+        plouf::model::SafetensorsTargetLoader loader(backend, *images, at / "target",
+                                                      plouf::model::safetensorsTargetPlan(target));
+        return plouf::model::loadQwen4ExpWeights(backend, target, plouf::model::QwenTargetFiles{std::ref(loader)});
     };
     const Qwen4ExpWeights reference = load(root / "mlx-vlm", mlxVlm);
     const std::vector<SyntheticTensor> communityTensors = mlxCommunityQwen4Tensors(mlxVlm, target, 0x3F80);
     const Qwen4ExpWeights community = load(root / "mlx-community", communityTensors);
-    const auto same = [](const splash::metal::MetalBuffer &a, const splash::metal::MetalBuffer &b) {
+    const auto same = [](const plouf::metal::MetalBuffer &a, const plouf::metal::MetalBuffer &b) {
         return a.sizeBytes() == b.sizeBytes() && std::memcmp(a.contents(), b.contents(), a.sizeBytes()) == 0;
     };
-    const auto sameProjection = [&](const splash::ops::Projection &a, const splash::ops::Projection &b) {
+    const auto sameProjection = [&](const plouf::ops::Projection &a, const plouf::ops::Projection &b) {
         const auto &x = a.blocks().segments, &y = b.blocks().segments;
         return x.size() == 1 && y.size() == 1 && x[0].formatId == y[0].formatId && same(x[0].plane0, y[0].plane0) &&
                (!x[0].plane1 || same(x[0].plane1, y[0].plane1)) && (!x[0].meta || same(x[0].meta, y[0].meta));
@@ -2153,29 +2153,29 @@ void testSyntheticQwen4MlxCommunity(MetalBackend &backend, const std::filesystem
                 community.pleHash.tableRows == 4 * 47 &&
                 std::vector<uint64_t>(community.pleHash.multipliers.begin(),
                                       community.pleHash.multipliers.begin() + target.pleNgram) ==
-                    splash::model::qwen4PleMultipliers(target),
+                    plouf::model::qwen4PleMultipliers(target),
             "mlx-community's PLE hash is not its heads' rows and the derived multipliers");
     const auto &a = reference.pleTable.rows(), &b = community.pleTable.rows();
-    const uint64_t headRowsBytes = 4 * 47 * splash::ops::QuantizedSegment::rowBytes(b.formatId, target.pleHeadDimension);
+    const uint64_t headRowsBytes = 4 * 47 * plouf::ops::QuantizedSegment::rowBytes(b.formatId, target.pleHeadDimension);
     require(a.formatId == b.formatId && b.rows.sizeBytes() >= headRowsBytes &&
                 std::memcmp(a.rows.contents(), b.rows.contents(), headRowsBytes) == 0,
             "mlx-community's per-head PLE table is not the heads' rows of mlx-vlm's shards");
     // Streamed from the SSD, rows across the heads' modules: each row its
     // head's module's codes, scales and biases, addressed through the heads'
     // modules as they are, with no table written.
-    splash::model::WeightImages streamedImages(backend, "sources");
-    splash::model::SafetensorsTargetLoader streaming(
-        backend, streamedImages, root / "mlx-community" / "target", splash::model::safetensorsTargetPlan(target),
-        {.cacheBytes = 1 << 20, .readers = std::make_shared<splash::model::SsdReaders>(splash::model::kSsdReaders)});
+    plouf::model::WeightImages streamedImages(backend, "sources");
+    plouf::model::SafetensorsTargetLoader streaming(
+        backend, streamedImages, root / "mlx-community" / "target", plouf::model::safetensorsTargetPlan(target),
+        {.cacheBytes = 1 << 20, .readers = std::make_shared<plouf::model::SsdReaders>(plouf::model::kSsdReaders)});
     const Qwen4ExpWeights streamed =
-        splash::model::loadQwen4ExpWeights(backend, target, splash::model::QwenTargetFiles{std::ref(streaming)});
+        plouf::model::loadQwen4ExpWeights(backend, target, plouf::model::QwenTargetFiles{std::ref(streaming)});
     require(streamed.streamedTable && streamed.pleHash.headOffsets == community.pleHash.headOffsets,
             "mlx-community's per-head PLE table did not stream");
     const uint32_t streamedRowBytes = streamed.streamedTable->table().rowBytes;
     const std::vector<uint32_t> ids{0, 46, 47, 93, 94, 187, 120};
     std::vector<uint8_t> streamedRows(ids.size() * streamedRowBytes);
     std::vector<uint32_t> slots(ids.size());
-    streamed.streamedTable->stage(ids, streamedRows, slots, splash::model::SparseRowUse::Decode);
+    streamed.streamedTable->stage(ids, streamedRows, slots, plouf::model::SparseRowUse::Decode);
     for (size_t index = 0; index < ids.size(); ++index) {
         const uint32_t head = ids[index] / 47, row = ids[index] % 47;
         const std::vector<uint8_t> expected =
@@ -2201,7 +2201,7 @@ void testSyntheticQwen4MlxCommunity(MetalBackend &backend, const std::filesystem
 
 int main(int argc, const char *argv[]) {
     if (argc != 3) {
-        std::cerr << "usage: model_loading_test <test.metallib> <splash.metallib>\n";
+        std::cerr << "usage: model_loading_test <test.metallib> <plouf.metallib>\n";
         return 2;
     }
     try {
@@ -2223,9 +2223,9 @@ int main(int argc, const char *argv[]) {
         testSyntheticFlashNextSixteenBit(production, temporary.path() / "flash-next-16-bit");
         testSyntheticQwen4MlxCommunity(production, temporary.path() / "qwen4-mlx-community");
         testSyntheticLoopAdapter(production, temporary.path() / "loop-adapter");
-        for (const auto checkpoint : {splash::test::FloatCheckpoint::ModelOptimizer,
-                                      splash::test::FloatCheckpoint::CompressedTensors}) {
-            const std::string at = checkpoint == splash::test::FloatCheckpoint::ModelOptimizer ? "model-optimizer"
+        for (const auto checkpoint : {plouf::test::FloatCheckpoint::ModelOptimizer,
+                                      plouf::test::FloatCheckpoint::CompressedTensors}) {
+            const std::string at = checkpoint == plouf::test::FloatCheckpoint::ModelOptimizer ? "model-optimizer"
                                                                                                : "compressed-tensors";
             testSyntheticFloatModel(production, temporary.path() / (at + "-model"), checkpoint);
             testSyntheticFloatMoeModel(production, temporary.path() / (at + "-moe-model"), checkpoint);

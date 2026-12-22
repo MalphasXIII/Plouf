@@ -38,7 +38,7 @@ def load_tokenizer(directory):
     GGUF installation's. Left unsaid, the repair only warns that the
     tokenizer wants it, and changes nothing; asked for, it sets Mistral's
     pattern in place of the folder's, which splits digits and contractions
-    otherwise, and a later default could ask. No tokenizer Splash serves is
+    otherwise, and a later default could ask. No tokenizer Plouf serves is
     Mistral's: the load says so."""
     # Imported here: transformers takes 0.35-0.75 s, which a start spends
     # while its engine loads.
@@ -56,7 +56,7 @@ def load_tokenizer(directory):
 # token that begins in what a client sent: a text no request can hold, as its
 # 128 random bits are drawn when the server starts, and of characters that a
 # template's JSON or trimming of the text leaves as they are.
-QUOTE = f"__splash_quoted_{secrets.token_hex(16)}__"
+QUOTE = f"__plouf_quoted_{secrets.token_hex(16)}__"
 
 
 def unquoted(text):

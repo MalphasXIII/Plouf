@@ -4,7 +4,7 @@
 set -eu
 binary=$1
 configs=$2/qwen3.8-27b
-work=$(mktemp -d "${TMPDIR:-/tmp}/splash-benchmark-cli.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/plouf-benchmark-cli.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
 # An MLX Qwen3.8-27B's record and configurations, all the benchmark reads of a

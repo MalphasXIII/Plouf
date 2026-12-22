@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace splash::model {
+namespace plouf::model {
 namespace {
 
 // Staging's pages: one layer of the pool's K/V, at the pool's places in an
@@ -66,7 +66,7 @@ struct KvHistoryStream::Impl {
     uint32_t commandPages = 0;
     std::shared_ptr<const std::vector<Page>> pages;
     metal::MetalBuffer poolTable;
-    std::vector<SplashKvLayer> poolLayers;
+    std::vector<PloufKvLayer> poolLayers;
     std::vector<LayerReads> layers;
   };
 
@@ -162,8 +162,8 @@ void KvHistoryStream::Impl::startLocked(uint32_t layer, const ops::AttentionBloc
     for (uint64_t list = blocks.list; list < end; ++list) {
       const uint32_t *entry = lists + list * blocks.stride;
       for (uint32_t i = 0; i < std::min(counts[list], blocks.stride); ++i) {
-        const uint32_t block = entry[i] >> SPLASH_ATTENTION_BLOCK_ROW_BITS;
-        const uint32_t page = block >> SPLASH_ATTENTION_LOCATION_BLOCK_BITS;
+        const uint32_t block = entry[i] >> PLOUF_ATTENTION_BLOCK_ROW_BITS;
+        const uint32_t page = block >> PLOUF_ATTENTION_LOCATION_BLOCK_BITS;
         if (page < wanted.size()) wanted[page] = 1;
       }
     }
@@ -289,7 +289,7 @@ uint64_t KvHistoryStream::releaseIdle() {
 }
 
 void KvHistoryStream::begin(const KvPageSources &sources, uint32_t commandPages, const metal::MetalBuffer &poolTable,
-                            std::span<const SplashKvLayer> poolLayers, AttentionLayers layers, uint64_t listEntries) {
+                            std::span<const PloufKvLayer> poolLayers, AttentionLayers layers, uint64_t listEntries) {
   Impl &impl = *impl_;
   if (impl.run.active) throw std::logic_error("a history stream begins before the last command's ended");
   if (poolLayers.size() != impl.format.layout().attentionLayers || commandPages > impl.stagingPages())
@@ -402,4 +402,4 @@ KvHistoryStreamStats KvHistoryStream::stats() const {
   return result;
 }
 
-} // namespace splash::model
+} // namespace plouf::model

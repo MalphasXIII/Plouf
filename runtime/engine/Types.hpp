@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splash::engine {
+namespace plouf::engine {
 
 // Values are the native request frame's priority byte.
 enum class RequestPriority : uint8_t {
@@ -283,4 +283,4 @@ public:
                       CapacityShortfall capacity) = 0;
 };
 
-} // namespace splash::engine
+} // namespace plouf::engine

@@ -33,7 +33,7 @@
 
 namespace {
 
-using namespace splash;
+using namespace plouf;
 using metal::Command;
 using metal::ComputeDispatch;
 using metal::EventStep;

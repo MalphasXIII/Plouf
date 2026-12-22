@@ -13,19 +13,19 @@
 #include <optional>
 #include <utility>
 
-using namespace splash;
-using namespace splash::engine;
+using namespace plouf;
+using namespace plouf::engine;
 
 namespace {
 
-using splash::test::Executor;
-using splash::test::hostMemory;
-using splash::test::LoopFixture;
-using splash::test::PoolShape;
-using splash::test::releaseAnswer;
-using splash::test::request;
-using splash::test::require;
-using splash::test::runUntilIdle;
+using plouf::test::Executor;
+using plouf::test::hostMemory;
+using plouf::test::LoopFixture;
+using plouf::test::PoolShape;
+using plouf::test::releaseAnswer;
+using plouf::test::request;
+using plouf::test::require;
+using plouf::test::runUntilIdle;
 
 // The reporter logs a change in what requests wait for, never a retry or the
 // depth of a queue.

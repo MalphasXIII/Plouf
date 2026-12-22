@@ -10,7 +10,7 @@
 #include <cmath>
 #include <variant>
 
-namespace splash::ops {
+namespace plouf::ops {
 namespace {
 
 static_assert(kMaximumRegisterRows / GGUF_TABLE16_ROWS == kRegisterTableTiles,
@@ -809,4 +809,4 @@ MoeConfig selectMoe(const KernelCalibration &calibration, Int8Activations int8Ac
   return config;
 }
 
-} // namespace splash::ops
+} // namespace plouf::ops
