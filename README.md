@@ -1,4 +1,4 @@
-# Plouf 0.5.1
+# Plouf 0.5.3
 
 Moteur d’inférence local pour Mac Apple Silicon. Cette branche optimise le décodage
 spéculatif avec une requête à la fois et permet de comparer plusieurs réglages
@@ -15,14 +15,14 @@ dans un terminal où le serveur est arrêté, avec un dossier de destination lib
 
 ```sh
 git fetch origin
-git worktree add --detach ../Plouf-0.5.1 origin/plouf/0.5.1
-cd ../Plouf-0.5.1
+git worktree add --detach ../Plouf-0.5.3 origin/plouf/0.5.3
+cd ../Plouf-0.5.3
 ./plouf --version
 make -j4
 ```
 
-Pour une première installation, utiliser `git clone -b plouf/0.5.1 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.1`
-puis `cd Plouf-0.5.1` et `make -j4`. Cette version est distribuée sous forme de sources.
+Pour une première installation, utiliser `git clone -b plouf/0.5.3 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.3`
+puis `cd Plouf-0.5.3` et `make -j4`. Cette version est distribuée sous forme de sources.
 
 ### Qwen4 local sur un Mac mini de 32 Go
 
@@ -47,6 +47,10 @@ emplacement. Le cache Hugging Face peut être partagé. Éviter de charger deux
 modèles de 24 Go en parallèle sur une machine de 32 Go.
 
 ## Performance
+
+La 0.5.3 vise macOS 27, encode les calculs GPU en parallèle (`PLOUF_CONCURRENT=0` pour
+revenir à l'ordre de Metal) et réunit l'assemblage des experts et la normalisation
+suivante (`PLOUF_FUSE=0` pour les séparer).
 
 La 0.5.1 améliore la calibration de démarrage avec une requête à la fois. Le
 moteur chronomètre des cycles de 1 à 16 lignes et s’en sert pour choisir combien

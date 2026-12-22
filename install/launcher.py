@@ -785,7 +785,7 @@ def _parse_port(value):
 
 def _version():
     if not paths.PACKAGED:
-        return "Plouf 0.5.1 (source checkout)"
+        return "Plouf 0.5.3 (source checkout)"
     return "Plouf " + str(
         json.loads((paths.ROOT / "release.json").read_text())["version"]
     )
