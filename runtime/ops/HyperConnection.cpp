@@ -61,7 +61,7 @@ void HyperConnection::addInit(metal::CommandGraph &graph, metal::MetalBuffer emb
 void HyperConnection::addNorm(metal::CommandGraph &graph, metal::MetalBuffer streams, const NormWeights &norm,
                               metal::MetalBuffer inject, metal::MetalBuffer normalized, metal::MetalBuffer weights,
                               HyperShape shape, uint32_t rows, metal::MetalBuffer branch,
-                              const HyperNormScratch &scratch, uint32_t groupRows) {
+                              const HyperNormScratch &scratch, uint32_t groupRows, const HyperMoeBranch &moe) {
   requireShape(shape);
   if (shape.streams != HYPER_CONNECTION_MAXIMUM_STREAMS || !hyper_connection_norm_compiled(shape.hidden))
     throw std::invalid_argument("no hyper-connection norm kernel for the shape");
@@ -97,6 +97,20 @@ void HyperConnection::addNorm(metal::CommandGraph &graph, metal::MetalBuffer str
   }
   bindings.push_back(injects ? scratch.partials : norm.buffer);
   bindings.push_back(injects ? scratch.counters : norm.buffer);
+  if (moe.routesPerRow) {
+    if (!combines) throw std::invalid_argument("a MoE branch joins a combining norm");
+    const uint64_t routes = uint64_t{rows} * moe.routesPerRow;
+    requireBytes(moe.expertOutput, routes * shape.hidden * sizeof(uint16_t), "MoE norm expert outputs");
+    requireBytes(moe.routeRows, routes * sizeof(uint32_t), "MoE norm route rows");
+    requireBytes(moe.routingWeights, routes * sizeof(float), "MoE norm routing weights");
+    bindings[5] = moe.expertOutput;
+    bindings.push_back(moe.routeRows);
+    bindings.push_back(moe.routingWeights);
+    graph.add("hyper_connection_moe_norm_streams" + std::to_string(groupRows) + "_" + std::to_string(shape.hidden),
+              std::move(bindings), HyperMoeNormParams{hyperParams(shape, rows, injects), moe.routesPerRow},
+              {shape.streams, (rows + groupRows - 1) / groupRows, 1}, {kThreads, 1, 1});
+    return;
+  }
   graph.add(hyperNormKernel(groupRows, shape.hidden, combines), std::move(bindings),
             hyperParams(shape, rows, injects), {shape.streams, (rows + groupRows - 1) / groupRows, 1},
             {kThreads, 1, 1});

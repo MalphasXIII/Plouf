@@ -6,6 +6,7 @@
 #include "SpilledKvReads.hpp"
 #include "StateLayout.hpp"
 #include "WeightStore.hpp"
+#include "ops/HyperConnection.hpp"
 #include "ops/GDN.hpp"
 #include "ops/ExecutionPlans.hpp"
 #include "ops/LaneRows.hpp"
@@ -703,6 +704,9 @@ protected:
     // The layer's MoE buffers, which its routing (addPrefillLayer), the
     // layer's load and its routed work (addPrefillExperts) share.
     ops::MoeBuffers ffn{};
+    // The routes of the layer before, which the next mix combines itself
+    // (ops::Fusion::MoeNorm); none once it did.
+    ops::HyperMoeBranch moeBranch{};
     ops::AneFfn *aneFfn = nullptr;
     uint32_t gdnLayer = 0;
     uint32_t attentionLayer = 0;

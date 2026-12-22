@@ -535,6 +535,9 @@ struct MoeBuffers final {
   // every row routes.
   uint32_t lanes = 0;
   metal::MetalBuffer laneRows;
+  // A counter, zero between dispatches, which a fused routing arrives at
+  // (Fusion::MoeRoute); none runs the routing's dispatches apart.
+  metal::MetalBuffer routeCounter;
 };
 
 // What a MoE block's combine reads (kernels/shared/moe.metal moe_combine):

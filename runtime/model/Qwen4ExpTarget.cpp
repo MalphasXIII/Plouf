@@ -4,6 +4,7 @@
 #include "model/Qwen4Exp.hpp"
 #include "model/RuntimeArenas.hpp"
 #include "model/SparseRowStore.hpp"
+#include "ops/Fusion.hpp"
 #include "ops/AneFfn.hpp"
 #include "ops/BlockIndexer.hpp"
 #include "ops/Embedding.hpp"
@@ -165,6 +166,7 @@ std::vector<metal::MetalBuffer> Qwen4ExpTarget::addPrefill(metal::CommandGraph &
     if (const QwenTargetDecodeBuffers *d = step.decode) {
       step.ffn.lanes = d->step.lanes;
       step.ffn.laneRows = step.buffers.laneRows;
+      step.ffn.routeCounter = step.scratch.normCounters;
     }
   }
   // In the pass that runs the PLE layer: a command's one chunk stages its
@@ -193,7 +195,8 @@ ops::PreparedInput Qwen4ExpTarget::addMix(PrefillStep &step, const Qwen4HyperWei
   const ops::HyperShape hs = hyperShape(geometry_);
   ops::HyperConnection::addNorm(step.graph, h.streams, hyper.norm, hyper.inject, h.normalized, h.weights, hs,
                                 step.rows, combines ? h.branch : metal::MetalBuffer{},
-                                {h.normPartials, h.normCounters}, operators_.hyperNormGroupRows(step.rows));
+                                {h.normPartials, h.normCounters}, operators_.hyperNormGroupRows(step.rows),
+                                combines ? std::exchange(step.moeBranch, {}) : ops::HyperMoeBranch{});
   // The down projection's plan runs the low step as its epilogue where its
   // tile takes it and the up projection reads the low rows plain: the low
   // step of its own took 1.0 us a mix at 16 rows on a 16-core M5 Pro, its
@@ -383,6 +386,12 @@ void Qwen4ExpTarget::addPrefillExperts(PrefillStep &step, uint32_t index) const 
                            {step.ffn.input, h.sharedGate, h.sharedInter, step.buffers.linearScratch},
                            h.zeros, h.branch, step.rows);
     ops::lora::replaceSharedOutput(step.graph, step.ffn, *step.moe);
+  }
+  if (ops::fuses(ops::Fusion::MoeNorm) && step.decode && defersCombine(step, index) &&
+      step.rows <= HYPER_CONNECTION_NORM_STREAM_ROWS) {
+    const ops::MoeScratch &moe = step.ffn.scratch;
+    step.moeBranch = {moe.expertOutput, moe.routeRows, moe.routingWeights, step.moe->shape().routesPerToken()};
+    return;
   }
   ops::MoE::addCombine(step.graph, step.ffn, *step.moe);
   if (!defersCombine(step, index))

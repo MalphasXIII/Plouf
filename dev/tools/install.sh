@@ -38,7 +38,7 @@ minor=${minor#.}
 minor=${minor%%.*}
 [ -n "$minor" ] || minor=0
 [ "$major" -gt 26 ] 2>/dev/null || { [ "$major" -eq 26 ] && [ "$minor" -ge 4 ]; } \
-    || fail "Plouf requires macOS 26.4 or newer; this Mac runs $os."
+    || fail "Plouf requires macOS 27 or newer; this Mac runs $os."
 command -v curl >/dev/null 2>&1 || fail "curl is required."
 [ -n "$TOKEN" ] || fail "set PLOUF_TOKEN to the access token from your invitation."
 
@@ -69,7 +69,7 @@ if [ -z "$version" ]; then
     [ -n "$version" ] || fail "the release index is empty."
 fi
 # package.archive_name for the Makefile's MACOS_MIN_VERSION; a test checks it.
-name="plouf-$version-arm64-macos26"
+name="plouf-$version-arm64-macos27"
 
 mkdir -p "$APP"
 candidate="$APP/$name"

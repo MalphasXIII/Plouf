@@ -6,7 +6,7 @@ sur le même modèle. Elle réutilise le brouillon DFlash2 du modèle.
 
 ## Démarrage sur Mac
 
-Il faut macOS 26.4 ou ultérieur, Python 3.12 à 3.14 et Xcode 26 ou ultérieur
+Il faut macOS 27 ou ultérieur, Python 3.12 à 3.14 et Xcode 26 ou ultérieur
 avec un compilateur Metal 4 compatible avec `uint4b_format`.
 Voir les [prérequis de compilation](docs/README.md).
 

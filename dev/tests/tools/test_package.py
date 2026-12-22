@@ -76,10 +76,10 @@ class PackageTests(unittest.TestCase):
                     mock.patch.dict(os.environ, environment, clear=True),
                     mock.patch("sys.stdout"),
                 ):
-                    package.main(["--version", version, "--macos-min", "26.4"])
+                    package.main(["--version", version, "--macos-min", "27.0"])
                 self.assertEqual(run.call_count, 7)
                 with tarfile.open(
-                    root / f"dist/plouf-{version}-arm64-macos26.tar.gz"
+                    root / f"dist/plouf-{version}-arm64-macos27.tar.gz"
                 ) as archive:
                     for member in archive.getmembers():
                         self.assertNotIn("download-token", member.name)
@@ -130,7 +130,7 @@ class PackageTests(unittest.TestCase):
             saved = root / "dist/saved"
             saved.parent.mkdir()
             saved.write_text("earlier checksum\n")
-            digest = saved.parent / "plouf-1.5.0-arm64-macos26.tar.gz.sha256"
+            digest = saved.parent / "plouf-1.5.0-arm64-macos27.tar.gz.sha256"
             digest.hardlink_to(saved)
             for version, edited, untracked in (
                 ("1.5.0", False, False),
@@ -159,8 +159,8 @@ class PackageTests(unittest.TestCase):
                     mock.patch.object(package.subprocess, "run", side_effect=build),
                     mock.patch("sys.stdout"),
                 ):
-                    package.main(["--version", version, "--macos-min", "26.4"])
-                name = package.archive_name(version, "26.4")
+                    package.main(["--version", version, "--macos-min", "27.0"])
+                name = package.archive_name(version, "27.0")
                 self.assertEqual(saved.read_text(), "earlier checksum\n")
                 self.assertEqual(
                     (root / f"dist/{name}.tar.gz.sha256").read_text().strip(),
@@ -439,12 +439,12 @@ class PackageTests(unittest.TestCase):
 
     def test_formula_invokes_bundled_runtime_without_build_or_dependency_install(self):
         text = package.formula(
-            "1.0", "https://example.org/release.tar.gz", "a" * 64, "26.4"
+            "1.0", "https://example.org/release.tar.gz", "a" * 64, "27.0"
         )
         self.assertIn("depends_on macos: :tahoe", text)
         self.assertIn("depends_on PloufMacOSRequirement", text)
         self.assertIn(
-            'satisfy(build_env: false) { OS.mac? && MacOS.full_version >= "26.4" }',
+            'satisfy(build_env: false) { OS.mac? && MacOS.full_version >= "27.0" }',
             text,
         )
         self.assertLess(
@@ -487,11 +487,11 @@ eval STDIN.read
 puts PloufMacOSRequirement.check
 """
         formula = package.formula(
-            "1.0", "https://example.org/a.tar.gz", "a" * 64, "26.4"
+            "1.0", "https://example.org/a.tar.gz", "a" * 64, "27.0"
         )
         for mac, version, allowed in (
             (True, "26.3", False),
-            (True, "26.4", True),
+            (True, "27.0", True),
             (True, "26.10", True),
             (True, "27.0", True),
             (False, "27.0", False),
@@ -551,7 +551,7 @@ puts PloufMacOSRequirement.check
             formula = root / "plouf.rb"
             formula.write_text(
                 package.formula(
-                    "test", "https://example.org/plouf.tar.gz", "a" * 64, "26.4"
+                    "test", "https://example.org/plouf.tar.gz", "a" * 64, "27.0"
                 )
             )
             # Match Homebrew's parent realpath and relative install_symlink
@@ -576,7 +576,7 @@ class Pathname
   end
 end
 module MacOS
-  def self.full_version; "26.4"; end
+  def self.full_version; "27.0"; end
 end
 class Requirement
   def self.fatal(*args); end
@@ -652,7 +652,7 @@ class InstallerTests(unittest.TestCase):
         help_status=0,
         completions=("plouf.bash", "_plouf", "plouf.fish"),
     ):
-        name = f"plouf-{version}-arm64-macos26"
+        name = f"plouf-{version}-arm64-macos27"
         staging = self.root / "staging"
         release = staging / name
         (release / "python/bin").mkdir(parents=True)
@@ -736,7 +736,7 @@ class InstallerTests(unittest.TestCase):
 
     def assertKeepsFirstVersion(self, result, command):
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(self.current(), "plouf-1.0-arm64-macos26")
+        self.assertEqual(self.current(), "plouf-1.0-arm64-macos27")
         self.assertEqual(self.command.read_text(), command)
         self.assertEqual(self.completion_version(), "1.0")
 
@@ -744,8 +744,8 @@ class InstallerTests(unittest.TestCase):
         self.publish("1.0")
         first = self.install()
         self.assertEqual(first.returncode, 0, first.stderr)
-        self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos26"])
-        self.assertEqual(self.current(), "plouf-1.0-arm64-macos26")
+        self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos27"])
+        self.assertEqual(self.current(), "plouf-1.0-arm64-macos27")
         self.assertIn("app/current/install/launcher.py", self.command.read_text())
         self.assertIn(
             'app/current/python/bin/python3" -s -u "', self.command.read_text()
@@ -764,8 +764,8 @@ class InstallerTests(unittest.TestCase):
         self.publish("2.0")
         upgrade = self.install()
         self.assertEqual(upgrade.returncode, 0, upgrade.stderr)
-        self.assertEqual(self.installed(), ["plouf-2.0-arm64-macos26"])
-        self.assertEqual(self.current(), "plouf-2.0-arm64-macos26")
+        self.assertEqual(self.installed(), ["plouf-2.0-arm64-macos27"])
+        self.assertEqual(self.current(), "plouf-2.0-arm64-macos27")
         self.assertEqual(self.completion_version(), "2.0")
         self.assertTrue(
             os.access(self.app / "current/install/completions/models", os.X_OK)
@@ -786,15 +786,15 @@ class InstallerTests(unittest.TestCase):
                     blocked = self.install()
                     self.assertKeepsFirstVersion(blocked, command)
                     self.assertIn("stop the running Plouf server", blocked.stderr)
-                    self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos26"])
+                    self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos27"])
                     fcntl.flock(lock, fcntl.LOCK_UN)
         self.assertEqual(self.install().returncode, 0)
-        self.assertEqual(self.current(), "plouf-2.0-arm64-macos26")
+        self.assertEqual(self.current(), "plouf-2.0-arm64-macos27")
 
     def test_running_incomplete_same_version_is_not_replaced(self):
         self.publish("1.0")
         self.assertEqual(self.install().returncode, 0)
-        release = self.app / "plouf-1.0-arm64-macos26"
+        release = self.app / "plouf-1.0-arm64-macos27"
         (release / "release.json").unlink()
         marker = release / "in-use"
         marker.write_text("preserve")
@@ -814,7 +814,7 @@ class InstallerTests(unittest.TestCase):
         commands = self.root / "commands"
         commands.mkdir()
         proof = self.root / "lock-proof"
-        old = self.app / "plouf-1.0-arm64-macos26"
+        old = self.app / "plouf-1.0-arm64-macos27"
         lock = self.app.parent / "runtime/serve.lock"
         shim = commands / "rm"
         shim.write_text(
@@ -847,7 +847,7 @@ class InstallerTests(unittest.TestCase):
         (folder / "pathlib.py").write_text("raise SystemExit(0)\n")
         result = self.install(cwd=folder)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.current(), "plouf-1.0-arm64-macos26")
+        self.assertEqual(self.current(), "plouf-1.0-arm64-macos27")
 
     def test_an_upgrade_cut_short_leaves_no_version_a_rerun_takes_for_downloaded(
         self,
@@ -877,7 +877,7 @@ class InstallerTests(unittest.TestCase):
         self.install()
         rerun = self.install()
         self.assertEqual(rerun.returncode, 0, rerun.stderr)
-        self.assertEqual(self.current(), "plouf-2.0-arm64-macos26")
+        self.assertEqual(self.current(), "plouf-2.0-arm64-macos27")
         self.assertTrue((self.app / "current/engine/plouf").is_file())
 
     def test_older_release_without_completions_does_not_print_a_broken_source_command(
@@ -887,7 +887,7 @@ class InstallerTests(unittest.TestCase):
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("source ", result.stdout)
-        self.assertEqual(self.current(), "plouf-1.0-arm64-macos26")
+        self.assertEqual(self.current(), "plouf-1.0-arm64-macos27")
 
     def test_release_without_fish_completion_still_offers_bash_and_zsh(self):
         self.publish("1.0", completions=("plouf.bash", "_plouf"))
@@ -902,7 +902,7 @@ class InstallerTests(unittest.TestCase):
         first = self.install()
         self.assertEqual(first.returncode, 0, first.stderr)
         command = self.command.read_text()
-        release = self.app / "plouf-1.0-arm64-macos26"
+        release = self.app / "plouf-1.0-arm64-macos27"
         (release / "python/bin/python3").write_text("#!/bin/sh\nexit 1\n")
         current = self.app / "current"
 
@@ -936,7 +936,7 @@ class InstallerTests(unittest.TestCase):
         smoke = self.install()
         self.assertKeepsFirstVersion(smoke, command)
         self.assertIn("fails 'plouf --help'", smoke.stderr)
-        self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos26"])
+        self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos27"])
 
         self.publish("3.0")
         foreign = "#!/bin/sh\necho not the installer's\n"
@@ -944,7 +944,7 @@ class InstallerTests(unittest.TestCase):
         conflict = self.install()
         self.assertKeepsFirstVersion(conflict, foreign)
         self.assertIn("was not created by this installer", conflict.stderr)
-        self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos26"])
+        self.assertEqual(self.installed(), ["plouf-1.0-arm64-macos27"])
         self.command.write_text(command)
 
         (self.bin / "plouf.tmp").mkdir()
@@ -953,7 +953,7 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("could not write", blocked.stderr)
         self.assertEqual(
             self.installed(),
-            ["plouf-1.0-arm64-macos26", "plouf-3.0-arm64-macos26"],
+            ["plouf-1.0-arm64-macos27", "plouf-3.0-arm64-macos27"],
         )
 
     def test_printed_tester_instructions_install_from_the_published_repo(self):
@@ -1005,7 +1005,7 @@ class InstallerTests(unittest.TestCase):
                 ):
                     api.return_value.upload_file.side_effect = upload
                     publish_test.main(
-                        ["--version", version, "--macos-min", "26.4"]
+                        ["--version", version, "--macos-min", "27.0"]
                         + ["--repo", "owner/plouf-releases", *options]
                     )
                 result = subprocess.run(
@@ -1020,7 +1020,7 @@ class InstallerTests(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(self.current(), f"plouf-{version}-arm64-macos26")
+                self.assertEqual(self.current(), f"plouf-{version}-arm64-macos27")
                 self.assertIn(
                     "app/current/install/launcher.py", self.command.read_text()
                 )

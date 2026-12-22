@@ -117,9 +117,37 @@ inline void hyper_norm_loaded_row(device float *streams, device const float *nor
 // a row's float operations, and their rounding, which Metal's default fast math
 // lets the compiler change (reassociating sums, fusing a product into a sum), so
 // a row's values are the same bits in groups of one and two.
-template <uint kNormHidden, bool kCombines, uint kRows>
+// `branch` loads a thread's values of a row's block output: HyperBranchRows
+// from rows a combine wrote, HyperBranchMoe the MoE's combine itself.
+struct HyperBranchRows {
+  device const bfloat *rows;
+  template <uint kNormHidden, uint kCount> void load(uint row, uint tid, thread float (&b)[kCount]) const {
+    for (uint i = 0; i < kCount; ++i) b[i] = float(rows[ulong(row) * kNormHidden + tid + i * kRowThreads]);
+  }
+};
+// moe_combine's sums over a zero residual (kernels/shared/moe.metal), rounded
+// to bf16 as it stores them.
+struct HyperBranchMoe {
+  device const bfloat *expert_output;
+  device const uint *route_rows;
+  device const float *routing_weights;
+  uint routes_per_row;
+  template <uint kNormHidden, uint kCount> void load(uint row, uint tid, thread float (&b)[kCount]) const {
+    for (uint i = 0; i < kCount; ++i) b[i] = 0.0f;
+    const ulong route = ulong(row) * routes_per_row;
+    for (uint slot = 0; slot < routes_per_row; ++slot) {
+      const uint grouped = route_rows[route + slot];
+      if (grouped == ~0u) continue;
+      const float weight = routing_weights[route + slot];
+      device const bfloat *from = expert_output + ulong(grouped) * kNormHidden + tid;
+      for (uint i = 0; i < kCount; ++i) b[i] += weight * float(from[i * kRowThreads]);
+    }
+    for (uint i = 0; i < kCount; ++i) b[i] = float(bfloat(b[i]));
+  }
+};
+template <uint kNormHidden, bool kCombines, uint kRows, typename Branch>
 inline void hyper_norm_stream_rows(device float *streams, device const float *norm, device const float *inject,
-                                   device bfloat *normalized, device float *weights, device const bfloat *branch,
+                                   device bfloat *normalized, device float *weights, Branch branch,
                                    device coherent(device) float *partials, device atomic_uint *counters,
                                    constant HyperConnectionParams &p, uint s, uint group, uint tid, uint lane,
                                    uint sg, threadgroup float *scratch, threadgroup uint *arrival) {
@@ -141,8 +169,7 @@ inline void hyper_norm_stream_rows(device float *streams, device const float *no
   if (kCombines)
     for (uint r = 0; r < rows; ++r) {
       float b[kNormValues];
-      for (uint i = 0; i < kNormValues; ++i)
-        b[i] = float(branch[ulong(first_row + r) * kNormHidden + tid + i * kRowThreads]);
+      branch.template load<kNormHidden>(first_row + r, tid, b);
       const float w = weights[(first_row + r) * kStreams + s];
       for (uint i = 0; i < kNormValues; ++i) {
         xs[r][i] = hyper_combined(xs[r][i], b[i], w);
@@ -215,7 +242,8 @@ inline void hyper_norm_stream_rows(device float *streams, device const float *no
       uint lane [[thread_index_in_simdgroup]], uint sg [[simdgroup_index_in_threadgroup]]) {                      \
     threadgroup float scratch[kSimdgroups * kStreams * rows];                                                     \
     threadgroup uint arrival[1];                                                                                  \
-    hyper_norm_stream_rows<hidden, combines, rows>(streams, norm, inject, normalized, weights, branch, partials,  \
+    hyper_norm_stream_rows<hidden, combines, rows>(streams, norm, inject, normalized, weights,                    \
+                                                   HyperBranchRows{branch}, partials,                             \
                                                    counters, p, group.x, group.y, tid, lane, sg, scratch,         \
                                                    arrival);                                                      \
   }
@@ -236,6 +264,27 @@ inline void hyper_norm_stream_rows(device float *streams, device const float *no
   HYPER_NORM_KERNEL_PAIR(hyper_connection_combine_norm, hidden, true)
 
 HYPER_CONNECTION_NORM_WIDTHS(HYPER_NORM_KERNELS)
+
+// The streams kernels whose branch is the MoE's combine: its expert outputs
+// in the branch's slot, then each route's grouped row and weight.
+#define HYPER_MOE_NORM_KERNEL(hidden, rows)                                                                     \
+  kernel void hyper_connection_moe_norm_streams##rows##_##hidden(                                                \
+      HYPER_NORM_ARGUMENTS, device coherent(device) float *partials [[buffer(6)]],                                \
+      device atomic_uint *counters [[buffer(7)]], device const uint *route_rows [[buffer(8)]],                    \
+      device const float *routing_weights [[buffer(9)]], constant HyperMoeNormParams &q [[buffer(10)]],           \
+      uint2 group [[threadgroup_position_in_grid]], uint tid [[thread_index_in_threadgroup]],                     \
+      uint lane [[thread_index_in_simdgroup]], uint sg [[simdgroup_index_in_threadgroup]]) {                      \
+    threadgroup float scratch[kSimdgroups * kStreams * rows];                                                     \
+    threadgroup uint arrival[1];                                                                                  \
+    hyper_norm_stream_rows<hidden, true, rows>(                                                                   \
+        streams, norm, inject, normalized, weights,                                                               \
+        HyperBranchMoe{branch, route_rows, routing_weights, q.routes_per_row}, partials, counters, q.mix,         \
+        group.x, group.y, tid, lane, sg, scratch, arrival);                                                       \
+  }
+#define HYPER_MOE_NORM_KERNELS(hidden) HYPER_MOE_NORM_KERNEL(hidden, 1) HYPER_MOE_NORM_KERNEL(hidden, 2)
+HYPER_CONNECTION_NORM_WIDTHS(HYPER_MOE_NORM_KERNELS)
+#undef HYPER_MOE_NORM_KERNELS
+#undef HYPER_MOE_NORM_KERNEL
 
 #undef HYPER_NORM_KERNELS
 #undef HYPER_NORM_KERNEL_PAIR

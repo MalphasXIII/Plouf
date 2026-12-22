@@ -56,6 +56,14 @@ struct HyperConnectionParams {
 static_assert(sizeof(HyperConnectionParams) == 20,
               "hyper-connection parameters are 20 bytes on both sides");
 
+// A combining norm that sums the MoE's routes itself
+// (hyper_connection_moe_norm_*).
+struct HyperMoeNormParams {
+  struct HyperConnectionParams mix;
+  uint32_t routes_per_row;
+};
+static_assert(sizeof(HyperMoeNormParams) == 24, "MoE norm parameters are 24 bytes on both sides");
+
 // The mean of each of `rows` rows of `streams` streams of `hidden` fp32
 // values (hyper_connection_stream_mean), written as bf16 at column `column`
 // of row `row` + r of rows of `stride` values.

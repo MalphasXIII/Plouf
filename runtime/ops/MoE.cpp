@@ -4,6 +4,7 @@
 #include "metal/abi/Gguf.h"
 #include "metal/abi/MoE.h"
 #include "metal/abi/TrellisMoe.h"
+#include "ops/Fusion.hpp"
 #include "ops/BufferExtent.hpp"
 #include "ops/Trellis.hpp"
 
@@ -490,6 +491,23 @@ void MoE::addRouting(metal::CommandGraph &graph, const MoeBuffers &buffers, cons
   if (lastOnly && (lanes || shape.sharedSlices != 1 || weights.stream))
     throw std::invalid_argument("last-row routing takes a resident prefill with one shared slice");
   if (lanes) requireBytes(buffers.laneRows, uint64_t{lanes} * sizeof(PloufLaneRows), "MoE lane rows");
+  if (fuses(Fusion::MoeRoute) && lanes && buffers.routeCounter && !weights.stream && rows <= GGUF_FLOAT_ROWS &&
+      shape.routerWidth() == PLOUF_MOE_EXPERT_SLOTS && shape.sharedSlices == 1 && shape.sharedGate &&
+      !shape.selectionBias && compiledRouting(shape).selectSuffix.empty() &&
+      shape.expertsPerToken <= MOE_ROUTE_FUSED_TOP_K && std::string_view(weights.router.name()) == "bf16" &&
+      weights.router.outputSize == PLOUF_MOE_EXPERT_SLOTS) {
+    const uint32_t width = shape.routerWidth();
+    graph.add("moe_route_fused_bf16",
+              {buffers.input, weights.router.plane0, scratch.groupedInput, weights.sharedScalarGate.plane0,
+               scratch.selectedExperts, scratch.routingWeights, scratch.tileDescriptors, scratch.tileCount,
+               scratch.groupedRoutes, scratch.routeRows, weights.slotTable, scratch.expertSlots, buffers.laneRows,
+               buffers.routeCounter},
+              MoeRouteFusedParams{{rows, shape.hiddenSize, {width, 0}, {width, 0}, {0, 0}, 0},
+                                  {rows, shape.hiddenSize, shape.experts, shape.expertsPerToken},
+                                  group},
+              {width / GGUF_FLOAT_COLUMNS, 1, 1}, {GGUF_FLOAT_THREADS, 1, 1});
+    return;
+  }
   MoE::addRoutes(graph, buffers.input, weights.router, weights.sharedScalarGate, weights.selectionBias,
                  scratch.groupedInput, scratch.selectedExperts, scratch.routingWeights, rows, shape,
                  plan.configuration().router);

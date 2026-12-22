@@ -112,6 +112,17 @@ struct MoeGroupParams {
 static_assert(sizeof(MoeGroupParams) == 36,
               "MoE grouping parameters are 36 bytes on both sides");
 
+// A decode step's router projection, selection and grouping in one dispatch
+// (kernels/shared/moe_route_fused.metal), of at most MOE_ROUTE_FUSED_TOP_K
+// routed experts a row.
+#define MOE_ROUTE_FUSED_TOP_K 16u
+struct MoeRouteFusedParams {
+  struct GgufFloatParams router;
+  struct MoeRouteParams route;
+  struct MoeGroupParams group;
+};
+static_assert(sizeof(MoeRouteFusedParams) == 88, "fused MoE routing parameters are 88 bytes on both sides");
+
 // The most rows of a narrow step (ops::MoePlan::narrow), whose staged gate/up
 // pass reads its rows in place (MoeGgufGateUpParams), all of them in an 8-row
 // matmul.

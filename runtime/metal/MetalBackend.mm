@@ -330,6 +330,87 @@ id<MTLLibrary> loadLibrary(id<MTLDevice> device, const std::string &metallibPath
     return library;
 }
 
+// Commands encode with concurrent dispatch, the backend placing the memory
+// barriers itself (BarrierPlan); PLOUF_CONCURRENT=0 leaves Metal to order
+// every dispatch.
+bool concurrentDispatch() {
+    static const bool enabled = [] {
+        const char *flag = std::getenv("PLOUF_CONCURRENT");
+        return !flag || std::string_view(flag) != "0";
+    }();
+    return enabled;
+}
+
+// Which argument table entries each pipeline may write, from its reflection.
+// Everything unknown counts as written.
+class PipelineWrites final {
+public:
+    static PipelineWrites &shared() {
+        static PipelineWrites writes;
+        return writes;
+    }
+    void record(id<MTLComputePipelineState> pipeline, std::string_view name,
+                MTLComputePipelineReflection *reflection) {
+        uint32_t written = UINT32_MAX;
+        // The prefill kernels stage rows in inputs they declare const
+        // (gguf_prefill_trellis.metal, const_cast): their reflection is not to
+        // be trusted.
+        if (reflection && name.find("prefill") == std::string_view::npos) {
+            // An entry the function does not take is neither read nor written.
+            written = 0;
+            for (id<MTLBinding> binding in reflection.bindings)
+                if (binding.type == MTLBindingTypeBuffer && binding.index < 32 &&
+                    binding.access != MTLBindingAccessReadOnly)
+                    written |= uint32_t{1} << binding.index;
+        }
+        const std::lock_guard lock(mutex_);
+        written_[(__bridge const void *)pipeline] = written;
+    }
+    uint32_t of(id<MTLComputePipelineState> pipeline) {
+        const std::lock_guard lock(mutex_);
+        const auto found = written_.find((__bridge const void *)pipeline);
+        return found == written_.end() ? UINT32_MAX : found->second;
+    }
+
+private:
+    std::mutex mutex_;
+    std::unordered_map<const void *, uint32_t> written_;
+};
+
+// The byte ranges the dispatches since the last barrier read and wrote.
+class BarrierPlan final {
+public:
+    struct Range {
+        const void *allocation;
+        uint64_t begin, end;
+        bool write;
+    };
+    // Whether the next dispatch, of these ranges, has to wait for the ones
+    // before it. An opaque one reaches memory its bindings do not name.
+    bool conflicts(std::span<const Range> next, bool opaque) const {
+        if (!any_) return false;
+        if (opaque || opaque_) return true;
+        for (const Range &a : next)
+            for (const Range &b : open_)
+                if ((a.write || b.write) && a.allocation == b.allocation && a.begin < b.end && b.begin < a.end)
+                    return true;
+        return false;
+    }
+    void add(std::span<const Range> next, bool opaque) {
+        any_ = true;
+        opaque_ |= opaque;
+        open_.insert(open_.end(), next.begin(), next.end());
+    }
+    void clear() {
+        any_ = opaque_ = false;
+        open_.clear();
+    }
+
+private:
+    bool any_ = false, opaque_ = false;
+    std::vector<Range> open_;
+};
+
 // The pipeline of function `name` of `source` at these function constants,
 // and with `stagedExpertTiles` (an instrumented backend's,
 // BackendInstrumentation::stageExpertTiles) kMoeStagedOnly true where the
@@ -360,8 +441,17 @@ id<MTLComputePipelineState> createPipeline(id<MTLDevice> device, id<MTLLibrary> 
             "missing Metal function: " + std::string(name) +
             (error ? ": " + errorDescription(error) : ""));
     }
-    id<MTLComputePipelineState> result =
-        [device newComputePipelineStateWithFunction:function error:&error];
+    id<MTLComputePipelineState> result = nil;
+    if (concurrentDispatch()) {
+        MTLComputePipelineReflection *reflection = nil;
+        result = [device newComputePipelineStateWithFunction:function
+                                                     options:MTLPipelineOptionBindingInfo
+                                                  reflection:&reflection
+                                                       error:&error];
+        if (result) PipelineWrites::shared().record(result, name, reflection);
+    } else {
+        result = [device newComputePipelineStateWithFunction:function error:&error];
+    }
     if (!result) {
         throw MetalBackendError(
             "unable to create Metal pipeline " + std::string(name) +
@@ -2195,16 +2285,46 @@ struct MetalBackend::Impl {
                     __unsafe_unretained id<MTLBuffer> buffers[kBufferArgumentEntries];
                     NSUInteger offsets[kBufferArgumentEntries];
                     EncoderResidency encoderResidency(encoderStamps, tables);
+                    const bool concurrent = concurrentDispatch();
+                    BarrierPlan barriers;
+                    std::vector<BarrierPlan::Range> ranges;
                     for (size_t index = 0; index < dispatches.size(); ++index) {
                         encodeSteps(index);
                         const PreparedDispatch &item = dispatches[index];
                         const ComputeDispatch &dispatch = *item.source;
                         if (!encoder) {
-                            encoder = [command computeCommandEncoder];
+                            encoder = concurrent
+                                          ? [command computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent]
+                                          : [command computeCommandEncoder];
                             if (!encoder) {
                                 failEncoding("unable to create Metal compute encoder");
                             }
+                            barriers.clear();
                             encoderResidency.begin(encoder);
+                        }
+                        if (concurrent) {
+                            const uint32_t written = PipelineWrites::shared().of(item.pipeline);
+                            bool opaque = item.table != PreparedDispatch::kNoTable;
+                            ranges.clear();
+                            for (const BufferBinding &binding : dispatch.buffers) {
+                                const MetalBuffer::Impl &buffer = *binding.buffer.impl_;
+                                for (const TableReach &reach : buffer.allocation->reaches)
+                                    opaque |= reach.offsetBytes < buffer.offsetBytes + buffer.lengthBytes &&
+                                              buffer.offsetBytes < reach.offsetBytes + reach.lengthBytes;
+                                ranges.push_back({buffer.allocation.get(), buffer.offsetBytes,
+                                                  buffer.offsetBytes + buffer.lengthBytes,
+                                                  binding.index >= 32 || (written >> binding.index & 1U) != 0});
+                            }
+                            if (dispatch.indirectThreadgroups.buffer) {
+                                const MetalBuffer::Impl &grid = *dispatch.indirectThreadgroups.buffer.impl_;
+                                ranges.push_back({grid.allocation.get(), grid.offsetBytes,
+                                                  grid.offsetBytes + grid.lengthBytes, false});
+                            }
+                            if (barriers.conflicts(ranges, opaque)) {
+                                [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
+                                barriers.clear();
+                            }
+                            barriers.add(ranges, opaque);
                         }
                         [encoder setComputePipelineState:item.pipeline];
                         for (const BufferBinding &binding : dispatch.buffers) {
