@@ -910,6 +910,8 @@ struct Runtime::Impl {
     const std::vector<uint32_t> pricedClasses = operators.decodeRowClasses(mostStepRows, moe, pricedKernels);
     measuredLanes = ExecutionLimits::measuredLanes(geometry.target.lanes);
     prefillClasses = operators.prefillRowClasses(moe, geometry.target.hyperConnected());
+    if (const char *flag = std::getenv("PLOUF_MULTI"))
+      counters.plouf.multi = std::string_view(flag) == "1";
     if (const char *flag = std::getenv("PLOUF_STATS"))
       counters.plouf.enabled = geometry.target.lanes == 1 && std::string_view(flag) == "1";
     if (value.verifyRows == VerifyRows::Auto) {
@@ -3083,7 +3085,14 @@ struct Runtime::Impl {
     const LookupIndex &index = entry.lookup;
     if (index.tokens().size() != entry.tokens.size() + 1 || index.tokens().back() != *entry.pendingToken)
       throw std::logic_error("a lookup index does not hold its request's tokens");
-    const std::span<const uint32_t> chain = index.proposals(std::min(depth, SPLASH_TREE_CHAIN_TOKENS));
+    const auto count = std::min(depth, SPLASH_TREE_CHAIN_TOKENS);
+    const auto original = index.proposals(count);
+    const auto chain = counters.plouf.multi ? index.consensus(count) : original;
+    if (counters.plouf.enabled && !original.empty()) {
+      ++counters.plouf.lookupAttempts;
+      if (!std::equal(original.begin(), original.end(), chain.begin(), chain.end()))
+        ++counters.plouf.lookupChanges;
+    }
     if (chain.empty())
       return {};
     const uint32_t length = index.match().length;

@@ -23,7 +23,7 @@ class Calibration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)/"runs"
             args = ["bench", "--model", tmp, "--out", str(out), "--profiles", "code",
-                    "--runs", "2", "--grid", "--reverse"]
+                    "--compare", "adaptive", "--runs", "2", "--grid", "--reverse"]
             with patch.object(sys, "argv", args), patch.object(calibrate, "server", lambda *_: contextlib.nullcontext()), \
                     patch.object(bench, "trial", side_effect=lambda *a, **k: {"tok_s": 100}) as trial, \
                     contextlib.redirect_stdout(io.StringIO()) as result:

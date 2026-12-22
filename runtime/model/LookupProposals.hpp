@@ -56,6 +56,8 @@ public:
   // followed the match's occurrence, at most as far as the latest token.
   // Empty without a match.
   [[nodiscard]] std::span<const uint32_t> proposals(uint32_t count) const noexcept;
+  // Vote among up to four equally long matches. Keeps one real continuation.
+  [[nodiscard]] std::span<const uint32_t> consensus(uint32_t count) const noexcept;
 
 private:
   // An edge leads to a branch or directly to a token position. A leaf

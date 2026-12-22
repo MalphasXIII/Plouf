@@ -1,4 +1,4 @@
-"""Plouf 0.3.0 — mesures locales sur le serveur Splash."""
+"""Plouf 0.4.0 — mesures locales sur le serveur Splash."""
 import argparse
 import json
 import statistics
@@ -29,7 +29,10 @@ def telemetry(a, b):
     for key, rows in a["sources"].items():
         depths = {i: diff(row, b["sources"][key][i]) for i, row in enumerate(rows)}
         sources[key] = {i: v for i, v in depths.items() if v["proposed"]}
-    groups = {}
+    groups = {k: b[k] - a[k] for k in ("lookup_attempts", "lookup_changes") if k in a and k in b}
+    for key in ("adaptive", "multi"):
+        if key in b:
+            groups[key] = b[key]
     for name in ("widths", "phases"):
         groups[name] = {}
         for i, row in enumerate(a[name]):
@@ -80,9 +83,12 @@ def measure(a, b):
     return result
 
 
+PORT = 8000
+
+
 def request(route, payload=None, timeout=600):
     data = json.dumps(payload).encode() if payload else None
-    req = urllib.request.Request("http://127.0.0.1:8000/" + route, data,
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/" + route, data,
                                  {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as response:
         return json.load(response)

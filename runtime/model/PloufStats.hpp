@@ -26,6 +26,8 @@ struct PloufStats {
   std::array<uint64_t, 257> histogram{};
   bool enabled = false;
   bool adaptive = false;
+  bool multi = false;
+  uint64_t lookupAttempts = 0, lookupChanges = 0;
 
   template<class Row>
   void observe(const Row *tree, const uint32_t *tokens, const float *scores, uint32_t size,

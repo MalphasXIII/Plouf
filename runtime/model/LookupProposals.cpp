@@ -119,6 +119,53 @@ std::span<const uint32_t> LookupIndex::proposals(uint32_t count) const noexcept 
   return std::span(tokens_).subspan(begin, std::min<size_t>(count, tokens_.size() - begin));
 }
 
+std::span<const uint32_t> LookupIndex::consensus(uint32_t count) const noexcept {
+  const auto latest = proposals(count);
+  if (latest.empty())
+    return latest;
+  constexpr size_t window = 4096;
+  std::array<std::span<const uint32_t>, 4> paths{latest};
+  size_t used = 1;
+  const auto history = tokens();
+  const auto suffix = history.last(match_.length);
+  // Search backwards from the trie winner. Cap work independently of context.
+  const size_t first = history.size() > window ? history.size() - window : 0;
+  for (size_t end = match_.end; end > first && end >= suffix.size() && used < paths.size(); ) {
+    --end;
+    if (history[end] != suffix.back() ||
+        !std::equal(suffix.begin(), suffix.end(), history.begin() + (end + 1 - suffix.size())))
+      continue;
+    paths[used++] = history.subspan(end + 1, std::min<size_t>(count, history.size() - end - 1));
+  }
+  if (used < 3)
+    return latest;
+  // Majority at the earliest differing position wins. Break ties by recency,
+  // then restrict subsequent votes to the winning prefix.
+  for (size_t depth = 0; depth < count && used > 1; ++depth) {
+    size_t winner = 0, best = 0;
+    for (size_t i = 0; i < used; ++i) {
+      if (paths[i].size() <= depth)
+        continue;
+      size_t votes = 0;
+      for (size_t j = 0; j < used; ++j)
+        votes += paths[j].size() > depth && paths[j][depth] == paths[i][depth];
+      if (votes > best) {
+        best = votes;
+        winner = i;
+      }
+    }
+    if (best < 2)
+      break;
+    const auto token = paths[winner][depth];
+    size_t kept = 0;
+    for (size_t i = 0; i < used; ++i)
+      if (paths[i].size() > depth && paths[i][depth] == token)
+        paths[kept++] = paths[i];
+    used = kept;
+  }
+  return paths[0];
+}
+
 uint32_t LookupAcceptance::lengthBucket(uint32_t length) {
   if (length < LookupIndex::kMinimumMatch)
     throw std::invalid_argument("invalid lookup match length");

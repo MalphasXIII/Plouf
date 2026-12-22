@@ -1,4 +1,32 @@
-# Plouf 0.2.0 — calibration expérimentale du décodage
+# Plouf 0.4.0 — Lookup multi-occurrences
+
+Toutes les modifications du moteur sont optionnelles. Pour comparer le Lookup
+d’origine à la version multi-occurrences, quitter le serveur Splash et lancer
+depuis le dépôt sur le Mac avec Xcode, Metal et Python 3.12 à 3.14 :
+
+```sh
+python3 plouf/calibrate.py --out essai.jsonl --profiles code agent --runs 3
+python3 plouf/calibrate.py --out retour.jsonl --profiles code agent --runs 3 --reverse
+```
+
+Le réglage par défaut du **benchmark** compare base et multi. Pour isoler
+les interactions, passer `--compare adaptive multi combined`. Le serveur
+reste en mode d’origine sans variables. Pour un lancement manuel, ajouter
+`PLOUF_MULTI=1 PLOUF_STATS=1` à la commande ci-dessous. Le mode combined
+ajoute `PLOUF_ADAPTIVE=1`. Une modification requiert un redémarrage.
+
+La recherche conserve le meilleur suffixe du trie et examine jusqu’à trois
+autres occurrences de même longueur dont la fin est parmi les 4096 derniers
+tokens. À partir de trois occurrences, un vote par position garde les chemins
+qui partagent le préfixe gagnant, avec priorité au plus récent à égalité.
+Une seule continuation réelle rejoint l’arbre habituel. Aucun index partagé
+entre requêtes. Le budget de réflexion et la grammaire restent prioritaires.
+Dans chaque essai, lookup_attempts compte les propositions Lookup non vides
+et lookup_changes celles qui changent par rapport au trie, avant sélection.
+Si ce dernier compteur reste nul, la comparaison ne teste aucun changement
+de continuation. Les débits et la qualité restent à vérifier sur Mac.
+
+## Plouf 0.2.0 — calibration expérimentale du décodage
 
 Base Splash 1.9.1. Sur Mac, quitter le serveur de l’application et utiliser
 le lanceur de cette branche avec Python 3.12 à 3.14 et Xcode avec Metal.
@@ -105,7 +133,7 @@ texte de la réponse. Utiliser un nouveau nom à chaque fois. L’essai agent
 est un prompt synthétique, sans exécution d’outil. Le plus rapide n’est
 pas automatiquement activé. Vérifier la qualité et les longueurs avant adoption.
 
-Options : `--model CHEMIN`, `--profiles code fr json agent`, `--compare adaptive all`,
+Options disponibles : `--port 8000`, `--model CHEMIN`, `--profiles code fr json agent`, `--compare adaptive all`,
 `--runs 3`, `--dry-run` pour compter les requêtes. Ajouter `--grid` pour tester
 0, 0.2, 0.4, 0.7 avec réflexion désactivée, libre ou limitée à 128 tokens.
 Cela multiplie le nombre de requêtes par douze. Le plafond de sortie reste
