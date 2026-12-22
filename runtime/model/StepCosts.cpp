@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <string_view>
 #include <functional>
 #include <iomanip>
 #include <iterator>
@@ -74,6 +76,8 @@ StepCosts::StepCosts(uint32_t runtimeLanes, std::span<const uint32_t> classes, u
                      std::span<const uint32_t> between)
     : mostRows_(mostRows) {
   requireClasses(runtimeLanes, classes);
+  const char *mode = std::getenv("PLOUF_ADAPTIVE");
+  adaptive_ = rising && runtimeLanes == 1 && mode && std::string_view(mode) == "1";
   if (!mostRows || !std::ranges::is_sorted(between))
     throw std::invalid_argument("invalid step classes");
   for (const uint32_t lanes : ExecutionLimits::measuredLanes(runtimeLanes)) {
@@ -207,6 +211,7 @@ double StepCosts::level(uint32_t lanes, std::span<const double> replays) const {
 }
 
 void StepCosts::forget() {
+  timings_ = {};
   for (Table &each : tables_)
     for (Point &point : each.points) point.milliseconds = 0.0;
 }
@@ -368,6 +373,15 @@ void StepCosts::observeContext(const ops::StepRows &step, std::span<const uint32
   // learn.
   const double table = price(*basis, step.rows, step.laneCap), predicted = table + perPass_ * passes;
   const double wall = std::min(milliseconds, kMostOverPrice * predicted);
+  // Only learn the interpolation error left after the existing context model.
+  // Clip outliers and keep the original price for context fitting and stale checks.
+  if (adaptive_ && step.rows <= kWideCap && predicted > 0.0) {
+    auto &timing = timings_[step.rows];
+    const double error = std::clamp(wall / predicted - 1.0, -0.15, 0.15);
+    timing.bias += (error - timing.bias) / 16.0;
+    if (timing.samples < 8)
+      ++timing.samples;
+  }
   if (const auto own = std::ranges::find(tables_, step.lanes, &Table::lanes); own != tables_.end()) {
     own->residual = kContextDecay * own->residual + (wall - predicted);
     own->cycles = kContextDecay * own->cycles + 1.0;
@@ -409,13 +423,19 @@ StepCosts::Choice StepCosts::choose(std::span<const std::span<const float>> chan
   // Every step the chances fill within the cycle's time, at its price and
   // its passes over history, past the anchors, which a cycle takes whatever
   // they cost.
+  const auto adjusted = [&](uint32_t rows, double base) {
+    if (!adaptive_ || rows > kWideCap || timings_[rows].samples < 8)
+      return base;
+    return base * (1.0 + std::clamp(timings_[rows].bias, -0.05, 0.05));
+  };
   Choice best{.step = {lanes, lanes, kNarrowCap},
               .expected = double(lanes),
-              .milliseconds = price(*basis, lanes, kNarrowCap) + perPass_ * pool.passes[0]};
+              .milliseconds = adjusted(lanes, price(*basis, lanes, kNarrowCap) + perPass_ * pool.passes[0])};
   for (uint32_t rows = lanes + 1; rows <= bound; ++rows) {
     const uint32_t cap = capOf(rows);
-    const double milliseconds = price(*basis, rows, cap) + perPass_ * pool.passes[rows - lanes];
-    if (milliseconds <= cycleBoundMilliseconds &&
+    const double base = price(*basis, rows, cap) + perPass_ * pool.passes[rows - lanes];
+    const double milliseconds = adjusted(rows, base);
+    if (base <= cycleBoundMilliseconds && milliseconds <= cycleBoundMilliseconds &&
         pool.expected[rows - lanes] / milliseconds > best.expected / best.milliseconds)
       best = {.step = {lanes, rows, cap}, .expected = pool.expected[rows - lanes], .milliseconds = milliseconds};
   }

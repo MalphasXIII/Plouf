@@ -1,4 +1,4 @@
-"""Plouf 0.1.0 — mesures locales sur le serveur Splash."""
+"""Plouf 0.2.0 — mesures locales sur le serveur Splash."""
 import argparse
 import json
 import statistics

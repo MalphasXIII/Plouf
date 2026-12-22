@@ -282,6 +282,13 @@ private:
   // The most rows of a step of `lanes` lanes.
   [[nodiscard]] uint32_t stepRows(uint32_t lanes) const { return std::min(lanes * kWideCap, mostRows_); }
 
+  // Plouf: transient single-lane calibration, separate from persisted startup prices.
+  struct RowTiming {
+    double bias = 0.0;
+    uint32_t samples = 0;
+  };
+  bool adaptive_ = false;
+  std::array<RowTiming, kWideCap + 1> timings_{};
   std::vector<Table> tables_;
   uint32_t mostRows_ = 0;
   // The price of a step of `rows` rows at `cap`, as choose weighs it: a

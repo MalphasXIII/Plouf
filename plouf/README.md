@@ -1,6 +1,36 @@
-# Plouf 0.1.0 — audit et mesures
+# Plouf 0.2.0 — calibration expérimentale du décodage
 
-Base Splash 1.9.1, commit 4250b866. Le moteur reste inchangé pour établir la référence.
+Base Splash 1.9.1. Sur Mac, quitter le serveur de l’application et utiliser
+le lanceur de cette branche avec Python 3.12 à 3.14 et Xcode avec Metal.
+Depuis la racine du dépôt, lancer la référence avec 0 puis relancer avec 1
+après Ctrl+C. Le réglage est lu à la création du moteur.
+
+```sh
+PLOUF_ADAPTIVE=0 ./splash serve \
+  --model local/Qwen4-35B-A3B-oQ3h-mtp \
+  --model-dir "$HOME/.omlx/models/Jundot/Qwen4-35B-A3B-oQ3h-mtp" \
+  --max-memory 24G --max-context 256K --max-concurrent-requests 1 --verify-rows auto
+```
+
+Dans un autre terminal, exécuter le benchmark ci-dessous pour chaque lancement.
+Comparer les médianes par profil. Répéter en ordre inverse pour contrôler la chauffe.
+Sans variable ou avec 0, la sélection d’origine est conservée.
+
+[StepCosts](../runtime/model/StepCosts.cpp) corrige les coûts des MoE résidents
+en mode auto avec une seule voie configurée, sur toute puce compatible.
+Pour chaque nombre de lignes vérifiées, la moyenne mobile de l’erreur relative
+après correction de contexte donne un poids de 1/16 à chaque nouvelle mesure
+(écrêtée à ±15 %). Après huit observations, elle ajuste le coût de ±5 % maximum.
+Les deux estimations doivent respecter la limite de durée des candidats.
+La correction ne modifie pas les tables persistées. Elle peut rester périmée
+pour des profondeurs rarement choisies. Le débit peut baisser et les sorties
+peuvent varier avec le nombre de lignes. Aucun gain matériel validé.
+
+Test ciblé sans GPU depuis la racine du dépôt :
+
+```sh
+c++ -std=c++20 -Iruntime plouf/adaptive_test.cpp runtime/model/StepCosts.cpp -o /tmp/plouf-test && /tmp/plouf-test
+```
 
 ## Reproduire sur Mac mini M6 32 Go
 
