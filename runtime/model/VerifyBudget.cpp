@@ -94,9 +94,16 @@ std::vector<VerifyBudget::Label> VerifyBudget::treeLabels(std::span<const uint32
   // depth); none for a row off it. A row under the path's row at place i is a
   // proposal at position i.
   constexpr uint32_t kOff = UINT32_MAX;
-  std::vector<uint32_t> place(rows.size(), kOff);
+  // Production trees fit on the stack. Preserve the general API for larger traces.
+  std::array<uint32_t, kBlockRows> local;
+  std::vector<uint32_t> overflow;
+  if (rows.size() > local.size())
+    overflow.resize(rows.size());
+  auto *place = overflow.empty() ? local.data() : overflow.data();
+  std::fill_n(place, rows.size(), kOff);
   place[0] = 0;
   std::vector<Label> labels;
+  labels.reserve(rows.size() - 1);
   for (size_t row = 1; row < rows.size(); ++row) {
     const uint32_t parent = rows[row].parent;
     if (parent >= row)
@@ -122,6 +129,9 @@ void VerifyBudget::observe(std::span<const Lane> lanes) {
       if (!valid(label))
         throw std::invalid_argument("invalid verify budget label");
   for (const Lane &lane : lanes) {
+    if (lane.labels.empty())
+      continue;
+    dirty_[lane.samples] = true;
     std::vector<Label> &kept = labels_[lane.samples];
     size_t &next = next_[lane.samples];
     for (const Label &label : lane.labels) {
@@ -135,14 +145,23 @@ void VerifyBudget::observe(std::span<const Lane> lanes) {
   }
   if (++cycles_ % kRefitCycles == 0)
     for (const bool samples : {false, true})
-      if (!labels_[samples].empty())
-        acceptance_[samples] = fit(labels(samples), acceptance_[samples]);
+      if (dirty_[samples]) {
+        // An inactive policy has no new evidence. Refitting it also risks
+        // nudging its coefficients by rounding the previous fit to float.
+        if (next_[samples] == 0)
+          acceptance_[samples] = fit(labels_[samples], acceptance_[samples]);
+        else
+          acceptance_[samples] = fit(labels(samples), acceptance_[samples]);
+        dirty_[samples] = false;
+      }
 }
 
 std::vector<VerifyBudget::Label> VerifyBudget::labels(bool samples) const {
   const std::vector<Label> &kept = labels_[samples];
   const auto split = kept.begin() + static_cast<std::ptrdiff_t>(next_[samples]);
-  std::vector<Label> ordered(split, kept.end());
+  std::vector<Label> ordered;
+  ordered.reserve(kept.size());
+  ordered.insert(ordered.end(), split, kept.end());
   ordered.insert(ordered.end(), kept.begin(), split);
   return ordered;
 }
@@ -205,9 +224,14 @@ VerifyBudget::Acceptance VerifyBudget::fit(std::span<const Label> labels, const 
 
 std::vector<float> VerifyBudget::laneChances(std::span<const float> tree, std::span<const float> chain,
                                              uint32_t depth) {
-  std::vector<float> chances(tree.size() + chain.size());
-  std::merge(tree.begin(), tree.end(), chain.begin(), chain.end(), chances.begin(), std::greater<>());
-  chances.resize(std::min<size_t>({chances.size(), depth, kBlockRows - 1}));
+  const auto count = std::min<size_t>({tree.size() + chain.size(), depth, kBlockRows - 1});
+  std::vector<float> chances;
+  chances.reserve(count);
+  while (chances.size() < count) {
+    auto &source = tree.empty() || (!chain.empty() && chain.front() > tree.front()) ? chain : tree;
+    chances.push_back(source.front());
+    source = source.subspan(1);
+  }
   return chances;
 }
 

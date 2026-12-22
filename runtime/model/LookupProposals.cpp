@@ -53,6 +53,12 @@ void LookupIndex::grow() {
       table_[locate(e.parent, latest(e.child))] = e;
 }
 
+void LookupIndex::enableConsensus() {
+  if (!tokens_.empty())
+    throw std::logic_error("enable consensus before indexing");
+  previous_.resize(kWindow);
+}
+
 void LookupIndex::extend(uint32_t pos) {
   // Each token adds at most one table entry. Splitting an existing
   // edge keeps both new branches inline.
@@ -70,6 +76,11 @@ void LookupIndex::extend(uint32_t pos) {
       link = &node.second.child;
     else {
       auto &edge = table_[locate(parent, pos)];
+      if (!parent && !previous_.empty()) {
+        // The root edge still points to the latest *previous* trigram.
+        const uint32_t distance = edge.child ? pos - latest(edge.child) : 0;
+        previous_[pos % kWindow] = distance < kWindow ? static_cast<uint16_t>(distance) : 0;
+      }
       if (!edge.child) {
         edge = {parent, kLeaf | pos};
         ++occupied_;
@@ -121,19 +132,22 @@ std::span<const uint32_t> LookupIndex::proposals(uint32_t count) const noexcept 
 
 std::span<const uint32_t> LookupIndex::consensus(uint32_t count) const noexcept {
   const auto latest = proposals(count);
-  if (latest.empty())
+  if (latest.empty() || previous_.empty())
     return latest;
-  constexpr size_t window = 4096;
   std::array<std::span<const uint32_t>, 4> paths{latest};
   size_t used = 1;
   const auto history = tokens();
   const auto suffix = history.last(match_.length);
   // Search backwards from the trie winner. Cap work independently of context.
-  const size_t first = history.size() > window ? history.size() - window : 0;
-  for (size_t end = match_.end; end > first && end >= suffix.size() && used < paths.size(); ) {
-    --end;
-    if (history[end] != suffix.back() ||
-        !std::equal(suffix.begin(), suffix.end(), history.begin() + (end + 1 - suffix.size())))
+  const size_t first = history.size() > kWindow ? history.size() - kWindow : 0;
+  for (size_t end = match_.end; end > first && end >= suffix.size() && used < paths.size();) {
+    const auto distance = previous_[end % kWindow];
+    if (!distance || distance > end - first)
+      break;
+    end -= distance;
+    if (end + 1 < suffix.size())
+      break;
+    if (!std::equal(suffix.begin(), suffix.end(), history.begin() + (end + 1 - suffix.size())))
       continue;
     paths[used++] = history.subspan(end + 1, std::min<size_t>(count, history.size() - end - 1));
   }

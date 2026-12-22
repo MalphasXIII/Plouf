@@ -7,6 +7,7 @@ using splash::model::LookupIndex;
 int main() {
   auto check = [](std::initializer_list<uint32_t> input, std::initializer_list<uint32_t> expected) {
     LookupIndex index;
+    index.enableConsensus();
     index.append(input);
     const auto chosen = index.consensus(expected.size());
     assert(std::equal(chosen.begin(), chosen.end(), expected.begin(), expected.end()));

@@ -124,7 +124,7 @@ def main():
                         row = bench.trial(prompt, seed=seed, **settings(temp, thinking), **extra)
                         if seed:
                             row.update(mode=mode, seed=seed, profile=profile, temperature=temp, thinking=thinking)
-                            rows.append(row)
+                            rows.append({k: row[k] for k in ("profile", "temperature", "thinking", "mode", "tok_s")})
                             print(json.dumps(row), file=out, flush=True)
     print(json.dumps(list(summarize(rows)), indent=2))
 

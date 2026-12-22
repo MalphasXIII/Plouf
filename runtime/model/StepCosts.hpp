@@ -288,6 +288,9 @@ private:
     double bias = 0.0;
     uint32_t samples = 0;
   };
+  // Snapshot only the immutable part. Context and adaptive error stay live.
+  void refreshSinglePrices();
+  std::array<double, kWideCap + 1> singlePrices_{};
   bool adaptive_ = false;
   std::array<RowTiming, kWideCap + 1> timings_{};
   std::vector<Table> tables_;

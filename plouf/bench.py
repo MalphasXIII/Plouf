@@ -39,16 +39,23 @@ def telemetry(a, b):
             d = diff(row, b[name][i])
             if d["cycles"]:
                 groups[name][i] = d
-    hist = [y-x for x, y in zip(a["cycle_ms_ceil"], b["cycle_ms_ceil"])]
+    hist = [y-x for x, y in zip(a["cycle_ms_ceil"], b["cycle_ms_ceil"], strict=True)]
     count = sum(hist)
     if not count or min(hist) < 0:
         raise ValueError("Aucun cycle mesuré ou histogramme réinitialisé")
     ms = sum(d["ms"] for d in groups["widths"].values())
-    for q in (50, 95, 99):
-        for i in range(len(hist)):
-            if sum(hist[:i+1])*100 >= q*count:
-                groups[f"p{q}_ms"] = i if i < 256 else ">255"
+    cumulative = 0
+    quantiles = (50, 95, 99)
+    index = 0
+    for i, frequency in enumerate(hist):
+        cumulative += frequency
+        while cumulative * 100 >= quantiles[index] * count:
+            groups[f"p{quantiles[index]}_ms"] = i if i < 256 else ">255"
+            index += 1
+            if index == len(quantiles):
                 break
+        if index == len(quantiles):
+            break
     return dict(sources=sources, cycles=count, mean_ms=ms/count, **groups)
 
 

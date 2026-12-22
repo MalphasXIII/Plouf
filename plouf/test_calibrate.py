@@ -19,6 +19,15 @@ class Calibration(unittest.TestCase):
         d = bench.telemetry(sample(2), sample(5))
         self.assertEqual((d["cycles"], d["mean_ms"], d["p95_ms"]), (3, 30, 30))
 
+    def test_histogram_edges(self):
+        def sample(hist):
+            return dict(widths=[], phases=[], sources={}, cycle_ms_ceil=hist)
+        empty = sample([0]*257)
+        d = bench.telemetry(empty, sample([50, 45]+[0]*254+[5]))
+        self.assertEqual((d["p50_ms"], d["p95_ms"], d["p99_ms"]), (0, 1, ">255"))
+        with self.assertRaises(ValueError):
+            bench.telemetry(empty, sample([1]))
+
     def test_grid(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)/"runs"

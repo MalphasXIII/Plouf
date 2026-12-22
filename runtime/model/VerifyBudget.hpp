@@ -118,6 +118,7 @@ private:
   std::array<Acceptance, 2> acceptance_{kPrior, kPrior};
   std::array<std::vector<Label>, 2> labels_;
   std::array<size_t, 2> next_{};
+  std::array<bool, 2> dirty_{};
   uint64_t cycles_ = 0;
 };
 

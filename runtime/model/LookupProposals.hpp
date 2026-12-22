@@ -48,6 +48,8 @@ public:
   };
 
   LookupIndex();
+  // Call before appending the first token of a multi-lookup request.
+  void enableConsensus();
 
   void append(std::span<const uint32_t> tokens);
   [[nodiscard]] std::span<const uint32_t> tokens() const noexcept { return tokens_; }
@@ -84,6 +86,10 @@ private:
   void grow();
   void extend(uint32_t pos);
 
+  static constexpr uint32_t kWindow = 4096;
+  // Distance to the preceding occurrence of the same three-token suffix.
+  // Empty in normal mode. Only read positions still inside the ring.
+  std::vector<uint16_t> previous_;
   std::vector<uint32_t> tokens_;
   std::vector<Node> nodes_;
   std::vector<Edge> table_;

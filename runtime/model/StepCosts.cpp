@@ -202,6 +202,18 @@ void StepCosts::measure(uint32_t lanes, std::span<const std::vector<double>> rep
     point->milliseconds = before.milliseconds + (after.milliseconds - before.milliseconds) *
                                                     (double(point->last) - before.last) / (after.last - before.last);
   }
+  if (lanes == 1)
+    refreshSinglePrices();
+}
+
+void StepCosts::refreshSinglePrices() {
+  const auto &single = table(1);
+  timings_ = {};
+  singlePrices_ = {};
+  if (!measured(single))
+    return;
+  for (uint32_t row = 1; row <= std::min(single.points.back().last, kWideCap); ++row)
+    singlePrices_[row] = price(single, row, row <= kNarrowCap ? kNarrowCap : kWideCap);
 }
 
 double StepCosts::level(uint32_t lanes, std::span<const double> replays) const {
@@ -211,6 +223,7 @@ double StepCosts::level(uint32_t lanes, std::span<const double> replays) const {
 }
 
 void StepCosts::forget() {
+  singlePrices_ = {};
   timings_ = {};
   for (Table &each : tables_)
     for (Point &point : each.points) point.milliseconds = 0.0;
@@ -246,6 +259,8 @@ void StepCosts::recall(uint32_t lanes, std::string_view line) {
     return;
   for (size_t point = 0; point < points.size(); ++point)
     points[point].milliseconds = costs[point];
+  if (lanes == 1)
+    refreshSinglePrices();
 }
 
 ops::StepRows StepCosts::block(std::span<const uint32_t> holds) {
@@ -405,6 +420,28 @@ std::optional<double> StepCosts::residual(uint32_t lanes) const noexcept {
 StepCosts::Choice StepCosts::choose(std::span<const std::span<const float>> chances,
                                     std::span<const uint64_t> contexts, double cycleBoundMilliseconds) const {
   const auto lanes = static_cast<uint32_t>(chances.size());
+  if (lanes == 1 && singlePrices_[1] > 0) {
+    // One lane needs neither a priority merge nor a pool of candidate arrays.
+    // Keep the original accumulation order and the shorter-step tie break.
+    const auto bound = std::min<size_t>(stepRows(1), chances.front().size() + 1);
+    const double history = contexts.empty() ? 0.0 : double(contexts.front()) / 1000.0;
+    double expected = 1.0;
+    Choice best{};
+    for (uint32_t rows = 1; rows <= bound; ++rows) {
+      if (rows > 1)
+        expected += std::clamp(double(chances.front()[rows - 2]), 0.0, 1.0);
+      const double base = singlePrices_[rows] + perPass_ * (passesOf(rows) * history);
+      const auto &timing = timings_[rows];
+      const double ms = adaptive_ && timing.samples >= 8
+                            ? base * (1.0 + std::clamp(timing.bias, -0.05, 0.05))
+                            : base;
+      if (rows == 1 || (base <= cycleBoundMilliseconds && ms <= cycleBoundMilliseconds &&
+                        expected / ms > best.expected / best.milliseconds))
+        best = {.step = {1, rows, rows <= kNarrowCap ? kNarrowCap : kWideCap},
+                .expected = expected, .milliseconds = ms};
+    }
+    return best;
+  }
   const std::optional<Basis> basis = priced(lanes);
   if (!basis) {
     // A draft's block a lane at the narrow cap, --verify-rows all's step, as
@@ -423,19 +460,13 @@ StepCosts::Choice StepCosts::choose(std::span<const std::span<const float>> chan
   // Every step the chances fill within the cycle's time, at its price and
   // its passes over history, past the anchors, which a cycle takes whatever
   // they cost.
-  const auto adjusted = [&](uint32_t rows, double base) {
-    if (!adaptive_ || rows > kWideCap || timings_[rows].samples < 8)
-      return base;
-    return base * (1.0 + std::clamp(timings_[rows].bias, -0.05, 0.05));
-  };
   Choice best{.step = {lanes, lanes, kNarrowCap},
               .expected = double(lanes),
-              .milliseconds = adjusted(lanes, price(*basis, lanes, kNarrowCap) + perPass_ * pool.passes[0])};
+              .milliseconds = price(*basis, lanes, kNarrowCap) + perPass_ * pool.passes[0]};
   for (uint32_t rows = lanes + 1; rows <= bound; ++rows) {
     const uint32_t cap = capOf(rows);
-    const double base = price(*basis, rows, cap) + perPass_ * pool.passes[rows - lanes];
-    const double milliseconds = adjusted(rows, base);
-    if (base <= cycleBoundMilliseconds && milliseconds <= cycleBoundMilliseconds &&
+    const double milliseconds = price(*basis, rows, cap) + perPass_ * pool.passes[rows - lanes];
+    if (milliseconds <= cycleBoundMilliseconds &&
         pool.expected[rows - lanes] / milliseconds > best.expected / best.milliseconds)
       best = {.step = {lanes, rows, cap}, .expected = pool.expected[rows - lanes], .milliseconds = milliseconds};
   }

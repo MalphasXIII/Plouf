@@ -3100,6 +3100,7 @@ struct Runtime::Impl {
     auto *tokens = contents<uint32_t>(decodeArena->get(lane, DecodeTensor::ChainTokens), "chain tokens");
     auto *rates = contents<float>(decodeArena->get(lane, DecodeTensor::ChainRates), "chain rates");
     LaneProposals proposals{static_cast<uint32_t>(chain.size()), false, {}};
+    proposals.chances.reserve(chain.size());
     float chance = 1.0F;
     for (uint32_t at = 0; at < chain.size(); ++at) {
       tokens[at] = chain[at];
@@ -3152,7 +3153,11 @@ struct Runtime::Impl {
       chained |= 1U << row;
       parent = row;
     }
-    Request::Chances &kept = entry.chances.emplace();
+    if (!entry.chances)
+      entry.chances.emplace();
+    Request::Chances &kept = *entry.chances;
+    kept.joined.clear();
+    kept.draft.clear();
     for (uint32_t row = 1; row < size; ++row)
       if (drafted(row))
         (chained >> row & 1U ? kept.joined : kept.draft).push_back(scores[2 * row + 1]);
@@ -4028,6 +4033,8 @@ StateAdmission Runtime::resume(const ModelRequest &request) {
     return impl_->activate(request, lane, images);
   });
   if (admission.granted()) {
+    if (impl_->counters.plouf.multi)
+      entry.lookup.enableConsensus();
     entry.stateLane = *admission.lane;
     entry.resident = true;
     entry.promptTokens = static_cast<uint32_t>(request.prompt.size());
@@ -4049,6 +4056,8 @@ StateAdmission Runtime::beginAt(const ModelRequest &request, uint32_t stateLane)
     throw std::logic_error("request is already active");
   }
   Impl::Request entry;
+  if (impl_->counters.plouf.multi)
+    entry.lookup.enableConsensus();
   entry.id = request.id;
   entry.promptTokens = static_cast<uint32_t>(request.prompt.size());
   entry.tokens.assign(request.prompt.begin(), request.prompt.end());
@@ -4961,6 +4970,8 @@ void Runtime::prepareWarmupDecode(uint64_t requestId, uint32_t anchor) {
   // In its lookup index too, the forced anchor replaces the one its prompt
   // selected.
   entry.lookup = LookupIndex();
+  if (impl_->counters.plouf.multi)
+    entry.lookup.enableConsensus();
   entry.lookup.append(entry.tokens);
   entry.lookup.append({&anchor, 1});
 }
