@@ -72,3 +72,19 @@ python3 -m unittest discover -s plouf
    mêlés à des couches MLX. Profiler [trellis_moe](../runtime/metal/kernels/shared/trellis_moe.metal)
    avec Instruments sur le Mac avant de changer les tuiles. Vérifier les kernels
    réellement sélectionnés pour les petits lots de vérification.
+
+## 0.2.1 — mesures par source
+
+Ajouter `PLOUF_STATS=1` devant la commande de lancement avec une seule voie.
+Le champ `plouf` de /status cumule les arbres depuis le démarrage. Le benchmark
+soustrait les compteurs entre deux lectures. Chaque ligne après l’ancre est
+classée une fois dans draft, lookup, both (accord sur le chemin), grammar,
+cutoff ou unknown. proposed compte les nœuds de l’arbre sélectionné avant
+vérification, pas tous les logits. verified compte les lignes examinées et
+accepted celles retenues dans le chemin KV. Les fins forcées sont incluses ici,
+contrairement au compteur global. Les indices de sources indiquent la profondeur.
+widths indexe les cycles par largeur réelle, ancre comprise. phases distingue
+0 ordinaire, 1 réflexion sous budget, 2 masque de grammaire, 3 les deux.
+Une réflexion sans budget peut figurer en 0. Le masque seul ne distingue pas
+JSON et outils. Les durées sont celles des commandes de décodage, arrondies
+vers le haut pour les percentiles, avec un dernier intervalle au-delà de 255 ms.

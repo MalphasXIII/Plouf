@@ -886,6 +886,28 @@ std::string runtimeStatusJson(const StatusStart &start, const StatusSample &samp
           w.null();
       }
     });
+    if (const auto &stats = executorTelemetry.plouf; stats.enabled) {
+      w.object("plouf", [&] {
+        w.object("sources", [&] {
+          for (unsigned i = 0; i < model::PloufStats::Sources; ++i)
+            w.array(model::PloufStats::names[i], [&] {
+              for (const auto &b : stats.sources[i])
+                w.object([&] {
+                  w.field("proposed", b.proposed).field("verified", b.verified).field("accepted", b.accepted);
+                });
+            });
+        });
+        auto cycles = [&](const auto &bins) {
+          for (const auto &c : bins)
+            w.object([&] {
+              w.field("cycles", c.count).field("retained", c.retained).field("ms", c.ms);
+            });
+        };
+        w.array("widths", [&] { cycles(stats.widths); });
+        w.array("phases", [&] { cycles(stats.phases); });
+        w.array("cycle_ms_ceil", [&] { for (auto count : stats.histogram) w.value(count); });
+      });
+    }
     w.key("model_timing");
     writeModelTiming(w, executorTelemetry);
     w.object("constraint_masks", [&] {

@@ -1,4 +1,4 @@
-"""Plouf 0.2.0 — mesures locales sur le serveur Splash."""
+"""Plouf 0.2.1 — mesures locales sur le serveur Splash."""
 import argparse
 import json
 import statistics
@@ -16,6 +16,37 @@ def load(path):
             raise
         # Terminal selections can omit the final outer brace.
         return json.loads(data + "}")
+
+
+def telemetry(a, b):
+    def diff(x, y):
+        values = {k: y[k] - x[k] for k in x}
+        if any(v < 0 for v in values.values()):
+            raise ValueError("Télémétrie réinitialisée")
+        return values
+
+    sources = {}
+    for key, rows in a["sources"].items():
+        depths = {i: diff(row, b["sources"][key][i]) for i, row in enumerate(rows)}
+        sources[key] = {i: v for i, v in depths.items() if v["proposed"]}
+    groups = {}
+    for name in ("widths", "phases"):
+        groups[name] = {}
+        for i, row in enumerate(a[name]):
+            d = diff(row, b[name][i])
+            if d["cycles"]:
+                groups[name][i] = d
+    hist = [y-x for x, y in zip(a["cycle_ms_ceil"], b["cycle_ms_ceil"])]
+    count = sum(hist)
+    if not count or min(hist) < 0:
+        raise ValueError("Aucun cycle mesuré ou histogramme réinitialisé")
+    ms = sum(d["ms"] for d in groups["widths"].values())
+    for q in (50, 95, 99):
+        for i in range(len(hist)):
+            if sum(hist[:i+1])*100 >= q*count:
+                groups[f"p{q}_ms"] = i if i < 256 else ">255"
+                break
+    return dict(sources=sources, cycles=count, mean_ms=ms/count, **groups)
 
 
 def measure(a, b):
@@ -44,6 +75,8 @@ def measure(a, b):
         result.update(ple_cache_bytes=b["streamed_table"]["cache_bytes"],
                       ple_hit_pct=round(100*delta(x, y, "hit_rows")/rows, 3) if rows else None,
                       ple_stage_ms_per_token=round(delta(x["stage_ms"], y["stage_ms"], "total")/n, 5))
+    if "plouf" in a and "plouf" in b:
+        result["plouf"] = telemetry(a["plouf"], b["plouf"])
     return result
 
 

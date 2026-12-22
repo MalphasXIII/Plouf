@@ -5,6 +5,7 @@
 #include "ops/PagedKv.hpp"
 #include "ops/Vision.hpp"
 #include "model/CommandCost.hpp"
+#include "model/PloufStats.hpp"
 #include "model/ElasticPool.hpp"
 #include "model/StateTransfer.hpp"
 #include "model/WeightMemory.hpp"
@@ -1008,6 +1009,7 @@ struct ModelMemoryActual final {
 };
 
 struct ModelTelemetry final {
+  PloufStats plouf{};
   uint64_t stateAllocatedBytes = 0;
   // Pooled state buffers no lane holds: GDN parity cells, the cached cells
   // states take, draft rings and context windows.

@@ -1,4 +1,6 @@
 #include "model/Runtime.hpp"
+#include <cstdlib>
+#include <string_view>
 #ifdef SPLASH_RUNTIME_INSTRUMENTATION
 #include "metal/abi/GDN.h"
 #include "model/RuntimeInstrumentation.hpp"
@@ -908,6 +910,8 @@ struct Runtime::Impl {
     const std::vector<uint32_t> pricedClasses = operators.decodeRowClasses(mostStepRows, moe, pricedKernels);
     measuredLanes = ExecutionLimits::measuredLanes(geometry.target.lanes);
     prefillClasses = operators.prefillRowClasses(moe, geometry.target.hyperConnected());
+    if (const char *flag = std::getenv("PLOUF_STATS"))
+      counters.plouf.enabled = geometry.target.lanes == 1 && std::string_view(flag) == "1";
     if (value.verifyRows == VerifyRows::Auto) {
       verifyBudget.emplace();
       if (model.expertStore()) {
@@ -3541,6 +3545,20 @@ struct Runtime::Impl {
     bool commits = true;
     for (uint32_t lane = 0; lane < items.size(); ++lane)
       commits = commits && lanes[lane].failure.empty() && unreadable[lane].empty();
+    if (counters.plouf.enabled && commits && !forcedStep && items.size() == 1) {
+      const auto &r = lanes[0];
+      const auto &entry = *r.request;
+      auto tensor = [&](DecodeTensor t) { return decodeArena->get(0, t); };
+      counters.plouf.observe(
+          contents<ops::TreeRow>(tensor(DecodeTensor::DraftTrees), "tree"),
+          contents<uint32_t>(tensor(DecodeTensor::DraftTreeTokens), "tokens"),
+          contents<float>(tensor(DecodeTensor::DraftTreeScores), "scores"),
+          *contents<uint32_t>(tensor(DecodeTensor::DraftTreeSizes), "size"),
+          entry.lookupChain, r.forcedChain, r.endDrafts != 0,
+          unsigned(entry.thinking.has_value()) + 2u * unsigned(entry.constraint == ConstraintMode::TokenMask),
+          r.rows.rows, contents<uint32_t>(tensor(DecodeTensor::VerifySources), "sources") + r.rows.first,
+          r.retainedRows, r.retained, timing.wallSeconds * 1000.0);
+    }
     const auto learning = AwakeClock::now();
     for (uint32_t lane = 0; lane < items.size() && commits && verifyBudget && !forcedStep; ++lane) {
       const DecodeLaneResult &laneResult = lanes[lane];

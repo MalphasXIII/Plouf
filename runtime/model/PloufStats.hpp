@@ -1,0 +1,71 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+namespace splash::model {
+
+// Per-model single-lane counters. No tokens or request identifiers survive observe().
+struct PloufStats {
+  static constexpr unsigned limit = 16;
+  struct Bin {
+    uint64_t proposed = 0, verified = 0, accepted = 0;
+  };
+  enum Source { Draft, Lookup, Both, Grammar, Cutoff, Unknown, Sources };
+  static constexpr std::string_view names[] = {"draft", "lookup", "both", "grammar", "cutoff", "unknown"};
+  std::array<std::array<Bin, limit>, Sources> sources{};
+  struct Cycle {
+    uint64_t count = 0, retained = 0;
+    double ms = 0;
+  };
+  std::array<Cycle, limit + 1> widths{};
+  std::array<Cycle, 4> phases{};
+  std::array<uint64_t, 257> histogram{};
+  bool enabled = false;
+
+  template<class Row>
+  void observe(const Row *tree, const uint32_t *tokens, const float *scores, uint32_t size,
+               std::span<const uint32_t> lookup, bool forced, bool cutoff, unsigned phase,
+               unsigned width, const uint32_t *order, uint32_t mask, unsigned retained, double ms) {
+    if (!width || width > limit || !size || phase >= phases.size() || !std::isfinite(ms) || ms < 0)
+      return;
+    for (Cycle *c : {&widths[width], &phases[phase]}) {
+      ++c->count;
+      c->retained += retained;
+      c->ms += ms;
+    }
+    ++histogram[static_cast<unsigned>(std::min(256.0, std::ceil(ms)))];
+    std::array<unsigned, limit> depths{};
+    std::array<bool, limit> matches{};
+    // Metal packs paths in traversal order. Retention bits index the packed rows.
+    uint32_t verified = 0, accepted = 0;
+    for (unsigned j = 0; j < width; ++j) {
+      if (order[j] >= limit)
+        continue;
+      verified |= 1u << order[j];
+      accepted |= ((mask >> j) & 1u) << order[j];
+    }
+    matches[0] = true;
+    for (unsigned i = 1; i < std::min(size, limit); ++i) {
+      const unsigned parent = tree[i].parent;
+      if (parent >= i)
+        continue;
+      const unsigned depth = depths[i] = depths[parent] + 1;
+      const bool copied = matches[i] = matches[parent] && depth <= lookup.size() &&
+                                       lookup[depth - 1] == tokens[i];
+      const bool draft = scores[2*i] >= 0 && scores[2*i] <= 1;
+      const Source source = forced ? (cutoff ? Cutoff : Grammar)
+                            : copied ? (draft ? Both : Lookup) : (draft ? Draft : Unknown);
+      Bin &bin = sources[source][depth];
+      ++bin.proposed;
+      if (verified & (1u << i)) {
+        ++bin.verified;
+        bin.accepted += (accepted >> i) & 1u;
+      }
+    }
+  }
+};
+} // namespace splash::model
