@@ -136,7 +136,7 @@ Proposals run(MetalBackend &backend, const ops::ExecutionPlans &plans, const Dra
                                zeros(backend, workspace.candidatesBytes, "candidates"),
                                zeros(backend, workspace.unaryBytes, "unary"),
                                buffers.selectorHidden,
-                               zeros(backend, uint64_t{count} * PLOUF_TREE_CHAIN_TOKENS * 4, "chain tokens"),
+                               zeros(backend, uint64_t{count} * PLOUF_TREE_CHAIN_WORDS * 4, "chain tokens"),
                                zeros(backend, uint64_t{count} * PLOUF_TREE_CHAIN_TOKENS * PLOUF_TREE_AGREEMENTS * 4,
                                      "chain rates"),
                                zeros(backend, treeRows * 4, "tree tokens"),
