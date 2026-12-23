@@ -209,6 +209,7 @@ void printCensus(metal::MetalBackend &backend, const std::string &title,
     std::vector<double> seconds;
     std::vector<double> dispatches;
     bool indirect = false;
+    std::vector<double> same;
   };
   std::map<std::string, Line> lines;
   std::vector<double> wholes, sums;
@@ -229,6 +230,9 @@ void printCensus(metal::MetalBackend &backend, const std::string &title,
                         return static_cast<bool>(dispatch.indirectThreadgroups.buffer);
                       });
       sum += line.seconds.back();
+      // PLOUF_CENSUS_SAME: the same dispatches again, each the pipeline's first, so that its weights stay in cache.
+      if (std::getenv("PLOUF_CENSUS_SAME") && own.size() > 8 && !line.indirect)
+        line.same.push_back(median(std::vector<metal::ComputeDispatch>(own.size(), own.front())));
     }
     sums.push_back(sum);
     wholes.push_back(median(all));
@@ -261,6 +265,7 @@ void printCensus(metal::MetalBackend &backend, const std::string &title,
       const double replayedEach = found->second.gpuSeconds * 1e6 / double(found->second.dispatches);
       std::printf(" %11.2f %7.2f", replayedEach, replayedEach / each);
     }
+    if (!line.same.empty()) std::printf(" same_weights_ms %.3f", spread(line.same).median * 1e3);
     std::printf("\n");
   }
 }
@@ -1137,6 +1142,32 @@ int main(int argc, char **argv) {
             verifiedRows += model::RuntimeInstrumentation::lastVerifyRows(executor, lane);
           return routingOf(BackendInstrumentation::takeSnapshots(backend), routesPerToken, verifiedRows);
         };
+        // PLOUF_ROUTES: a line a MoE visit of PLOUF_ROUTE_CYCLES cycles, "cycle visit rows : ids", for studying the
+        // routing beside the cycles' own record (PLOUF_RECORD, whose last lines these cycles are).
+        if (const char *path = std::getenv("PLOUF_ROUTES")) {
+          const char *count = std::getenv("PLOUF_ROUTE_CYCLES");
+          std::FILE *file = std::fopen(path, "w");
+          if (!file) throw std::runtime_error("cannot write the routes");
+          for (uint32_t cycle = 0; cycle < (count ? std::strtoul(count, nullptr, 10) : 100); ++cycle) {
+            BackendInstrumentation::snapshotEvery(backend, "moe_group_routes_verified", 7);
+            static_cast<void>(decodeCycle(backend, executor, active));
+            BackendInstrumentation::snapshotEvery(backend, {}, 0);
+            const uint32_t rows = model::RuntimeInstrumentation::lastVerifyRows(executor, 0);
+            uint32_t visit = 0;
+            for (const auto &snapshot : BackendInstrumentation::takeSnapshots(backend)) {
+              std::fprintf(file, "%u %u %u", cycle, visit++, rows);
+              for (uint32_t row = 0; row < rows; ++row)
+                for (uint32_t k = 0; k < 8; ++k) {
+                  uint32_t id = 0;
+                  std::memcpy(&id, snapshot.buffer.data() + (uint64_t{row} * routesPerToken + k) * sizeof(id), sizeof(id));
+                  std::fprintf(file, " %u", id);
+                }
+              std::fputc('\n', file);
+            }
+            refill(active);
+          }
+          std::fclose(file);
+        }
         if (routedExperts) {
           printExperts(title, routedCycle());
           refill(active);
