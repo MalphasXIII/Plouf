@@ -2208,6 +2208,7 @@ kernel void draft_verify_rows(device const uint *tree_tokens [[buffer(0)]],
   threadgroup float ranked[Candidates];
   threadgroup uint owner_of[Candidates];
   threadgroup uint rows[Lanes], first_row[Lanes + 1];
+  threadgroup uint held[Lanes]; // bit r: row r of the lane's tree is verified
   // Every lane's rows past its anchor, lane by lane in tree order.
   if (index == 0) {
     first_candidate[0] = 0;
@@ -2238,7 +2239,7 @@ kernel void draft_verify_rows(device const uint *tree_tokens [[buffer(0)]],
   if (index == 0) {
     for (uint lane = 0; lane < params.lanes; ++lane)
       rows[lane] = 1;
-    uint taken = params.lanes, most = params.rows;
+    uint taken = params.lanes, most = params.most ? min(params.most, params.rows) : params.rows;
     if (params.shadow) {
       uint worth = 1;
       for (uint row = 1; row < shadow_sizes[0]; ++row)
@@ -2252,6 +2253,31 @@ kernel void draft_verify_rows(device const uint *tree_tokens [[buffer(0)]],
         continue;
       ++rows[owner_of[i]];
       ++taken;
+    }
+    for (uint lane = 0; lane < params.lanes; ++lane)
+      held[lane] = (1u << rows[lane]) - 1u;
+    if (params.weighs && params.lanes == 1) {
+      uint kept = 1;
+      for (uint row = 1; row < rows[0]; ++row) {
+        const uint parent = trees[row].parent, depth = trees[row].depth;
+        if (!(kept & (1u << parent)))
+          continue;
+        uint older = 0;
+        for (uint other = 1; other < row; ++other)
+          older += trees[other].parent == parent;
+        const float own = clamp(scores[row].y, 1e-3f, 0.999f), up = clamp(scores[parent].y, 1e-3f, 1.0f);
+        const float features[PLOUF_ROW_FEATURES] = {1.0f,        log(own),        log(own / up),    float(depth),
+                                                    float(depth == 1), float(depth >= 5), float(row) / 8.0f, float(older)};
+        float chance = 0.0f, price = 0.0f;
+        for (uint f = 0; f < PLOUF_ROW_FEATURES; ++f) {
+          chance += params.chance[f] * features[f];
+          price += params.price[f] * features[f];
+        }
+        if (1.0f / (1.0f + exp(-chance)) >= price)
+          kept |= 1u << row;
+      }
+      held[0] = kept;
+      rows[0] = popcount(kept);
     }
     first_row[0] = 0;
     for (uint lane = 0; lane < params.lanes; ++lane)
@@ -2268,12 +2294,13 @@ kernel void draft_verify_rows(device const uint *tree_tokens [[buffer(0)]],
   // past it.
   threadgroup uint placed[Lanes][Rows];
   const uint lane = index / Rows, row = index % Rows;
-  const bool laid = row < rows[lane];
+  const bool laid = lane < params.lanes && held[lane] >> row & 1u;
   device const PloufTreeRow *lane_tree = trees + lane * Rows;
   const uint path = laid ? lane_tree[row].ancestors : 0u;
   if (laid) {
     uint place = 0;
-    for (uint other = 0; other < rows[lane]; ++other) {
+    for (uint others = held[lane]; others; others &= others - 1) {
+      const uint other = ctz(others);
       const uint other_path = lane_tree[other].ancestors;
       if (other == row || other_path & (1u << row))
         continue;

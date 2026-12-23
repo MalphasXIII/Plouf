@@ -262,12 +262,18 @@ void DraftSelector::addMtpWord(metal::CommandGraph &graph, metal::MetalBuffer lo
 }
 
 void DraftSelector::addVerifyRows(metal::CommandGraph &graph, const DraftSelectorBuffers &buffers,
-                                  const StepRows &step, float floor, const DraftShadowTree *shadow) {
+                                  const StepRows &step, float floor, const DraftShadowTree *shadow,
+                                  const DraftRowWorth *worth) {
   requireStepRows(step);
   if (!(floor >= 0.0F && std::isfinite(floor)))
     throw std::invalid_argument("invalid verify rows floor");
-  const VerifyRowsParams params{.lanes = step.lanes, .rows = step.rows, .lane_cap = step.laneCap, .floor = floor,
-                                .shadow = shadow ? 1U : 0U};
+  VerifyRowsParams params{.lanes = step.lanes, .rows = step.rows, .lane_cap = step.laneCap, .floor = floor,
+                                .shadow = shadow ? 1U : 0U, .weighs = worth && worth->weighs ? 1U : 0U,
+                          .most = worth ? worth->most : 0U, .chance = {}, .price = {}};
+  if (worth) {
+    std::ranges::copy(worth->chance, params.chance);
+    std::ranges::copy(worth->price, params.price);
+  }
   // It reads each lane's tree and writes the step's rows, in a thread a row
   // of the lanes' trees.
   const uint64_t treeRows = uint64_t{step.lanes} * PLOUF_TARGET_VERIFY_ROWS;

@@ -191,6 +191,14 @@ struct MtpSelection final {
   float least = 0.05F;
 };
 
+// PLOUF_LEAF: what a row of a lane's tree must be worth to be verified, and
+// the most of the plan's rows (VerifyRowsParams).
+struct DraftRowWorth final {
+  bool weighs = false;
+  uint32_t most = 0;
+  std::array<float, PLOUF_ROW_FEATURES> chance{}, price{};
+};
+
 class DraftSelector final {
 public:
   // The token of the largest of `count` fp32 logits (draft_mtp_word).
@@ -222,7 +230,8 @@ public:
   // lane cap hold, none past an anchor estimated below `floor`, each lane's
   // numbered in preorder, and the step's rows past them of no lane.
   static void addVerifyRows(metal::CommandGraph &graph, const DraftSelectorBuffers &buffers, const StepRows &step,
-                            float floor = 0.0F, const DraftShadowTree *shadow = nullptr);
+                            float floor = 0.0F, const DraftShadowTree *shadow = nullptr,
+                            const DraftRowWorth *worth = nullptr);
 
 private:
   uint32_t vocabulary_ = 0;

@@ -446,6 +446,7 @@ static_assert(sizeof(DraftTreeParams) ==
 // (model::StepCosts::choose), a draft's block a lane under --verify-rows
 // all, a step within that block at its cost line's floor for a target whose
 // experts stream (model::CostLine::choose), or a step a test forces.
+#define PLOUF_ROW_FEATURES 8u
 struct VerifyRowsParams {
   uint32_t lanes;
   uint32_t rows;
@@ -455,9 +456,21 @@ struct VerifyRowsParams {
   // draft's own, holds at the floor (PLOUF_MTP_WIDTH), whatever its own rows'
   // estimates.
   uint32_t shadow;
+  // PLOUF_LEAF: of one lane, a row the plan holds is verified only where its
+  // parent is and the chance `chance` fits of it is at least its price, the
+  // expert bytes `price` fits of it. Both weigh what is known of the row
+  // before its own draws (draft_row_features): its estimate, its parent's,
+  // its place, and the siblings taken before it; never whether it has
+  // children, which its own draws tell, so the output law holds.
+  uint32_t weighs;
+  // The most rows a lane verifies of the plan's, 0: all of them.
+  uint32_t most;
+  float chance[PLOUF_ROW_FEATURES];
+  float price[PLOUF_ROW_FEATURES];
 };
 
-static_assert(sizeof(VerifyRowsParams) == 20, "Verify rows parameters are 20 bytes on both sides");
+static_assert(sizeof(VerifyRowsParams) == 28 + 8 * PLOUF_ROW_FEATURES,
+              "Verify rows parameters are the same size on both sides");
 
 // Acceptance of each lane's rows (PloufLaneRows) of the command's packed
 // rows, as a tree (metal/abi/VerifyTree.h): from its anchor's row the lane

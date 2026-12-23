@@ -1407,6 +1407,97 @@ void verifyRowsLayout(MetalBackend &backend) {
   require(floored >= 100, "the floor left rows out of only " + std::to_string(floored) + " of 600 trials");
 }
 
+// PLOUF_LEAF's rows (DraftRowWorth) against the host's reading of the rule: of a lane's first rows by estimate, each
+// whose parent is held and whose fitted chance is at least its price, in preorder with ancestors of held rows alone.
+// Another tree below a row leaves the row's own fate as it was: its draws do not verify it.
+void verifyRowsWorth(MetalBackend &backend) {
+  Random random(0x1eaf);
+  uint32_t pruned = 0, inner = 0;
+  for (uint32_t trial = 0; trial < 600; ++trial) {
+    const uint32_t size = 1 + random.next() % kBlock, rows = 1 + random.next() % kBlock;
+    plouf::ops::DraftRowWorth worth{.weighs = true, .most = random.next() % 3 ? 0U : 1 + random.next() % kBlock};
+    for (float &x : worth.chance) x = 2.0F * random.unit() - 1.0F;
+    for (float &x : worth.price) x = 0.12F * random.unit();
+    const DrawnTree t = drawTree(random, size, 7);
+    DraftSelectorBuffers b{};
+    b.treeTokens = allocate(backend, kBlock * 4);
+    b.trees = allocate(backend, kBlock * sizeof(TreeRow));
+    b.treeScores = allocate(backend, kBlock * 8);
+    b.treeSizes = allocate(backend, 4);
+    b.inputTokens = allocate(backend, uint64_t{rows} * 4);
+    b.treeRows = allocate(backend, uint64_t{rows} * sizeof(TreeRow));
+    b.laneRows = allocate(backend, sizeof(LaneRows));
+    b.verifySources = allocate(backend, uint64_t{rows} * 4);
+    *static_cast<uint32_t *>(b.treeSizes.contents()) = size;
+    std::vector<uint32_t> depth(size), ancestors(size);
+    for (uint32_t row = 0; row < size; ++row) {
+      depth[row] = row ? depth[t.parents[row]] + 1 : 0;
+      ancestors[row] = (row ? ancestors[t.parents[row]] : 0U) | (1U << row);
+      static_cast<uint32_t *>(b.treeTokens.contents())[row] = t.tokens[row];
+      static_cast<TreeRow *>(b.trees.contents())[row] = {ancestors[row], static_cast<uint16_t>(t.parents[row]),
+                                                       static_cast<uint16_t>(depth[row])};
+      static_cast<float *>(b.treeScores.contents())[2 * row + 1] = row ? t.estimates[row] : 1.0F;
+    }
+    CommandGraph graph;
+    DraftSelector::addVerifyRows(graph, b, {1, rows, kBlock}, 0.0F, nullptr, &worth);
+    static_cast<void>(backend.submitCommandAsync(graph.dispatches()).wait());
+    const uint32_t planned = std::min({size, rows, worth.most ? worth.most : rows});
+    std::vector<bool> held(size);
+    held[0] = true;
+    bool close = false; // a chance at its price to rounding tells nothing
+    for (uint32_t row = 1; row < planned; ++row) {
+      const uint32_t parent = t.parents[row];
+      if (!held[parent]) continue;
+      uint32_t older = 0;
+      for (uint32_t other = 1; other < row; ++other) older += t.parents[other] == parent;
+      const double own = std::clamp<double>(t.estimates[row], 1e-3, 0.999);
+      const double up = std::clamp<double>(parent ? t.estimates[parent] : 1.0, 1e-3, 1.0);
+      const double f[] = {1, std::log(own), std::log(own / up), double(depth[row]), double(depth[row] == 1),
+                          double(depth[row] >= 5), row / 8.0, double(older)};
+      double chance = 0, price = 0;
+      for (uint32_t i = 0; i < 8; ++i) chance += worth.chance[i] * f[i], price += worth.price[i] * f[i];
+      chance = 1 / (1 + std::exp(-chance));
+      close |= std::abs(chance - price) < 1e-5;
+      held[row] = chance >= price;
+    }
+    if (close) continue;
+    std::vector<uint32_t> order;
+    std::function<void(uint32_t)> visit = [&](uint32_t row) {
+      order.push_back(row);
+      bool child = false;
+      for (uint32_t c = row + 1; c < planned; ++c)
+        if (t.parents[c] == row && held[c]) visit(c);
+        else child |= t.parents[c] == row;
+      inner += child;
+    };
+    visit(0);
+    pruned += order.size() < planned;
+    const std::string label = "verify rows worth trial " + std::to_string(trial);
+    const LaneRows lane = *static_cast<const LaneRows *>(b.laneRows.contents());
+    require(!lane.first && lane.rows == order.size(), label + ": holds " + std::to_string(lane.rows) + " rows, not " +
+                                                          std::to_string(order.size()));
+    std::vector<uint32_t> placed(size), at_ancestors(order.size());
+    for (uint32_t at = 0; at < rows; ++at) {
+      const TreeRow &got = static_cast<const TreeRow *>(b.treeRows.contents())[at];
+      const uint32_t token = static_cast<const uint32_t *>(b.inputTokens.contents())[at];
+      const uint32_t source = static_cast<const uint32_t *>(b.verifySources.contents())[at];
+      if (at >= order.size()) {
+        require(source == PLOUF_NO_TOKEN && token == t.tokens[0] && !got.ancestors, label + ": a row of no lane");
+        continue;
+      }
+      const uint32_t row = order[at];
+      placed[row] = at;
+      const uint32_t parent = at ? placed[t.parents[row]] : uint32_t{PLOUF_TREE_ROOT};
+      at_ancestors[at] = (at ? at_ancestors[parent] : 0U) | (1U << at);
+      require(token == t.tokens[row] && source == row && got.parent == parent && got.depth == depth[row] &&
+                  got.ancestors == at_ancestors[at],
+              label + ": row " + std::to_string(at) + " is not its tree's in preorder");
+    }
+  }
+  require(pruned >= 150 && inner >= 100, "the worth pruned " + std::to_string(pruned) + " trees of 600, " +
+                                             std::to_string(inner) + " rows left without a child");
+}
+
 // The floor on a row's own estimate: of two lanes' chains estimated 0.9, 0.5,
 // 0.5, 0.25 and 0.1, and 0.5, 0.3 and 0, past their anchors, in a step of a
 // draft's block a lane, a floor of none takes every row; one of 0.5 the rows
@@ -1838,6 +1929,7 @@ int main(int argc, char **argv) {
     siblingsShareTheirParent(backend);
     chainCountsAgainstItsSiblings(backend);
     verifyRowsLayout(backend);
+    verifyRowsWorth(backend);
     verifyRowsFloor(backend);
     verifyRowsAcrossLanes(backend);
     std::cout << "draft_selector_metal_test: PASS\n";

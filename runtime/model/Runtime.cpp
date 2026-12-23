@@ -44,6 +44,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <iomanip>
@@ -52,6 +53,7 @@
 #include <list>
 #include <numeric>
 #include <optional>
+#include <random>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -873,6 +875,31 @@ struct Runtime::Impl {
   // PLOUF_ROWS: a free cycle's rows, whatever its estimates; PLOUF_MOST_ROWS:
   // at most those.
   uint32_t fixedRows = 0, mostRows = 0;
+  // PLOUF_LEAF: under PLOUF_ROWS, the rows worth their price alone
+  // (ops::DraftRowWorth), at that many times the price. PLOUF_ARMS, for
+  // measurement: "plan:most:times" of each arm, one drawn for each cycle
+  // before its draws. PLOUF_ARM_LOG: a line a cycle.
+  struct Arm final { uint32_t plan = 0, most = 0; float times = 0.0F; };
+  std::vector<Arm> arms;
+  mutable std::optional<uint32_t> arm;
+  mutable std::minstd_rand armDraw{20261223};
+  std::unique_ptr<std::FILE, int (*)(std::FILE *)> armLog{nullptr, &std::fclose};
+  // The fits of 1,300 recorded cycles of mode 30 with French words: the
+  // logit of the target's chance to retain a row, and the megabytes of
+  // experts it alone asks for, over the tokens those take the time of (6.9
+  // us a MB, 31 ms a cycle of 3.106 tokens).
+  static constexpr std::array<float, PLOUF_ROW_FEATURES> kRowChance{1.3223F, 2.307F,  -0.0687F, 0.0424F,
+                                                                    0.117F,  0.1431F, 0.4842F,  0.2543F};
+  static constexpr std::array<float, PLOUF_ROW_FEATURES> kRowMegabytes{21.403F, -1.531F, 1.137F,  14.51F,
+                                                                       29.416F, -6.586F, 28.885F, -5.954F};
+  static constexpr float kTokensPerMegabyte = 0.0069F / 31.0F * 3.1063F;
+  std::optional<ops::DraftRowWorth> rowWorth() const {
+    if (!arm) return std::nullopt;
+    const Arm &own = arms[*arm];
+    ops::DraftRowWorth worth{.weighs = own.times > 0.0F, .most = own.most, .chance = kRowChance, .price = kRowMegabytes};
+    for (float &price : worth.price) price *= kTokensPerMegabyte * own.times;
+    return worth;
+  }
   // PLOUF_SHARP: a sampled lane's draft draws its children from q^sharp, which
   // its verify rows' rejection sampling tests, so that the text's law stays
   // the target's. The target's top-p and top-k cut a tail the draft's q keeps.
@@ -954,6 +981,18 @@ struct Runtime::Impl {
     if (const char *value = std::getenv("PLOUF_SHARP"))
       if (const float power = std::strtof(value, nullptr); power >= 0.25F && power <= 8.0F) sharp = power;
     if (const char *value = std::getenv("PLOUF_ROWS")) fixedRows = std::strtoul(value, nullptr, 10);
+    if (const char *value = std::getenv("PLOUF_ARMS")) {
+      for (const char *at = value; at && *at; at = std::strchr(at, ',') ? std::strchr(at, ',') + 1 : nullptr) {
+        Arm own;
+        if (std::sscanf(at, "%u:%u:%f", &own.plan, &own.most, &own.times) != 3 || !own.plan)
+          throw std::invalid_argument("PLOUF_ARMS takes plan:most:times, ...");
+        arms.push_back(own);
+      }
+      fixedRows = arms.front().plan;
+    } else if (const char *leaf = std::getenv("PLOUF_LEAF"); leaf && fixedRows) {
+      if (const float times = std::strtof(leaf, nullptr); times > 0.0F) arms.push_back({fixedRows, 0, times});
+    }
+    if (const char *path = std::getenv("PLOUF_ARM_LOG"); path && *path) armLog.reset(std::fopen(path, "a"));
     if (const char *value = std::getenv("PLOUF_MOST_ROWS")) mostRows = std::strtoul(value, nullptr, 10);
     if (geometry.target.mtpLayers) {
       if (geometry.target.lanes != 1) throw std::invalid_argument("PLOUF_MTP serves one request at a time");
@@ -3321,7 +3360,9 @@ struct Runtime::Impl {
       draftModel.addHead(graph, headBuffers, draft);
       draftModel.addSelection(graph, selection, draft);
     }
-    ops::DraftSelector::addVerifyRows(graph, selection, step, floor, shadowRan ? &*mtp->selection.shadow : nullptr);
+    const std::optional<ops::DraftRowWorth> worth = rowWorth();
+    ops::DraftSelector::addVerifyRows(graph, selection, step, floor, shadowRan ? &*mtp->selection.shadow : nullptr,
+                                      worth ? &*worth : nullptr);
   }
 
   // A decode cycle's tail (MetalBackend::submitCommandPartsAsync): the draft
@@ -3626,6 +3667,7 @@ struct Runtime::Impl {
                                std::span<const uint64_t> contexts, bool constrained,
                                double cycleBoundMilliseconds) const {
     const auto lanes = static_cast<uint32_t>(curves.size());
+    arm.reset();
     if (forcedStep)
       return {.step = StepCosts::forced(lanes, forcedStep->rows, forcedStep->laneCap), .floor = forcedStep->floor};
     if (!stepCosts && !costLine)
@@ -3645,11 +3687,16 @@ struct Runtime::Impl {
         // The plan and the floor come from before this cycle's draws.
         const double low = stepCosts->refinement(2).base, high = stepCosts->refinement(kPrunedRows).base;
         const uint32_t rows = std::min(holds[0], std::max(kPrunedRows, choice.step.rows));
-        if (low > 0.0 && high > low && rows > 1) {
+        if (!arms.empty() && !(low > 0.0 && high > low) && rows > 1) {
+          // Arms of a measurement need no measured prices, which only a start that warms its widths has.
+          arm = armDraw() / 7 % arms.size();
+          choice.step = StepCosts::forced(1, std::min(holds[0], arms[*arm].plan), std::nullopt);
+        } else if (low > 0.0 && high > low && rows > 1) {
           choice.step = StepCosts::forced(1, rows, std::nullopt);
           choice.floor = static_cast<float>(rowPrice.floor((high - low) / (kPrunedRows - 2)));
           if (fixedRows) {
-            choice.step = StepCosts::forced(1, std::min(holds[0], fixedRows), std::nullopt);
+            if (!arms.empty()) arm = armDraw() / 7 % arms.size();
+            choice.step = StepCosts::forced(1, std::min(holds[0], arm ? arms[*arm].plan : fixedRows), std::nullopt);
             choice.floor = 0.0F;
           } else if (mostRows) {
             choice.step = StepCosts::forced(1, std::min(rows, mostRows), std::nullopt);
@@ -4098,6 +4145,13 @@ struct Runtime::Impl {
           unsigned(entry.thinking.has_value()) + 2u * unsigned(entry.constraint == ConstraintMode::TokenMask),
           r.rows.rows, contents<uint32_t>(tensor(DecodeTensor::VerifySources), "sources") + r.rows.first,
           r.retainedRows, r.retained, timing.wallSeconds * 1000.0, entry.secondChain);
+    }
+    if (armLog && commits && !forcedStep && items.size() == 1) {
+      std::fprintf(armLog.get(), "%d %u %u %u %.4f %.4f %u %d\n", arm ? int(*arm) : -1, step.rows, lanes[0].rows.rows,
+                   lanes[0].retained, timing.wallSeconds * 1e3, timing.gpuSeconds * 1e3,
+                   *contents<uint32_t>(decodeArena->get(0, DecodeTensor::DraftTreeSizes), "size"),
+                   lanes[0].request->thinking.has_value());
+      std::fflush(armLog.get());
     }
     if (record && commits && !forcedStep && items.size() == 1)
       writeRecord(lanes[0], timing);
