@@ -78,6 +78,17 @@ def complete(exchange, job, *, chat):
         200,
         completion_response(model, job, collected.result, message, collected.called),
     )
+    _keep_answer(exchange, collected)
+
+
+def _keep_answer(exchange, collected):
+    """A whole answer, for reading its conversation again (reread.py)."""
+    if collected.result.reason == "stop":
+        exchange.answer = {
+            "content": collected.content,
+            "reasoning_content": collected.reasoning,
+            "tool_calls": collected.tool_calls,
+        }
 
 
 def stream(exchange, job, stream_options, *, chat):
@@ -135,6 +146,8 @@ def stream(exchange, job, stream_options, *, chat):
                 chunk(empty, usage=usage_dict(result, job), metrics=result.metrics)
             )
         exchange.sse("[DONE]")
+        if chat:
+            _keep_answer(exchange, collected)
 
     def send_error(error):
         exchange.sse(exchange.errors.payload(error))

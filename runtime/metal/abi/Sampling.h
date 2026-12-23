@@ -279,6 +279,8 @@ static_assert(sizeof(SelectorBatchParams) == 16 + 20 * PLOUF_DRAFT_TOKEN_RUNS + 
 // the proposals at each position with one child, 0.785 with two and 0.841
 // with four.
 #define PLOUF_TREE_CHILDREN 4u
+// The least cap a draft step's estimate takes the logarithm of.
+#define PLOUF_TREE_LEAST_CAP 0.001f
 
 // The tree each lane grows (draft_select_tree), up to a verify block's rows
 // from row l * PLOUF_TARGET_VERIFY_ROWS of the selector's trees, its
@@ -291,7 +293,8 @@ static_assert(sizeof(SelectorBatchParams) == 16 + 20 * PLOUF_DRAFT_TOKEN_RUNS + 
 // softcap tanh(sum / softcap), where the draft's head takes a softcap, as
 // DFlash2 trains a draft of such a head; as it is at a softcap of 0), is
 // estimated at
-// sigmoid(slope[l] * logit(q) + intercept[l][p]), the lane's acceptance model
+// sigmoid(slope[l] * logit(q) + cap_slope * log(cap) + intercept[l][p]),
+// its cap below no less than PLOUF_TREE_LEAST_CAP, the lane's acceptance model
 // (a greedy lane's or a sampled one's, model::VerifyBudget), at most its cap:
 // what its parent's host chain child and the steps its parent drew before it
 // left of 1, as the target selects one token after the parent, so that a
@@ -328,6 +331,7 @@ struct DraftTreeParams {
   uint32_t children[PLOUF_MAXIMUM_BATCH_WIDTH];
   uint32_t lanes;
   float softcap;
+  float cap_slope; // of the sampled lanes, which share their acceptance model
   uint32_t stop_tokens[PLOUF_STOP_TOKENS];
   float slope[PLOUF_MAXIMUM_BATCH_WIDTH];
   float intercept[PLOUF_MAXIMUM_BATCH_WIDTH][PLOUF_DRAFT_PROPOSAL_TOKENS];
@@ -336,7 +340,7 @@ struct DraftTreeParams {
 };
 
 static_assert(sizeof(DraftTreeParams) ==
-                  8 + 4 * PLOUF_STOP_TOKENS + (32 + 4 * PLOUF_DRAFT_PROPOSAL_TOKENS) * PLOUF_MAXIMUM_BATCH_WIDTH,
+                  12 + 4 * PLOUF_STOP_TOKENS + (32 + 4 * PLOUF_DRAFT_PROPOSAL_TOKENS) * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Draft tree parameters are the same size on both sides");
 
 // The rows of a decode cycle (draft_verify_rows): the `rows` rows of its

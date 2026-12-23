@@ -1509,11 +1509,12 @@ inline uint tree_info(bool chain, uint parent, uint position, uint index) {
 }
 
 // The estimate of lane l's draft step of probability q at proposal position
-// p (DraftTreeParams), q kept off 0 and 1 for its logit.
+// p under its cap (DraftTreeParams), q kept off 0 and 1 for its logit.
 inline float tree_draft_estimate(constant DraftTreeParams &params, uint lane,
-                                 float q, uint position) {
+                                 float q, uint position, float cap) {
   q = clamp(q, 1.0e-6f, 1.0f - 1.0e-6f);
   const float z = params.slope[lane] * log(q / (1.0f - q)) +
+                  (params.temperature[lane] > 0.0f ? params.cap_slope * log(max(cap, PLOUF_TREE_LEAST_CAP)) : 0.0f) +
                   params.intercept[lane][position];
   return 1.0f / (1.0f + exp(-z));
 }
@@ -1658,7 +1659,7 @@ inline void tree_expand(threadgroup TreeLattice &lattice,
     const bool joins_second = !joins_chain && lattice.ids[position][drawn] == second_token;
     const float held = joins_chain ? reserved : joins_second ? second_reserved : 0.0f;
     const float cap = joins_chain || joins_second ? left + held : left;
-    const float own = min(tree_draft_estimate(params, lane, simd_shuffle(probability, ushort(drawn)), position), cap);
+    const float own = min(tree_draft_estimate(params, lane, simd_shuffle(probability, ushort(drawn)), position, cap), cap);
     left = joins_chain || joins_second ? cap - max(own, held) : left - own;
     reserved = joins_chain ? 0.0f : reserved;
     second_reserved = joins_second ? 0.0f : second_reserved;

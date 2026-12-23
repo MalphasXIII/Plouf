@@ -69,10 +69,12 @@ struct DraftSelectorBuffers final {
 };
 
 // The estimate of a draft step of probability q at proposal position p:
-// logit(estimate) = slope * logit(q) + intercepts[p] (DraftTreeParams).
+// logit(estimate) = slope * logit(q) + capSlope * log(cap) + intercepts[p]
+// (DraftTreeParams).
 struct DraftCalibration final {
   float slope = 1.0F;
   std::array<float, PLOUF_DRAFT_PROPOSAL_TOKENS> intercepts{};
+  float capSlope = 0.0F;
 };
 
 // How one lane's tree grows (DraftTreeParams): from its anchor, over a

@@ -81,6 +81,7 @@ from .output import (
     validate_response_content,
 )
 from .protocol import LEAST_GPU_SHARE_PERCENT, MAX_IMAGE_SPANS
+from .reread import Reread
 from .thinking import ThinkingCodec, ThinkingKeyError, load_thinking_key
 from .tokenization import load_tokenizer
 
@@ -678,10 +679,15 @@ class FrontendHandler(BaseHTTPRequestHandler):
             )
             return
         self._body_reservation = None
+        self._request_body = self.answer = None
         try:
             generation = self._serve(route, started_at)
             if generation is not None:
                 self._generate(*generation, started_at)
+                if self.answer is not None:
+                    self.server.reread.answered(
+                        self._request_body, self.answer, time.monotonic
+                    )
         except (BrokenPipeError, ConnectionResetError):
             self._cancel_submitted()
         except TimeoutError:
@@ -707,6 +713,7 @@ class FrontendHandler(BaseHTTPRequestHandler):
             # still reads of an upload refused unread; the job must not, as
             # freeing it returns the input it retains.
             self._submitted = None
+            self._request_body = self.answer = None
             admission.release()
             self.app.latencies.observe("http_request", time.monotonic() - started_at)
 
@@ -724,6 +731,9 @@ class FrontendHandler(BaseHTTPRequestHandler):
             body = {key: value for key, value in body.items() if value is not None}
             if route.fieldless and body:
                 raise APIError(400, "this endpoint takes no fields")
+        if not route.prompt_only:
+            self._request_body = body
+            self.server.reread.arrives(body)
         return route.handler(self, body, self.app.request_deadline(body, started_at))
 
     def _generate(self, job, respond, started_at):
@@ -1263,6 +1273,7 @@ class FrontendServer(HTTPServer):
         )
         super().__init__(address, FrontendHandler, bind_and_activate)
         self.app = app
+        self.reread = Reread(self, lambda: self.engine_options.value("reread") == "1")
 
     def status(self):
         status = self.app.status()

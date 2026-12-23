@@ -1,4 +1,4 @@
-# Plouf 0.5.3
+# Plouf 0.5.4
 
 Moteur d’inférence local pour Mac Apple Silicon. Cette branche optimise le décodage
 spéculatif avec une requête à la fois et permet de comparer plusieurs réglages
@@ -15,14 +15,14 @@ dans un terminal où le serveur est arrêté, avec un dossier de destination lib
 
 ```sh
 git fetch origin
-git worktree add --detach ../Plouf-0.5.3 origin/plouf/0.5.3
-cd ../Plouf-0.5.3
+git worktree add --detach ../Plouf-0.5.4 origin/plouf/0.5.4
+cd ../Plouf-0.5.4
 ./plouf --version
 make -j4
 ```
 
-Pour une première installation, utiliser `git clone -b plouf/0.5.3 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.3`
-puis `cd Plouf-0.5.3` et `make -j4`. Cette version est distribuée sous forme de sources.
+Pour une première installation, utiliser `git clone -b plouf/0.5.4 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.4`
+puis `cd Plouf-0.5.4` et `make -j4`. Cette version est distribuée sous forme de sources.
 
 ### Qwen4 local sur un Mac mini de 32 Go
 
@@ -48,9 +48,29 @@ modèles de 24 Go en parallèle sur une machine de 32 Go.
 
 ## Performance
 
-La 0.5.3 vise macOS 27, encode les calculs GPU en parallèle (`PLOUF_CONCURRENT=0` pour
-revenir à l'ordre de Metal) et réunit l'assemblage des experts et la normalisation
-suivante (`PLOUF_FUSE=0` pour les séparer).
+La 0.5.4 vise macOS 27 et réunit l'assemblage des experts et la normalisation suivante
+(`PLOUF_FUSE=0` pour les séparer). Les calculs GPU se suivent dans l'ordre de Metal :
+les encoder en parallèle (`PLOUF_CONCURRENT=1`, le choix de la 0.5.3) allongeait le cycle
+d'écriture de 0,5 % sur un M6 à 12 cœurs, sans effet sur la lecture.
+
+`PLOUF_SMOOTH=30` choisit combien de mots proposés vérifier d'après la moyenne des
+dernières propositions, où la plus récente pèse 30 %, au lieu de la plus récente seule.
+
+Un cycle prévoit 12 places et laisse le GPU n'y mettre que les mots
+proposés dont la note vaut le temps d'une place, d'après les propositions du cycle en
+cours et non du précédent. Une place vide ne coûte presque rien : le cycle de 4 mots
+prend 29,3 ms avec 4 places et 29,7 ms avec 12. Gain mesuré : 2,9 % ± 1,8 à
+température 1 (`PLOUF_PRUNE=0` pour l'éteindre). `PLOUF_SCORES=1` tient compte, dans la
+note d'un deuxième ou troisième choix, de ce que les premiers ont laissé (température
+au-dessus de 0). Une requête à la fois.
+
+`PLOUF_RECORD=fichier` enregistre chaque cycle, une ligne JSON par cycle, avec 16 lignes
+vérifiées ; `benchmarks/replay.py` y compare des façons de choisir ce nombre.
+
+Après chaque réponse, Plouf relit la conversation telle que l'application la renverra au
+message suivant ; la requête d'une autre conversation interrompt cette lecture. Avec
+réflexion, l'attente avant le deuxième message passe de 0,44 à 0,10 s sur des
+conversations de 1 450 tokens (`PLOUF_REREAD=0` pour l'éteindre).
 
 Le bouton **Engine options** de la page web règle ces options et relance le moteur.
 Les choix sont gardés dans `engine-options.json`, avec les données de Plouf ; une

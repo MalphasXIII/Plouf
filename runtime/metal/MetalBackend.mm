@@ -330,13 +330,14 @@ id<MTLLibrary> loadLibrary(id<MTLDevice> device, const std::string &metallibPath
     return library;
 }
 
-// Commands encode with concurrent dispatch, the backend placing the memory
-// barriers itself (BarrierPlan); PLOUF_CONCURRENT=0 leaves Metal to order
-// every dispatch.
+// Metal orders every dispatch; PLOUF_CONCURRENT=1 encodes with concurrent
+// dispatch, the backend placing the memory barriers itself (BarrierPlan).
+// Concurrent, the 35B oQ3h's decode cycles took 0.5% longer at 4, 8 and 16
+// verified rows and its prefill as long (alternated runs, 12-core M6).
 bool concurrentDispatch() {
     static const bool enabled = [] {
         const char *flag = std::getenv("PLOUF_CONCURRENT");
-        return !flag || std::string_view(flag) != "0";
+        return flag && std::string_view(flag) != "0";
     }();
     return enabled;
 }

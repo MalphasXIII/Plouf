@@ -42,6 +42,9 @@ public:
   struct Acceptance final {
     float slope = 0.0F;
     std::array<float, kPositions> intercepts{};
+    // What the logarithm of a row's cap adds: none unless the lanes that
+    // sample learn it (learnCaps).
+    float capSlope = 0.0F;
     bool operator==(const Acceptance &) const = default;
   };
   // The fit of the measured targets' logged cycles (Qwen3.8-Flash-Next,
@@ -50,7 +53,14 @@ public:
   // its rows' own chances within 0.011 and 0.016 of the rate the target
   // accepts them at (over tenths of the chance), where a fit of those rows
   // pooled over both targets gives 0.016 and 0.008.
-  static constexpr Acceptance kPrior{0.7F, {0.0F, -0.35F, -0.8F, -0.75F, -0.75F, -0.85F, -0.45F}};
+  static constexpr Acceptance kPrior{0.7F, {0.0F, -0.35F, -0.8F, -0.75F, -0.75F, -0.85F, -0.45F}, 0.0F};
+
+  // The sampled lanes' where they learn the caps' part: a child drawn after
+  // others is taken less often than its draft probability alone tells, as the
+  // target tests it on what they left. The fit of the 35B oQ3h's 5,791
+  // sampled cycles with DFlash2 (temperature 1, top_p 0.95, top_k 20).
+  static constexpr Acceptance kSampledPrior{
+      0.523F, {-0.617F, -0.744F, -0.749F, -0.739F, -0.55F, -0.479F, -0.501F}, 0.386F};
 
   // A label: a draft row at proposal position `position` (its depth less
   // one), whose draft probability had logit `feature`, under a parent its
@@ -86,6 +96,12 @@ public:
                                                      std::span<const float> scores, std::span<const float> caps,
                                                      std::span<const uint32_t> selections);
 
+  // Starts the sampled lanes' model at kSampledPrior, whose caps' part it
+  // learns; before any label.
+  void learnCaps() {
+    acceptance_[true] = kSampledPrior;
+    caps_ = true;
+  }
   // The acceptance model of the lanes that sample, or of the greedy ones.
   [[nodiscard]] const Acceptance &acceptance(bool samples) const noexcept { return acceptance_[samples]; }
   // A completed cycle's lanes, whose labels it keeps.
@@ -96,7 +112,8 @@ public:
   [[nodiscard]] std::vector<Label> labels(bool samples) const;
   // The maximum a posteriori model of `labels` under the prior, by damped
   // Newton steps from `start`.
-  [[nodiscard]] static Acceptance fit(std::span<const Label> labels, const Acceptance &start);
+  // `caps` fits the caps' part too, under kSampledPrior.
+  [[nodiscard]] static Acceptance fit(std::span<const Label> labels, const Acceptance &start, bool caps = false);
   // A lane's chances for a cycle's choice of rows (StepCosts): the estimates
   // that the target accepts each row its tree would add past its anchor,
   // best first, no more of them than its tree's `depth` (its output left
@@ -120,6 +137,7 @@ private:
   std::array<size_t, 2> next_{};
   std::array<bool, 2> dirty_{};
   uint64_t cycles_ = 0;
+  bool caps_ = false;
 };
 
 } // namespace plouf::model

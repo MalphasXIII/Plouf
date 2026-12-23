@@ -29,9 +29,13 @@ class EngineOptionsTests(unittest.TestCase):
             options.environment(),
             {
                 "PLOUF_MULTI": "0",
-                "PLOUF_CONCURRENT": "1",
+                "PLOUF_CONCURRENT": "0",
                 "PLOUF_FUSE": "1",
                 "PLOUF_ADAPTIVE": "0",
+                "PLOUF_SMOOTH": "100",
+                "PLOUF_PRUNE": "1",
+                "PLOUF_SCORES": "0",
+                "PLOUF_REREAD": "1",
                 "PLOUF_STATS": "0",
             },
         )

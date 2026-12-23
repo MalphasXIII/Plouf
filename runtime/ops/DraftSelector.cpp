@@ -120,7 +120,7 @@ void DraftSelector::add(metal::CommandGraph &graph, const DraftSelectorBuffers &
     if (l.depth >= PLOUF_TARGET_VERIFY_ROWS || l.chain > PLOUF_TREE_CHAIN_TOKENS ||
         l.children > PLOUF_TREE_CHILDREN)
       throw std::invalid_argument("invalid draft tree lane");
-    if (!std::isfinite(l.calibration.slope) ||
+    if (!std::isfinite(l.calibration.slope) || !std::isfinite(l.calibration.capSlope) ||
         !std::ranges::all_of(l.calibration.intercepts, [](float value) { return std::isfinite(value); }))
       throw std::invalid_argument("invalid draft tree calibration");
     if (!(l.temperature >= 0.0F && std::isfinite(l.temperature)))
@@ -135,6 +135,8 @@ void DraftSelector::add(metal::CommandGraph &graph, const DraftSelectorBuffers &
     tree.chain[lane] = l.chain;
     tree.children[lane] = l.children;
     tree.slope[lane] = l.calibration.slope;
+    if (l.temperature > 0.0F)
+      tree.cap_slope = l.calibration.capSlope;
     std::ranges::copy(l.calibration.intercepts, tree.intercept[lane]);
     tree.temperature[lane] = l.temperature;
     tree.noise[lane][0] = static_cast<uint32_t>(l.noise);

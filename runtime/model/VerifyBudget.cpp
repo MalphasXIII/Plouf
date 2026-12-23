@@ -1,15 +1,18 @@
 #include "model/VerifyBudget.hpp"
+#include "metal/abi/Sampling.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
 #include <stdexcept>
+#include <utility>
 
 namespace plouf::model {
 namespace {
 
-constexpr uint32_t kParameters = 1 + VerifyBudget::kPositions;
+// The slope, the intercepts and the caps' part.
+constexpr uint32_t kParameters = 2 + VerifyBudget::kPositions, kCaps = kParameters - 1;
 constexpr uint32_t kIterations = 16;
 
 using Parameters = std::array<double, kParameters>;
@@ -55,8 +58,17 @@ Parameters parametersOf(const VerifyBudget::Acceptance &acceptance) {
   Parameters parameters{acceptance.slope};
   for (uint32_t position = 0; position < VerifyBudget::kPositions; ++position)
     parameters[1 + position] = acceptance.intercepts[position];
+  parameters[kCaps] = acceptance.capSlope;
   return parameters;
 }
+
+// What a label's cap says of its chance, where the fit learns it.
+double capFeature(const VerifyBudget::Label &label, bool caps) {
+  return caps ? std::log(std::max(label.cap, PLOUF_TREE_LEAST_CAP)) : 0.0;
+}
+
+// The caps' part takes the slope's precision.
+double precision(uint32_t parameter) { return VerifyBudget::priorPrecision(parameter == kCaps ? 0 : parameter); }
 
 // Whether a label's cap bounds its chance at logit z: then the chance is the
 // cap's, whatever the parameters.
@@ -64,10 +76,10 @@ bool capped(const VerifyBudget::Label &label, double z) { return label.cap < 1.0
 
 // The negative log posterior, up to a constant.
 double objective(std::span<const VerifyBudget::Label> labels, const Parameters &theta,
-                 const Parameters &prior) {
+                 const Parameters &prior, bool caps) {
   double value = 0.0;
   for (const VerifyBudget::Label &label : labels) {
-    const double z = theta[0] * label.feature + theta[1 + label.position];
+    const double z = theta[0] * label.feature + theta[1 + label.position] + theta[kCaps] * capFeature(label, caps);
     if (capped(label, z)) {
       const double cap = std::clamp(double(label.cap), 1.0e-6, 1.0 - 1.0e-6);
       value -= label.accepted ? std::log(cap) : std::log1p(-cap);
@@ -78,7 +90,7 @@ double objective(std::span<const VerifyBudget::Label> labels, const Parameters &
     value += margin > 0.0 ? std::log1p(std::exp(-margin)) : -margin + std::log1p(std::exp(margin));
   }
   for (uint32_t i = 0; i < kParameters; ++i)
-    value += 0.5 * VerifyBudget::priorPrecision(i) * (theta[i] - prior[i]) * (theta[i] - prior[i]);
+    value += 0.5 * precision(i) * (theta[i] - prior[i]) * (theta[i] - prior[i]);
   return value;
 }
 
@@ -149,9 +161,9 @@ void VerifyBudget::observe(std::span<const Lane> lanes) {
         // An inactive policy has no new evidence. Refitting it also risks
         // nudging its coefficients by rounding the previous fit to float.
         if (next_[samples] == 0)
-          acceptance_[samples] = fit(labels_[samples], acceptance_[samples]);
+          acceptance_[samples] = fit(labels_[samples], acceptance_[samples], caps_ && samples);
         else
-          acceptance_[samples] = fit(labels(samples), acceptance_[samples]);
+          acceptance_[samples] = fit(labels(samples), acceptance_[samples], caps_ && samples);
         dirty_[samples] = false;
       }
 }
@@ -166,19 +178,19 @@ std::vector<VerifyBudget::Label> VerifyBudget::labels(bool samples) const {
   return ordered;
 }
 
-VerifyBudget::Acceptance VerifyBudget::fit(std::span<const Label> labels, const Acceptance &start) {
+VerifyBudget::Acceptance VerifyBudget::fit(std::span<const Label> labels, const Acceptance &start, bool caps) {
   for (const Label &label : labels)
     if (!valid(label))
       throw std::invalid_argument("invalid verify budget label");
-  const Parameters prior = parametersOf(kPrior);
+  const Parameters prior = parametersOf(caps ? kSampledPrior : kPrior);
   Parameters theta = parametersOf(start);
-  double current = objective(labels, theta, prior);
+  double current = objective(labels, theta, prior, caps);
   for (uint32_t iteration = 0; iteration < kIterations; ++iteration) {
     Parameters gradient{};
     std::array<Parameters, kParameters> hessian{};
     for (const Label &label : labels) {
       const uint32_t b = 1 + label.position;
-      const double z = theta[0] * label.feature + theta[b];
+      const double cap = capFeature(label, caps), z = theta[0] * label.feature + theta[b] + theta[kCaps] * cap;
       if (capped(label, z))
         continue;
       const double p = 1.0 / (1.0 + std::exp(-z));
@@ -190,10 +202,16 @@ VerifyBudget::Acceptance VerifyBudget::fit(std::span<const Label> labels, const 
       hessian[0][b] += weight * label.feature;
       hessian[b][0] += weight * label.feature;
       hessian[b][b] += weight;
+      gradient[kCaps] += residual * cap;
+      hessian[kCaps][kCaps] += weight * cap * cap;
+      for (const auto &[other, feature] : {std::pair{0U, double(label.feature)}, std::pair{b, 1.0}}) {
+        hessian[kCaps][other] += weight * cap * feature;
+        hessian[other][kCaps] += weight * cap * feature;
+      }
     }
     for (uint32_t i = 0; i < kParameters; ++i) {
-      gradient[i] += priorPrecision(i) * (theta[i] - prior[i]);
-      hessian[i][i] += priorPrecision(i);
+      gradient[i] += precision(i) * (theta[i] - prior[i]);
+      hessian[i][i] += precision(i);
     }
     const Parameters step = solve(hessian, gradient);
     // Damped: the Newton step, halved until the objective does not grow.
@@ -203,7 +221,7 @@ VerifyBudget::Acceptance VerifyBudget::fit(std::span<const Label> labels, const 
     for (uint32_t halving = 0; halving < 30 && !moved; ++halving, scale *= 0.5) {
       for (uint32_t i = 0; i < kParameters; ++i)
         next[i] = theta[i] - scale * step[i];
-      value = objective(labels, next, prior);
+      value = objective(labels, next, prior, caps);
       moved = value <= current;
     }
     if (!moved)
@@ -216,7 +234,7 @@ VerifyBudget::Acceptance VerifyBudget::fit(std::span<const Label> labels, const 
     if (largest < 1.0e-9)
       break;
   }
-  Acceptance result{static_cast<float>(theta[0]), {}};
+  Acceptance result{static_cast<float>(theta[0]), {}, static_cast<float>(theta[kCaps])};
   for (uint32_t position = 0; position < kPositions; ++position)
     result.intercepts[position] = static_cast<float>(theta[1 + position]);
   return result;

@@ -1,3 +1,4 @@
+#include "model/CycleRecord.hpp"
 #include "model/Runtime.hpp"
 #include <cstdlib>
 #include <string_view>
@@ -622,6 +623,22 @@ struct Runtime::Impl {
   // verifies a draft's block a lane, no more than each lane holds, so that
   // its outputs repeat.
   std::optional<VerifyBudget> verifyBudget;
+  // The weight of a lane's latest tree in its chances (keepChances):
+  // PLOUF_SMOOTH's percents, 100 without it.
+  float smooth = 1.0F;
+  // Unless PLOUF_PRUNE=0, of a server of one lane: a free cycle plans kPrunedRows rows,
+  // of which its GPU verifies those this cycle's own tree estimates at least
+  // the price of a row (VerifyRowsParams), a row's cost at the tokens per ms
+  // of the latest cycles. A row of no lane routes no expert, which is nearly
+  // all a row costs: on a 12-core M6 the 35B oQ3h's cycle of 4 rows took 29.3
+  // ms planned at 4 rows, 29.6 at 8 and 29.7 at 12. Of 96 pairs of answers at temperature 1, it
+  // retained 2.9% (1.8 either way) more tokens per time.
+  bool prune = false;
+  static constexpr uint32_t kPrunedRows = 12;
+  // Decayed sums, from a usual rate worth a few cycles.
+  double prunedTokens = 18.0, prunedMilliseconds = 200.0;
+  // PLOUF_RECORD's, of a server of one lane.
+  std::unique_ptr<CycleRecord> record;
   std::optional<StepCosts> stepCosts;
   std::optional<CostLine> costLine;
   // Keeping the step costs this start measures on this Mac, beside those
@@ -924,8 +941,19 @@ struct Runtime::Impl {
     }
     if (const char *flag = std::getenv("PLOUF_STATS"))
       counters.plouf.enabled = geometry.target.lanes == 1 && std::string_view(flag) == "1";
+    if (const char *weight = std::getenv("PLOUF_SMOOTH")) {
+      const long percent = std::strtol(weight, nullptr, 10);
+      if (percent >= 1 && percent <= 100)
+        smooth = static_cast<float>(percent) / 100.0F;
+    }
+    const char *pruneFlag = std::getenv("PLOUF_PRUNE");
+    prune = geometry.target.lanes == 1 && (!pruneFlag || std::string_view(pruneFlag) != "0");
+    if (const char *path = std::getenv("PLOUF_RECORD"); path && *path && geometry.target.lanes == 1)
+      record = std::make_unique<CycleRecord>(path);
     if (value.verifyRows == VerifyRows::Auto) {
       verifyBudget.emplace();
+      if (const char *flag = std::getenv("PLOUF_SCORES"); flag && std::string_view(flag) == "1")
+        verifyBudget->learnCaps();
       if (model.expertStore()) {
         costLine.emplace(geometry.target.lanes, pricedClasses);
       } else {
@@ -2924,7 +2952,7 @@ struct Runtime::Impl {
       const ops::SamplingPolicy policy = samplingPolicy(entry);
       const VerifyBudget::Acceptance &acceptance =
           verifyBudget ? verifyBudget->acceptance(policy.samples()) : VerifyBudget::kPrior;
-      tree.calibration = {acceptance.slope, acceptance.intercepts};
+      tree.calibration = {acceptance.slope, acceptance.intercepts, acceptance.capSlope};
       if (policy.samples()) {
         tree.temperature = policy.temperature;
         tree.noise = entry.cycleNoise;
@@ -3183,7 +3211,9 @@ struct Runtime::Impl {
   // chain's child at its rate beside those its draft drew (DraftTreeParams).
   // A tree of no such child (a host chain's that outranked each of the
   // draft's), and a forced chain's, which grows none, leave the chances as
-  // they were.
+  // they were. Under PLOUF_SMOOTH the draft's are a running mean of its trees'
+  // by rank, of which the latest tree weighs `smooth`, as one tree's luck
+  // says little of the next cycle's.
   void keepChances(Request &entry, uint32_t lane, bool forced) const {
     if (forced)
       return;
@@ -3215,12 +3245,18 @@ struct Runtime::Impl {
       entry.chances.emplace();
     Request::Chances &kept = *entry.chances;
     kept.joined.clear();
-    kept.draft.clear();
+    const std::vector<float> before = std::exchange(kept.draft, {});
     for (uint32_t row = 1; row < size; ++row)
       if (drafted(row))
         (chained >> row & 1U ? kept.joined : kept.draft).push_back(scores[2 * row + 1]);
     std::ranges::sort(kept.draft, std::greater<>());
     std::ranges::sort(kept.joined, std::greater<>());
+    if (smooth < 1.0F && !before.empty()) {
+      kept.draft.resize(std::max(kept.draft.size(), before.size()));
+      // Both are best first, and so is their mean.
+      for (size_t rank = 0; rank < kept.draft.size(); ++rank)
+        kept.draft[rank] = smooth * kept.draft[rank] + (1.0F - smooth) * (rank < before.size() ? before[rank] : 0.0F);
+    }
   }
 
   // A lane's chances of a cycle's rows (VerifyBudget::laneChances), at most
@@ -3263,8 +3299,26 @@ struct Runtime::Impl {
     std::array<std::span<const float>, kLaneCount> chances{};
     for (uint32_t lane = 0; lane < lanes; ++lane)
       chances[lane] = curves[lane];
-    if (!costLine)
-      return stepCosts->choose(std::span(chances).first(lanes), contexts, cycleBoundMilliseconds);
+    if (!costLine) {
+      StepCosts::Choice choice = stepCosts->choose(std::span(chances).first(lanes), contexts, cycleBoundMilliseconds);
+      // A recorded cycle verifies every row its lane may, so that what any
+      // shorter step would have retained shows, and keeps the choice made.
+      if (record && lanes == 1) {
+        record->choose(choice.step.rows, curves[0]);
+        choice.step = StepCosts::forced(1, std::min(holds[0], ExecutionLimits::targetVerifyRows),
+                                        ExecutionLimits::targetVerifyRows);
+      } else if (prune && lanes == 1 && !constrained && std::isinf(cycleBoundMilliseconds)) {
+        // The plan and the floor come from before this cycle's draws.
+        const double low = stepCosts->refinement(2).base, high = stepCosts->refinement(kPrunedRows).base;
+        const uint32_t rows = std::min(holds[0], std::max(kPrunedRows, choice.step.rows));
+        if (low > 0.0 && high > low && rows > 1) {
+          choice.step = StepCosts::forced(1, rows, std::nullopt);
+          choice.floor = static_cast<float>(
+              std::clamp((high - low) / (kPrunedRows - 2) * prunedTokens / prunedMilliseconds, 0.01, 0.5));
+        }
+      }
+      return choice;
+    }
     StepCosts::Choice choice = costLine->choose(std::span(chances).first(lanes), holds, constrained);
 #ifdef PLOUF_RUNTIME_INSTRUMENTATION
     if (blockPlans)
@@ -3338,6 +3392,17 @@ struct Runtime::Impl {
 #ifdef PLOUF_RUNTIME_INSTRUMENTATION
     encodeTargetLogitsCapture(graph, lanes, true);
 #endif
+    // A host step before the policy, which may change the logits.
+    if (record && lanes == 1)
+      graph.host([this, temperature = policies[0].temperature] {
+        const uint64_t vocabulary = geometry.target.vocabularySize;
+        const float *logits = contents<float>(decodeArena->all(DecodeTensor::Logits), "logits");
+        const ops::LaneRows rows = laneRows(0);
+        record->rows().clear();
+        for (uint32_t row = 0; row < rows.rows; ++row)
+          record->rows().push_back(
+              CycleRecord::row({logits + (rows.first + row) * vocabulary, vocabulary}, temperature));
+      });
     sampling.addVerify(graph, std::span(policies).first(lanes), samplingBuffers(lanes), step,
                        geometry.target.stopTokens, {penaltyTable, std::span(stateLanes).first(lanes)});
   }
@@ -3561,6 +3626,61 @@ struct Runtime::Impl {
     return true;
   }
 
+  // A cycle's line of the record (CycleRecord): the anchor, the request's
+  // policy, the draft's candidates by position, its tree's rows best first
+  // (token, parent, draft probability, estimate, cap, and its next position's
+  // probabilities), the tree row and the target of each verified row, the
+  // chances its step was chosen by, and the tokens retained.
+  void writeRecord(const DecodeLaneResult &lane, const CommandTiming &timing) {
+    const Request &entry = *lane.request;
+    const auto tensor = [&](DecodeTensor t) { return decodeArena->get(0, t); };
+    const uint32_t size = std::min(*contents<uint32_t>(tensor(DecodeTensor::DraftTreeSizes), "size"),
+                                   ExecutionLimits::targetVerifyRows);
+    const auto *tokens = contents<uint32_t>(tensor(DecodeTensor::DraftTreeTokens), "tokens");
+    const auto *tree = contents<ops::TreeRow>(tensor(DecodeTensor::DraftTrees), "tree");
+    const auto *scores = contents<float>(tensor(DecodeTensor::DraftTreeScores), "scores");
+    const auto *caps = contents<float>(tensor(DecodeTensor::DraftTreeCaps), "caps");
+    const auto *next = contents<float>(tensor(DecodeTensor::DraftTreeNext), "next");
+    const auto *sources = contents<uint32_t>(tensor(DecodeTensor::VerifySources), "sources") + lane.rows.first;
+    const auto same = [](auto value) { return value; };
+    const ops::SamplingPolicy policy = samplingPolicy(entry);
+    std::ostringstream out;
+    // JSON has no number for a value that is not finite.
+    const auto number = [](float value) { return std::isfinite(value) ? value : -1.0F; };
+    out << std::setprecision(5) << "{\"id\":" << entry.id << ",\"generated\":" << entry.generatedTokens
+        << ",\"thinking\":" << entry.thinking.has_value()
+        << ",\"masked\":" << (entry.constraint == ConstraintMode::TokenMask)
+        << ",\"forced\":" << (lane.forcedChain || lane.endDrafts) << ",\"temperature\":" << policy.temperature
+        << ",\"top_p\":" << policy.topP << ",\"top_k\":" << policy.topK
+        << ",\"ms\":" << timing.wallSeconds * 1000.0 << ",\"anchor\":" << lane.currentAnchor
+        << ",\"accepted\":" << lane.accepted;
+    CycleRecord::list(out, "retained", std::span(retainedTokens(lane), lane.retained), same);
+    CycleRecord::list(out, "candidates",
+                      std::span(contents<uint32_t>(tensor(DecodeTensor::Candidates), "candidates"),
+                                uint64_t{kDraftProposalTokens} * PLOUF_DRAFT_CANDIDATES), same);
+    CycleRecord::list(out, "chain", entry.lookupChain, same);
+    out << ",\"chosen\":" << record->chosen();
+    CycleRecord::list(out, "chances", record->chances(), number);
+    out << ",\"tree\":[";
+    for (uint32_t row = 0; row < size; ++row) {
+      out << (row ? "," : "") << "{\"token\":" << tokens[row] << ",\"parent\":" << (row ? int(tree[row].parent) : -1)
+          << ",\"depth\":" << tree[row].depth << ",\"q\":" << number(scores[2 * row])
+          << ",\"estimate\":" << number(scores[2 * row + 1]) << ",\"cap\":" << number(caps[row]);
+      CycleRecord::list(out, "next", std::span(next + row * PLOUF_DRAFT_CANDIDATES, PLOUF_DRAFT_CANDIDATES), number);
+      out << '}';
+    }
+    out << "],\"rows\":[";
+    for (uint32_t row = 0; row < std::min<size_t>(lane.rows.rows, record->rows().size()); ++row) {
+      const CycleRecord::Row &target = record->rows()[row];
+      out << (row ? "," : "") << "{\"source\":" << sources[row] << ",\"entropy\":" << number(target.entropy);
+      CycleRecord::list(out, "ids", target.top, [](const auto &entry) { return entry.first; });
+      CycleRecord::list(out, "p", target.top, [&](const auto &entry) { return number(entry.second); });
+      out << '}';
+    }
+    out << "]}";
+    record->write(out.str());
+  }
+
   // A cycle's results once its command completed, which ends the command's
   // reads of spilled K/V; `step` the rows it laid out. Where it can
   // give a sample (no constrained lane, its step chosen by the
@@ -3631,6 +3751,8 @@ struct Runtime::Impl {
           r.rows.rows, contents<uint32_t>(tensor(DecodeTensor::VerifySources), "sources") + r.rows.first,
           r.retainedRows, r.retained, timing.wallSeconds * 1000.0, entry.secondChain);
     }
+    if (record && commits && !forcedStep && items.size() == 1)
+      writeRecord(lanes[0], timing);
     const auto learning = AwakeClock::now();
     for (uint32_t lane = 0; lane < items.size() && commits && verifyBudget && !forcedStep; ++lane) {
       const DecodeLaneResult &laneResult = lanes[lane];
@@ -3777,6 +3899,10 @@ struct Runtime::Impl {
     }
 #endif
     counters.totalDecodeWallSeconds += timing.wallSeconds;
+    if (prune && commits && !forcedStep) {
+      prunedTokens = 0.95 * prunedTokens + lanes[0].retained;
+      prunedMilliseconds = 0.95 * prunedMilliseconds + timing.wallSeconds * 1000.0;
+    }
     uint32_t laid = 0, retained = 0;
     for (const DecodeLaneResult &lane : lanes.first(items.size())) {
       laid += lane.rows.rows;

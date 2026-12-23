@@ -2925,9 +2925,10 @@ id encoderUntilExhausted(id command, SEL selector) {
 }
 
 IMP originalTypedEncoderAfterCommit = nullptr;
-// The same for the encoders of concurrent dispatches (PLOUF_CONCURRENT).
+// The same for the encoders of concurrent dispatches (PLOUF_CONCURRENT); Metal makes a serial one through this method
+// too, which encoderUntilExhausted counted.
 id typedEncoderUntilExhausted(id command, SEL selector, MTLDispatchType type) {
-    if (encodersLeft.fetch_sub(1) == 0) {
+    if (type == MTLDispatchTypeConcurrent && encodersLeft.fetch_sub(1) == 0) {
         encodersLeft = 0;
         return nil;
     }

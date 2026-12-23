@@ -45,7 +45,7 @@ OPTIONS = (
         "Parallel GPU work",
         "Lets the GPU run computations that do not depend on each other at "
         "the same time.",
-        "1",
+        "0",
     ),
     Option(
         "fuse_norm",
@@ -72,6 +72,31 @@ OPTIONS = (
         "0",
     ),
     Option(
+        "smooth",
+        "PLOUF_SMOOTH",
+        "Steadier choice of length",
+        "How many proposed words to check, from the last proposals rather "
+        "than the latest one alone. The number is the latest one's weight.",
+        "100",
+        (("100", "Off"), ("50", "50 %"), ("30", "30 %"), ("20", "20 %")),
+    ),
+    Option(
+        "prune",
+        "PLOUF_PRUNE",
+        "Sort proposals as they come",
+        "Leaves out the weak proposed words of each cycle on the GPU, from "
+        "their own scores. One request at a time only.",
+        "1",
+    ),
+    Option(
+        "scores",
+        "PLOUF_SCORES",
+        "Finer proposal scores",
+        "Scores a second or third choice of word by what the ones before it "
+        "left. Above temperature 0 only.",
+        "0",
+    ),
+    Option(
         "calibration",
         "PLOUF_RECALIBRATE",
         "Timings at start",
@@ -79,6 +104,14 @@ OPTIONS = (
         "unchecked.",
         "auto",
         (("auto", "Check"), ("1", "Measure again"), ("0", "Use as kept")),
+    ),
+    Option(
+        "reread",
+        "PLOUF_REREAD",
+        "Read ahead between messages",
+        "Reads the conversation again right after each answer, so that your "
+        "next message is answered sooner. Another conversation ends it.",
+        "1",
     ),
     Option(
         "stats",
@@ -126,6 +159,10 @@ class EngineOptions:
             return "1" if bits & option.bit else "0"
         # As the engine reads one that is no choice.
         return started if self._holds(option, started) else option.default
+
+    def value(self, name):
+        with self._lock:
+            return self._value(BY_NAME[name])
 
     def describe(self):
         with self._lock:
