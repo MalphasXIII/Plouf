@@ -16,6 +16,7 @@
 #include "model/ModelPools.hpp"
 #include "model/QwenState.hpp"
 #include "model/QwenTarget.hpp"
+#include "model/RowPrice.hpp"
 #include "model/RuntimeArenas.hpp"
 #include "model/SpilledKvReads.hpp"
 #include "model/StepCosts.hpp"
@@ -624,7 +625,8 @@ struct Runtime::Impl {
   // its outputs repeat.
   std::optional<VerifyBudget> verifyBudget;
   // The weight of a lane's latest tree in its chances (keepChances):
-  // PLOUF_SMOOTH's percents, 100 without it.
+  // PLOUF_SMOOTH's percents, 100 without it; under `prune` it weighs the
+  // latest cycle in the pace a row is priced at (RowPrice).
   float smooth = 1.0F;
   // Unless PLOUF_PRUNE=0, of a server of one lane: a free cycle plans kPrunedRows rows,
   // of which its GPU verifies those this cycle's own tree estimates at least
@@ -635,8 +637,7 @@ struct Runtime::Impl {
   // retained 2.9% (1.8 either way) more tokens per time.
   bool prune = false;
   static constexpr uint32_t kPrunedRows = 12;
-  // Decayed sums, from a usual rate worth a few cycles.
-  double prunedTokens = 18.0, prunedMilliseconds = 200.0;
+  RowPrice rowPrice;
   // PLOUF_RECORD's, of a server of one lane.
   std::unique_ptr<CycleRecord> record;
   std::optional<StepCosts> stepCosts;
@@ -945,6 +946,7 @@ struct Runtime::Impl {
       const long percent = std::strtol(weight, nullptr, 10);
       if (percent >= 1 && percent <= 100)
         smooth = static_cast<float>(percent) / 100.0F;
+      rowPrice.smooth(smooth);
     }
     const char *pruneFlag = std::getenv("PLOUF_PRUNE");
     prune = geometry.target.lanes == 1 && (!pruneFlag || std::string_view(pruneFlag) != "0");
@@ -959,6 +961,8 @@ struct Runtime::Impl {
       } else {
         stepCosts.emplace(geometry.target.lanes, pricedClasses, mostStepRows,
                           geometry.target.ffnKind == QwenFfnKind::SparseMoe, operators.betweenRowClasses(trellis));
+        if (stepCosts->adaptiveEnabled())
+          rowPrice.learn();
         // Each measured width's passes fit the startup runway's blocks from
         // the decode warmup block (Runtime::timeDecodeSteps,
         // ExecutionLimits::runwayPages).
@@ -3313,8 +3317,7 @@ struct Runtime::Impl {
         const uint32_t rows = std::min(holds[0], std::max(kPrunedRows, choice.step.rows));
         if (low > 0.0 && high > low && rows > 1) {
           choice.step = StepCosts::forced(1, rows, std::nullopt);
-          choice.floor = static_cast<float>(
-              std::clamp((high - low) / (kPrunedRows - 2) * prunedTokens / prunedMilliseconds, 0.01, 0.5));
+          choice.floor = static_cast<float>(rowPrice.floor((high - low) / (kPrunedRows - 2)));
         }
       }
       return choice;
@@ -3900,8 +3903,12 @@ struct Runtime::Impl {
 #endif
     counters.totalDecodeWallSeconds += timing.wallSeconds;
     if (prune && commits && !forcedStep) {
-      prunedTokens = 0.95 * prunedTokens + lanes[0].retained;
-      prunedMilliseconds = 0.95 * prunedMilliseconds + timing.wallSeconds * 1000.0;
+      rowPrice.observe(lanes[0].rows.rows, lanes[0].retained, timing.wallSeconds * 1000.0);
+      if (stepCosts && rowPrice.cycles() && rowPrice.cycles() % 1024 == 0) {
+        const double table =
+            (stepCosts->refinement(kPrunedRows).base - stepCosts->refinement(2).base) / (kPrunedRows - 2);
+        logLine("A verified row takes ", rowPrice.row(table), " ms in serving (raw ", rowPrice.learned(table), "), ", table, " in the start's table");
+      }
     }
     uint32_t laid = 0, retained = 0;
     for (const DecodeLaneResult &lane : lanes.first(items.size())) {

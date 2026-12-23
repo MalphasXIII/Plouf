@@ -58,6 +58,11 @@ d'écriture de 0,5 % sur un M6 à 12 cœurs, sans effet sur la lecture.
 
 `PLOUF_SMOOTH=30` choisit combien de mots proposés vérifier d'après la moyenne des
 dernières propositions, où la plus récente pèse 30 %, au lieu de la plus récente seule.
+Avec le tri (`PLOUF_PRUNE`, allumé), c'est le rythme d'écriture qui est lissé : chaque cycle
+pèse 5 % × 30 % dans la moyenne qui fixe la note à atteindre. `PLOUF_ADAPTIVE=1` mesure
+alors en écrivant le temps que prend une place, entre 0,5 et 2 fois celui du démarrage.
+Sur un Mac au repos, 1 024 réponses : lissage à 20 % +0,4 % ± 0,7, `PLOUF_ADAPTIVE=1`
+−1,0 % ± 0,7. Les deux restent éteints.
 
 Un cycle prévoit 12 places et laisse le GPU n'y mettre que les mots
 proposés dont la note vaut le temps d'une place, d'après les propositions du cycle en
@@ -85,8 +90,8 @@ moteur chronomètre des cycles de 1 à 16 lignes et s’en sert pour choisir com
 de mots proposés vérifier. Chaque point est mesuré trois fois, et jusqu’à sept
 fois pour les seuls points suspects. Un démarrage suivant contrôle toute la
 table et ne reprend que les points trop chers. `PLOUF_ADAPTIVE=1` affine ensuite
-les coûts pendant l’écriture ; ce réglage reste désactivé par défaut. Le gain en
-tok/s n’est pas encore mesuré. Voir [les détails](benchmarks/README.md).
+les coûts pendant l’écriture ; ce réglage reste désactivé par défaut. Sur un Mac au
+repos, il ralentit l’écriture de 1 %. Voir [les détails](benchmarks/README.md).
 
 La 0.5 réduit les allocations et les calculs répétés lors du choix des lignes
 à vérifier. Elle ne réajuste que les courbes d’acceptation qui ont reçu de

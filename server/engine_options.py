@@ -67,16 +67,17 @@ OPTIONS = (
         "adaptive",
         "PLOUF_ADAPTIVE",
         "Adjust timings while writing",
-        "Refines, from real cycles, the timings that decide how many "
-        "proposed words to check. One request at a time only.",
+        "Refines, from real cycles, what one more proposed word costs to "
+        "check, which decides how many are. One request at a time only.",
         "0",
     ),
     Option(
         "smooth",
         "PLOUF_SMOOTH",
         "Steadier choice of length",
-        "How many proposed words to check, from the last proposals rather "
-        "than the latest one alone. The number is the latest one's weight.",
+        "Decides how many proposed words to check from more of the latest "
+        "cycles, so that one lucky cycle moves it less. The number is the "
+        "latest cycle's weight.",
         "100",
         (("100", "Off"), ("50", "50 %"), ("30", "30 %"), ("20", "20 %")),
     ),

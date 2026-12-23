@@ -22,6 +22,7 @@
 #include "TestChecks.hpp"
 #include "TestLanes.hpp"
 #include "model/Model.hpp"
+#include "model/RowPrice.hpp"
 #include "model/StepCosts.hpp"
 #include "model/VerifyBudget.hpp"
 #include "ops/Linear.hpp"
@@ -1245,6 +1246,47 @@ void costLineChoosesItsSteps() {
 // no more than each lane holds, at the narrow cap; and a forced step, a row a
 // lane to a verify block's, at the cap it names, else at the one its rows
 // need.
+// A row's price: the start table's at the latest cycles' pace, that pace
+// steadier under PLOUF_SMOOTH, and the row's time as serving's cycles show it
+// under PLOUF_ADAPTIVE, whatever one slow cycle took.
+void rowPriceFollowsServing() {
+  using plouf::model::RowPrice;
+  const auto near = [](double value, double wanted, double most) { return std::fabs(value - wanted) <= most; };
+  RowPrice plain;
+  require(near(plain.floor(0.66), 0.66 * 0.09, 1e-12), "a first cycle's price is not the usual pace's");
+  double tokens = 18.0, milliseconds = 200.0;
+  std::mt19937 random(7);
+  std::uniform_int_distribution<int> rows(1, 12);
+  std::normal_distribution<double> noise(0.0, 1.0);
+  RowPrice steady, learning;
+  steady.smooth(0.2);
+  learning.learn();
+  require(near(steady.floor(0.66), plain.floor(0.66), 1e-12), "a steadier pace starts elsewhere");
+  for (int cycle = 0; cycle < 4000; ++cycle) {
+    const int laid = rows(random);
+    const double wall = 25.0 + 1.05 * laid + noise(random) + (cycle % 50 == 49 ? 60.0 : 0.0);
+    for (RowPrice *price : {&plain, &steady, &learning})
+      price->observe(laid, 3.0, wall);
+    tokens = 0.95 * tokens + 3.0;
+    milliseconds = 0.95 * milliseconds + wall;
+  }
+  require(plain.row(0.66) == 0.66 && steady.row(0.66) == 0.66, "a row's time was learned unasked");
+  require(near(plain.floor(0.66), 0.66 * tokens / milliseconds, 1e-12), "the pace is not the latest cycles'");
+  require(near(learning.row(0.66), 1.05, 0.12), "a row's time in serving was learned as " +
+                                                    std::to_string(learning.row(0.66)));
+  const double before = plain.floor(0.66), held = steady.floor(0.66);
+  plain.observe(4, 12.0, 30.0);
+  steady.observe(4, 12.0, 30.0);
+  require(steady.floor(0.66) - held < 0.3 * (plain.floor(0.66) - before) && steady.floor(0.66) > held,
+          "one lucky cycle moved the steadier pace as much");
+  RowPrice same;
+  same.learn();
+  for (int cycle = 0; cycle < 40; ++cycle)
+    same.observe(12, 3.0, 37.0);
+  require(near(same.row(0.66), 0.66, 1e-9), "cycles of one width told a row's time");
+  std::cout << "PASS a row's price follows serving\n";
+}
+
 void stepsOfNoCost() {
   const std::vector<uint32_t> holds{3, 16, 1, 9};
   const plouf::ops::StepRows all = StepCosts::block(holds);
@@ -1576,6 +1618,7 @@ int main() {
     cycleWithinItsTime();
     costLineFitsTheSamples();
     costLineChoosesItsSteps();
+    rowPriceFollowsServing();
     stepsOfNoCost();
     invalidSteps();
     measuredWidths();
