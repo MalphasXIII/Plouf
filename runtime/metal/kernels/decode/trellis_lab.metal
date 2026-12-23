@@ -4,7 +4,11 @@
 // walks no unit; 6 multiplies eight rows, not sixteen. Cached, every strip's words come from the same 1.5 MiB.
 #pragma clang fp reassociate(off)
 #include "metal/abi/Gguf.h"
+#include "metal/abi/MoE.h"
+#include "metal/abi/TrellisMoe.h"
 #include "metal/kernels/common/gguf_matrix_tile.h"
+#include "metal/kernels/common/moe_expert_chunk.h"
+#include "metal/kernels/common/moe_expert_slab.h"
 #include "metal/kernels/common/gguf_segments.h"
 #include "metal/kernels/common/gguf_tile.h"
 #include "metal/kernels/common/row_walk.h"
@@ -27,9 +31,20 @@ template <class Tile> inline uint4 lab_words(Tile tile, uint code, uint row, uin
   return v;
 }
 
-template <int Mode, class Fold>
+// A unit's words, one held by each lane and read from the others by simd_shuffle: a SIMD group loads each once, where
+// trellis_bytes' lanes load 2 or 3 each a quad. Of units of at most 32 words (T4 and under).
+struct LabShared {
+  uint4 held;
+  uint first;
+  uint4 operator[](uint word) const thread { return simd_shuffle(held, ushort(first + word)); }
+  LabShared operator+(uint words) const thread { return {held, first + words}; }
+};
+
+// Modes 7 to 9: 0, 1 and 2 with the words shared so.
+template <int Whole, class Fold>
 inline void lab_strip(device const bfloat *x, uint input_size, device const uint *strip, uint code, uint u_begin,
                       uint u_end, uint stride, ushort lane, Fold fold) {
+  constexpr int Mode = Whole == 7 ? 0 : Whole == 8 ? 1 : Whole == 9 ? 2 : Whole;
   constexpr ushort kUnit = 64, kColumns = 16, kRows = Mode == 6 ? 8 : 16;
   constexpr auto descriptor = matmul2d_descriptor(kRows, kColumns, kUnit, false, true, false,
                                                   matmul2d_descriptor::mode::multiply_accumulate);
@@ -50,7 +65,12 @@ inline void lab_strip(device const bfloat *x, uint input_size, device const uint
   uint4 seen = 0;
   if (Mode == 5) u_end = u_begin;
   for (uint u = u_begin; u < u_end; u += stride) {
-    const auto unit = reinterpret_cast<device const uint4 *>(strip + ulong(u) * 4 * words);
+    const auto stored = reinterpret_cast<device const uint4 *>(strip + ulong(u) * 4 * words);
+    const auto held = [&]() __attribute__((always_inline)) {
+      if constexpr (Whole >= 7) return LabShared{lane < words ? stored[lane] : uint4(0), 0};
+      else return stored;
+    };
+    const auto unit = held();
     const ushort2 coord = MatmulLaneQuads::at(lane);
     const ushort quad = coord.x / 4;
 #pragma unroll
@@ -210,4 +230,137 @@ kernel void trellis_lab_touch(device const uint4 *x [[buffer(0)]], device uint *
   device const uint4 *p = x + ulong(g) * 4096 + i;
   for (uint k = 0; k < 4096; k += 1024) s ^= p[k] ^ p[k + 256] ^ p[k + 512] ^ p[k + 768];
   if ((s.x ^ s.y ^ s.z ^ s.w) == 0x9E3779B9u) sink[1] = s.x;
+}
+
+// The same read with `Work` steps of arithmetic after it: the same bytes, a longer time.
+#define LAB_SLOW(Name, Work)                                                                                   \
+  kernel void Name(device const uint4 *x [[buffer(0)]], device uint *sink [[buffer(1)]],                       \
+                   uint g [[threadgroup_position_in_grid]], uint i [[thread_index_in_threadgroup]]) {          \
+    uint4 s = 0;                                                                                               \
+    device const uint4 *p = x + ulong(g) * 4096 + i;                                                           \
+    for (uint k = 0; k < 4096; k += 1024) s ^= p[k] ^ p[k + 256] ^ p[k + 512] ^ p[k + 768];                    \
+    for (uint n = 0; n < Work; ++n) s = s * 0x9E3779B1u + (s >> 13);                                           \
+    if ((s.x ^ s.y ^ s.z ^ s.w) == 0x9E3779B9u) sink[1] = s.x;                                                 \
+  }
+LAB_SLOW(trellis_lab_touch_slow, 300)
+LAB_SLOW(trellis_lab_touch_slower, 600)
+
+// A copy of a scratch buffer between two of a cycle's dispatches.
+kernel void lab_copy(device const uint *from [[buffer(0)]], device uint *to [[buffer(1)]], constant uint &n [[buffer(2)]],
+                     uint i [[thread_position_in_grid]]) {
+  if (i < n) to[i] = from[i];
+}
+
+// moe_trellis_pass_m16 with parts of its work taken out (lab_strip's modes), of every tile, the routed experts' alone
+// or the shared expert's alone. Cached, every tile reads the layer-0 shared expert's words, bound at tiles0.
+struct LabPassShared { float sums[GGUF_FRAGMENT_ROWS][2 * TRELLIS_OUTPUT_BLOCK]; };
+struct LabTensor { device const uint *tiles; device const uint *signs; device const float *scales; uint code; };
+inline LabTensor lab_tensor(uint expert, uint z, constant MoeTrellisPassParams &p, device const uint *slots,
+                            constant ulong *chunks, device const uchar *tiles, device const uchar *signs,
+                            device const uchar *scales) {
+  if (expert >= p.experts)
+    return {reinterpret_cast<device const uint *>(tiles), reinterpret_cast<device const uint *>(signs),
+            reinterpret_cast<device const float *>(scales), p.shared_code};
+  const MoeExpertChunk c = moe_expert_chunk(chunks, p.floor_slots, p.chunk_slots, slots[expert], z);
+  const ulong row = ulong(c.local) * p.output_size;
+  return {reinterpret_cast<device const uint *>(c.w0) + row / 16 * (p.input_size / 16) * trellis_words(p.routed_code),
+          reinterpret_cast<device const uint *>(c.w1) + ulong(c.local) * ((p.input_size + p.output_size) / 32),
+          reinterpret_cast<device const float *>(c.meta) + row, p.routed_code};
+}
+#define MOE_LAB_ARGS                                                                                           \
+  device const bfloat *input [[buffer(0)]], device const MoeTileDescriptor *tiles [[buffer(1)]],               \
+      device const uint *tile_count [[buffer(2)]], device const uint *slots [[buffer(3)]],                     \
+      device const float *expert_scales [[buffer(4)]], device const uchar *tiles0 [[buffer(5)]],               \
+      device const uchar *signs0 [[buffer(6)]], device const uchar *scales0 [[buffer(7)]],                     \
+      device const uchar *tiles1 [[buffer(8)]], device const uchar *signs1 [[buffer(9)]],                      \
+      device const uchar *scales1 [[buffer(10)]], device bfloat *output [[buffer(11)]],                        \
+      constant MoeTrellisPassParams &p [[buffer(12)]], constant ulong *chunks [[buffer(13)]],                  \
+      uint2 group [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],                \
+      uint lane [[thread_index_in_simdgroup]]
+template <int Mode, bool Cached, int Who> kernel void moe_lab(MOE_LAB_ARGS) {
+  const uint t = moe_first_tile(tile_count, p.tiles) + group.y;
+  if (t >= moe_end_tile(tile_count, p.tiles)) return;
+  threadgroup LabPassShared shared;
+  const MoeTileDescriptor tile = tiles[t];
+  if (Who == 1 && tile.expert >= p.experts) return;
+  if (Who == 2 && tile.expert < p.experts) return;
+  const uint K = p.input_size, N = p.output_size, blocks = N / TRELLIS_OUTPUT_BLOCK;
+  const uint tensor = group.x / blocks, local0 = group.x % blocks * TRELLIS_OUTPUT_BLOCK, z = p.projection + tensor;
+  const uint stride = (p.projection == 0 ? 2 : 1) * N, rotation_blocks = K / p.block;
+  const LabTensor w = lab_tensor(tile.expert, z, p, slots, chunks, tensor ? tiles1 : tiles0, tensor ? signs1 : signs0,
+                                 tensor ? scales1 : scales0);
+  device const float *sums =
+      reinterpret_cast<device const float *>(reinterpret_cast<device const uchar *>(input) + p.sums_offset);
+  const float scale = moe_expert_scale(expert_scales, tile.expert, p.experts, z);
+  device const uint *words = Cached ? reinterpret_cast<device const uint *>(tiles0) : w.tiles;
+  trellis_codes()(w.code, [&](uint code) {
+    const uint strip_words = K / 16 * trellis_words(code), strip = sg % 8, part = sg / 8, live = tile.rows;
+    const auto strip_of = [&](auto fold) __attribute__((always_inline)) {
+      device const bfloat *x = input + ulong(tile.first_row) * K;
+      device const uint *own = words + ulong(local0 / 16 + strip) * strip_words;
+      constexpr int kPlain = Mode == 7 ? 0 : Mode == 8 ? 1 : Mode == 9 ? 2 : Mode;
+      if (Mode < 7 || trellis_words(code) <= 32) trellis_lab::lab_strip<Mode>(x, K, own, code, part, K / 64, 2, ushort(lane), fold);
+      else trellis_lab::lab_strip<kPlain>(x, K, own, code, part, K / 64, 2, ushort(lane), fold);
+    };
+    strip_of([&](ushort, auto elements) __attribute__((always_inline)) {
+          if (Mode != 4) threadgroup_barrier(mem_flags::mem_threadgroup);
+          elements([&](uint row, uint column, float v) __attribute__((always_inline)) {
+            if (row < live) shared.sums[row][part * TRELLIS_OUTPUT_BLOCK + strip * 16 + column] = v;
+          });
+          if (Mode != 4) threadgroup_barrier(mem_flags::mem_threadgroup);
+          for (uint r = sg; r < live; r += 16) {
+            const uint row = tile.first_row + r;
+            float4 v;
+#pragma unroll
+            for (uint j = 0; j < 4; ++j)
+              v[j] = 0.0f + shared.sums[r][j * 32 + lane] + shared.sums[r][TRELLIS_OUTPUT_BLOCK + j * 32 + lane];
+            v = trellis_output(v, trellis_correction(code, sums + ulong(row) * rotation_blocks, rotation_blocks),
+                               w.scales, w.signs + K / 32, local0, lane) * scale;
+#pragma unroll
+            for (uint j = 0; j < 4; ++j)
+              output[ulong(row) * stride + tensor * N + local0 + j * 32 + lane] = bfloat(v[j]);
+          }
+        });
+  });
+}
+#define MOE_LAB(Name, Mode, Cached, Who)                                                                       \
+  template [[host_name(Name)]] kernel void moe_lab<Mode, Cached, Who>(                                         \
+      device const bfloat *, device const MoeTileDescriptor *, device const uint *, device const uint *,       \
+      device const float *, device const uchar *, device const uchar *, device const uchar *,                  \
+      device const uchar *, device const uchar *, device const uchar *, device bfloat *,                       \
+      constant MoeTrellisPassParams &, constant ulong *, uint2, uint, uint);
+MOE_LAB("moe_lab_0", 0, false, 0)
+MOE_LAB("moe_lab_cached_0", 0, true, 0)
+MOE_LAB("moe_lab_1", 1, false, 0)
+MOE_LAB("moe_lab_cached_1", 1, true, 0)
+MOE_LAB("moe_lab_2", 2, false, 0)
+MOE_LAB("moe_lab_cached_2", 2, true, 0)
+MOE_LAB("moe_lab_3", 3, false, 0)
+MOE_LAB("moe_lab_cached_3", 3, true, 0)
+MOE_LAB("moe_lab_4", 4, false, 0)
+MOE_LAB("moe_lab_cached_4", 4, true, 0)
+MOE_LAB("moe_lab_5", 5, false, 0)
+MOE_LAB("moe_lab_cached_5", 5, true, 0)
+MOE_LAB("moe_lab_6", 6, false, 0)
+MOE_LAB("moe_lab_cached_6", 6, true, 0)
+MOE_LAB("moe_lab_7", 7, false, 0)
+MOE_LAB("moe_lab_cached_7", 7, true, 0)
+MOE_LAB("moe_lab_8", 8, false, 0)
+MOE_LAB("moe_lab_cached_8", 8, true, 0)
+MOE_LAB("moe_lab_9", 9, false, 0)
+MOE_LAB("moe_lab_cached_9", 9, true, 0)
+MOE_LAB("moe_lab_routed", 0, false, 1)
+MOE_LAB("moe_lab_shared", 0, false, 2)
+// The pass's weights read once each, in its own grid: what its tiles' experts hold and nothing else.
+kernel void moe_lab_touch(MOE_LAB_ARGS) {
+  const uint t = moe_first_tile(tile_count, p.tiles) + group.y;
+  if (t >= moe_end_tile(tile_count, p.tiles)) return;
+  const uint K = p.input_size, blocks = p.output_size / TRELLIS_OUTPUT_BLOCK, tensor = group.x / blocks;
+  const LabTensor w = lab_tensor(tiles[t].expert, p.projection + tensor, p, slots, chunks, tensor ? tiles1 : tiles0,
+                                 tensor ? signs1 : signs0, tensor ? scales1 : scales0);
+  const uint n = K / 16 * trellis_words(w.code) * 8 / 4;
+  device const uint4 *x = reinterpret_cast<device const uint4 *>(w.tiles) + ulong(group.x % blocks) * n;
+  uint4 s = 0;
+  for (uint i = sg * 32 + lane; i < n; i += 512) s ^= x[i];
+  if ((s.x ^ s.y ^ s.z ^ s.w) == 0x9E3779B9u) output[0] = bfloat(float(s.x) + float(input[0]) + expert_scales[0]);
 }

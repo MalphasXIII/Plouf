@@ -68,6 +68,8 @@
 
 #include "metal/abi/HyperConnection.h"
 #include "metal/abi/Trellis.h"
+#include "metal/abi/TrellisMoe.h"
+#include "metal/abi/MoE.h"
 #include "benchmarks/ExpertRouting.hpp"
 #include "engine/Types.hpp"
 #include "model/Runtime.hpp"
@@ -435,6 +437,60 @@ private:
   int64_t (*residency_)(CFDictionaryRef, int);
 };
 
+using Sized = std::vector<std::pair<metal::ComputeDispatch, double>>; // each with the bytes it needs
+struct DramLoad { std::string name; Sized dispatches; bool known; };
+// `f` times the bytes of `list`: dispatches left out evenly below 1, others of `pool` read again, half a cycle away,
+// above it.
+Sized scaled(const Sized &list, const Sized &pool, double f) {
+  double got = 0;
+  Sized out;
+  if (f <= 1) {
+    double due = 0;
+    for (const auto &x : list) {
+      due += x.second * f;
+      if (got + x.second / 2 <= due) { out.push_back(x); got += x.second; }
+    }
+    return out;
+  }
+  double due = 0;
+  for (size_t i = 0; i < list.size(); ++i) {
+    out.push_back(list[i]);
+    due += list[i].second * (f - 1);
+    const auto &again = pool[(i + pool.size() / 2) % pool.size()];
+    if (got + again.second / 2 <= due) { out.push_back(again); got += again.second; }
+  }
+  return out;
+}
+// The loads in eighths of a cycle, an eighth every 2 ms, so that all have one rhythm, in rounds of shuffled order; a
+// line a reading: the load, its bytes, the meter and the GPU's busy share.
+void dramRounds(metal::MetalBackend &backend, const std::vector<DramLoad> &loads) {
+  DramMeter meter;
+  uint32_t seed = 12345;
+  for (int round = 0; round < 8; ++round) {
+    std::vector<size_t> order(loads.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    for (size_t i = order.size(); i > 1; --i) { seed = seed * 1664525u + 1013904223u; std::swap(order[i - 1], order[(seed >> 8) % i]); }
+    for (size_t at : order) {
+      const DramLoad &load = loads[at];
+      std::vector<std::vector<metal::ComputeDispatch>> parts(8);
+      double whole = 0, done = 0;
+      for (const auto &x : load.dispatches) whole += x.second;
+      for (const auto &x : load.dispatches) { parts[std::min<size_t>(7, size_t((done + x.second / 2) / whole * 8))].push_back(x.first); done += x.second; }
+      for (int i = 0; i < 16; ++i) (void)backend.submitCommandAsync(parts[i % 8]).wait();
+      CFDictionaryRef from = meter.sample();
+      auto next = std::chrono::steady_clock::now();
+      double busy = 0;
+      for (int i = 0; i < 280; ++i) {
+        busy += backend.submitCommandAsync(parts[i % 8]).wait().gpuSeconds;
+        next += std::chrono::microseconds(2000);
+        while (std::chrono::steady_clock::now() < next) {}
+      }
+      CFDictionaryRef to = meter.sample();
+      std::printf("dramraw %d %s %d %.2f %.4f %.4f\n", round, load.name.c_str(), load.known, whole / 1e6, meter.mean(from, to), busy / 0.56);
+    }
+  }
+}
+
 // PLOUF_TRELLIS_LAB: a captured cycle's oQh projections alone (gguf_matrix_trellis_a_m16), on their own weights, as
 // they are and with parts of their work taken out (kernels/decode/trellis_lab.metal), beside a pure read of the same
 // weights in the same calls. Medians of interleaved rounds, ms a cycle.
@@ -545,36 +601,250 @@ void trellisLab(metal::MetalBackend &backend, const std::vector<metal::CapturedC
     std::printf("trellis: %-46s %6.3f ms, %+6.3f (10th %+.3f, 90th %+.3f)\n", variants[v].first.c_str(), t[t.size() / 2],
                 gain[gain.size() / 2], gain[gain.size() / 10], gain[gain.size() * 9 / 10]);
   }
-  // DRAM: every load in eighths of a cycle, one every 2 ms, so that all have one rhythm; pure reads of 3/4, 1 and 5/4
-  // of the weights place the kernel between known volumes.
   if (!std::getenv("PLOUF_LAB_DRAM")) return;
-  DramMeter meter;
-  List less, more = reads;
-  for (size_t i = 0; i < reads.size(); ++i) if (i % 4 != 3) less.push_back(reads[i]);
-  for (size_t i = 0; i < reads.size(); i += 4) more.push_back(reads[(i + reads.size() / 2) % reads.size()]);
-  const auto volume = [](const List &l) { double b = 0; for (const auto &d : l) b += d.threadgroups.x * 65536.0; return b; };
-  const std::vector<std::tuple<std::string, List, double>> loads{
-      {"pure read, less", less, volume(less)}, {"pure read", reads, volume(reads)}, {"pure read, more", more, volume(more)},
-      {"the kernel", real, 0}, {"loads the words", renamed("trellis_lab_2"), 0}, {"the kernel, in cache", renamed("trellis_lab_cached_0"), 0}};
-  for (int pass = 0; pass < 2; ++pass)
-    for (const auto &[name, list, bytes] : loads) {
-      std::vector<List> parts(8);
-      double weight = 0, whole = 0;
-      const auto cost = [](const metal::ComputeDispatch &d) { double b = 0; for (const auto &x : d.buffers) b = std::max(b, double(x.index < 10 && x.index != 0 ? 1 : 0)); return b + double(d.threadgroups.x * d.threadgroups.y); };
-      for (const auto &d : list) whole += cost(d);
-      for (const auto &d : list) { parts[std::min<size_t>(7, size_t(weight / whole * 8))].push_back(d); weight += cost(d); }
-      CFDictionaryRef from = meter.sample();
-      auto next = std::chrono::steady_clock::now();
-      double busy = 0;
-      for (int i = 0; i < 1000; ++i) {
-        if (!parts[i % 8].empty()) busy += backend.submitCommandAsync(parts[i % 8]).wait().gpuSeconds;
-        next += std::chrono::microseconds(2000);
-        while (std::chrono::steady_clock::now() < next) {}
-      }
-      CFDictionaryRef to = meter.sample();
-      std::printf("dram: %-24s %6.1f MB a cycle known, meter %6.2f GB/s, GPU busy %4.1f %%\n", name.c_str(), bytes / 1e6,
-                  meter.mean(from, to), busy / 2.0 * 100);
+  std::vector<double> volumes;
+  for (const auto &d : reads) volumes.push_back(d.threadgroups.x * 65536.0);
+  Sized known;
+  for (size_t i = 0; i < reads.size(); ++i) known.push_back({reads[i], volumes[i]});
+  std::vector<DramLoad> loads;
+  for (double f : {0.90, 0.94, 0.97, 1.0, 1.03, 1.06, 1.08, 1.10, 1.15}) loads.push_back({"known", scaled(known, known, f), true});
+  for (const char *slow : {"trellis_lab_touch_slow", "trellis_lab_touch_slower"})
+    for (double f : {1.0, 1.08}) {
+      Sized own = scaled(known, known, f);
+      for (auto &x : own) x.first.pipelineName = slow;
+      loads.push_back({slow, own, true});
     }
+  const auto same = [&](const List &list) {
+    Sized own;
+    for (const auto &d : list) {
+      GgufTrellisParams p;
+      std::memcpy(&p, d.bytes.begin()->data, sizeof(p));
+      double bytes = 0;
+      for (int i = 0; i < 3; ++i) bytes += double(p.cols[i]) / 16 * p.input_size / 16 * p.code[i] * 4;
+      own.push_back({d, bytes});
+    }
+    return own;
+  };
+  loads.push_back({"kernel", same(real), false});
+  loads.push_back({"words", same(renamed("trellis_lab_2")), false});
+  dramRounds(backend, loads);
+}
+
+// PLOUF_MOE_LAB: a captured cycle's expert passes (moe_trellis_pass_m16) and their rotations, each on the tiles, routes
+// and rows its own layer had, taken apart as the dense projections are, the gate/up and the down apart.
+void moeLab(metal::MetalBackend &backend, const std::vector<metal::CapturedCommand> &commands) {
+  using List = std::vector<metal::ComputeDispatch>;
+  constexpr uint64_t kArena = 512ull << 20;
+  metal::MetalBuffer arena = backend.allocateBuffer(kArena, metal::BufferStorage::Shared, "moe lab arena");
+  uint64_t used = 0;
+  std::deque<uint32_t> counts;
+  List pending;
+  const auto kept = [&](const metal::MetalBuffer &from, uint64_t most) {
+    const uint64_t bytes = std::min<uint64_t>(from.sizeBytes(), most) / 4 * 4;
+    metal::MetalBuffer to = backend.view(arena, used, bytes);
+    used = (used + bytes + 16383) / 16384 * 16384;
+    if (used > kArena) throw std::runtime_error("the moe lab arena is full");
+    counts.push_back(uint32_t(bytes / 4));
+    metal::ComputeDispatch d;
+    d.pipelineName = "lab_copy";
+    d.buffers.push_back({0, from});
+    d.buffers.push_back({1, to});
+    d.bytes.push_back({2, &counts.back(), 4});
+    d.threadgroups = {(bytes / 4 + 255) / 256, 1, 1};
+    d.threadsPerThreadgroup = {256, 1, 1};
+    pending.push_back(d);
+    return to;
+  };
+  List passes[2], turns[2], routing, combines;
+  std::map<uint32_t, uint64_t> none;
+  for (const auto &command : commands) {
+    for (const auto &d : command.dispatches) {
+      const bool pass = d.pipelineName == "moe_trellis_pass_m16", turn = d.pipelineName.starts_with("moe_trellis_rotate");
+      if (pass || turn) {
+        metal::ComputeDispatch own = d;
+        uint64_t input = 4ull << 20;
+        if (pass) {
+          MoeTrellisPassParams p;
+          std::memcpy(&p, d.bytes.begin()->data, sizeof(p));
+          input = p.sums_offset + uint64_t{p.sums_offset} / (2 * p.input_size) * (p.input_size / p.block) * 4;
+        }
+        for (auto &b : own.buffers) {
+          if (b.index == 0) b.buffer = kept(b.buffer, input);
+          if (b.index == 1) b.buffer = kept(b.buffer, 1 << 16);
+          if (b.index == 2) {
+            b.buffer = kept(b.buffer, 1 << 12);
+            if (pass) own.indirectThreadgroups.buffer = b.buffer;
+          }
+          if (b.index == 3 && turn) b.buffer = kept(b.buffer, 1 << 16);
+        }
+        if (pass) {
+          MoeTrellisPassParams p;
+          std::memcpy(&p, d.bytes.begin()->data, sizeof(p));
+          passes[p.projection == 0 ? 0 : 1].push_back(own);
+        } else {
+          MoeTrellisRotateParams p;
+          std::memcpy(&p, d.bytes.begin()->data, sizeof(p));
+          turns[p.source == MOE_TRELLIS_GATHER ? 0 : 1].push_back(own);
+        }
+      }
+      if (d.pipelineName == "moe_route_select_f32" || d.pipelineName == "moe_group_routes_verified") routing.push_back(d);
+      if (d.pipelineName.starts_with("moe_combine") || d.pipelineName.starts_with("hyper_connection_moe_norm")) combines.push_back(d);
+      pending.push_back(d);
+    }
+  }
+  (void)backend.submitCommandAsync(pending).wait();
+  // What each pass's tiles hold, by layer.
+  double routed[2] = {}, shared[2] = {}, logical[2] = {}, inputs[2] = {};
+  std::vector<double> bytesOf[2];
+  uint64_t tileCount = 0, rowCount = 0;
+  for (int k = 0; k < 2; ++k)
+    for (size_t i = 0; i < passes[k].size(); ++i) {
+      const auto &d = passes[k][i];
+      MoeTrellisPassParams p;
+      std::memcpy(&p, d.bytes.begin()->data, sizeof(p));
+      const MoeTileDescriptor *tiles = nullptr;
+      const uint32_t *count = nullptr;
+      for (const auto &b : d.buffers) {
+        if (b.index == 1) tiles = static_cast<const MoeTileDescriptor *>(b.buffer.contents());
+        if (b.index == 2) count = static_cast<const uint32_t *>(b.buffer.contents());
+      }
+      const double each = double(p.input_size) / 16 * p.output_size / 16 * 4 * (k ? 1 : 2);
+      double all = 0;
+      std::string rows;
+      for (uint32_t t = 0; t < count[0]; ++t) {
+        const bool own = tiles[t].expert < p.experts;
+        const uint32_t code = own ? p.routed_code : p.shared_code;
+        (own ? routed : shared)[k] += each * code;
+        all += each * code;
+        logical[k] += double(p.input_size) * p.output_size * (code <= TrellisT3 ? 2 : code == TrellisT5 ? 3.25 : 3) * (k ? 1 : 2);
+        inputs[k] += double(p.output_size) / 16 * p.input_size * 32 * (k ? 1 : 2);
+        if (!k) { rowCount += tiles[t].rows; ++tileCount; rows += " " + std::to_string(tiles[t].rows); }
+      }
+      bytesOf[k].push_back(all);
+      if (!k)
+        std::printf("moe: layer %2zu K %u N %u routed code %u shared %u, tiles %u, MB %.2f, rows%s\n", i, p.input_size,
+                    p.output_size, p.routed_code, p.shared_code, count[0], all / 1e6, rows.c_str());
+      else
+        std::printf("moe: layer %2zu down K %u N %u routed code %u shared %u, MB %.2f\n", i, p.input_size, p.output_size,
+                    p.routed_code, p.shared_code, all / 1e6);
+    }
+  std::printf("moe: %zu + %zu passes, %llu tiles of %llu rows\n", passes[0].size(), passes[1].size(),
+              (unsigned long long)tileCount, (unsigned long long)rowCount);
+  for (int k = 0; k < 2; ++k)
+    std::printf("moe: %s: routed %.1f MB, shared %.1f MB, words loaded by threads %.1f MB, input rows loaded %.1f MB\n",
+                k ? "down" : "gate/up", routed[k] / 1e6, shared[k] / 1e6, logical[k] / 1e6, inputs[k] / 1e6);
+  const auto renamed = [](List own, const std::string &name) {
+    for (auto &d : own) d.pipelineName = name;
+    return own;
+  };
+  // Parity of the copies, call by call, over the live rows.
+  metal::MetalBuffer seen = backend.allocateBuffer(8 << 20, metal::BufferStorage::Shared, "moe lab output");
+  for (const char *name : {"moe_trellis_pass_m16", "moe_lab_0", "moe_lab_6", "moe_lab_7"}) {
+    uint64_t values = 0, different = 0;
+    for (int k = 0; k < 2; ++k)
+      for (const auto &d : passes[k]) {
+        MoeTrellisPassParams p;
+        std::memcpy(&p, d.bytes.begin()->data, sizeof(p));
+        const uint32_t *count = nullptr;
+        const MoeTileDescriptor *tiles = nullptr;
+        metal::MetalBuffer out;
+        for (const auto &b : d.buffers) {
+          if (b.index == 1) tiles = static_cast<const MoeTileDescriptor *>(b.buffer.contents());
+          if (b.index == 2) count = static_cast<const uint32_t *>(b.buffer.contents());
+          if (b.index == 11) out = b.buffer;
+        }
+        uint32_t live = 0;
+        for (uint32_t t = 0; t < count[0]; ++t) live = std::max(live, tiles[t].first_row + tiles[t].rows);
+        const uint32_t words = live * p.output_size * (k ? 1 : 2) / 2;
+        std::vector<uint32_t> want;
+        for (int pass = 0; pass < 2; ++pass) {
+          metal::ComputeDispatch run = d, copy;
+          if (pass) run.pipelineName = name;
+          copy.pipelineName = "lab_copy";
+          copy.buffers.push_back({0, out});
+          copy.buffers.push_back({1, seen});
+          copy.bytes.push_back({2, &words, 4});
+          copy.threadgroups = {(words + 255) / 256, 1, 1};
+          copy.threadsPerThreadgroup = {256, 1, 1};
+          (void)backend.submitCommandAsync(List{run, copy}).wait();
+          const auto *got = static_cast<const uint32_t *>(seen.contents());
+          if (!pass) want.assign(got, got + words);
+          else for (uint32_t i = 0; i < words; ++i) different += got[i] != want[i];
+        }
+        values += words;
+      }
+    std::printf("moe: %s against the pass: %llu of %llu pairs of values differ\n", name, (unsigned long long)different,
+                (unsigned long long)values);
+  }
+  if (std::getenv("PLOUF_LAB_DRAM")) {
+    Sized known, kernel, words;
+    for (size_t i = 0; i < passes[0].size(); ++i)
+      for (int k = 0; k < 2; ++k) {
+        known.push_back({renamed({passes[k][i]}, "moe_lab_touch")[0], bytesOf[k][i]});
+        kernel.push_back({passes[k][i], bytesOf[k][i]});
+        words.push_back({renamed({passes[k][i]}, "moe_lab_2")[0], bytesOf[k][i]});
+      }
+    std::vector<DramLoad> loads;
+    for (double f : {0.92, 0.96, 1.0, 1.04, 1.08, 1.12}) loads.push_back({"known", scaled(known, known, f), true});
+    loads.push_back({"kernel", kernel, false});
+    loads.push_back({"words", words, false});
+    for (const char *name : {"moe_lab_0", "moe_lab_7"}) {
+      Sized own = kernel;
+      for (auto &x : own) x.first.pipelineName = name;
+      loads.push_back({name, own, false});
+    }
+    dramRounds(backend, loads);
+    return;
+  }
+  std::vector<std::pair<std::string, List>> variants;
+  const char *names[] = {"copy of the pass", "decodes, multiplies nothing", "loads the words, decodes nothing",
+                         "", "no barrier in the fold", "walks no unit (fixed cost)", "multiplies 8 rows, not 16"};
+  for (int k = 0; k < 2; ++k) {
+    const std::string which = k ? "down: " : "gate/up: ";
+    variants.emplace_back(which + "the pass", passes[k]);
+    variants.emplace_back(which + "the pass, again (control)", passes[k]);
+    variants.emplace_back(which + "pure read of its weights", renamed(passes[k], "moe_lab_touch"));
+    for (int m : {0, 1, 2, 4, 5, 6}) variants.emplace_back(which + names[m], renamed(passes[k], "moe_lab_" + std::to_string(m)));
+    for (int m : {0, 1, 2}) variants.emplace_back(which + names[m] + ", in cache", renamed(passes[k], "moe_lab_cached_" + std::to_string(m)));
+    variants.emplace_back(which + "routed experts alone", renamed(passes[k], "moe_lab_routed"));
+    variants.emplace_back(which + "shared expert alone", renamed(passes[k], "moe_lab_shared"));
+    variants.emplace_back(which + "rotation of its rows", turns[k]);
+  }
+  variants.emplace_back("routing and grouping", routing);
+  variants.emplace_back("combine, with the next mix's norm", combines);
+  // PLOUF_MOE_LAB=2: the words loaded once a SIMD group against the pass and its copy, whole and by routed code.
+  if (std::string_view(std::getenv("PLOUF_MOE_LAB")) == "2") {
+    variants.clear();
+    for (uint32_t code : {0u, 24u, 28u, 32u}) {
+      List own;
+      for (size_t i = 0; i < passes[0].size(); ++i)
+        for (int k = 0; k < 2; ++k) {
+          MoeTrellisPassParams p;
+          std::memcpy(&p, passes[k][i].bytes.begin()->data, sizeof(p));
+          if (!code || p.routed_code == code) own.push_back(passes[k][i]);
+        }
+      const std::string which = code ? "routed code " + std::to_string(code) + ": " : "all: ";
+      variants.emplace_back(which + "the pass", own);
+      for (int m : {0, 7, 2, 9, 1, 8}) variants.emplace_back(which + (m >= 7 ? "shared words, mode " : "own words, mode ") + std::to_string(m >= 7 ? m - 7 : m), renamed(own, "moe_lab_" + std::to_string(m)));
+      for (int m : {0, 7, 2, 9, 1, 8}) variants.emplace_back(which + "in cache, " + (m >= 7 ? "shared words, mode " : "own words, mode ") + std::to_string(m >= 7 ? m - 7 : m), renamed(own, "moe_lab_cached_" + std::to_string(m)));
+    }
+  }
+  std::vector<std::vector<double>> times(variants.size());
+  for (uint32_t round = 0; round < 41; ++round)
+    for (size_t k = 0; k < variants.size(); ++k) {
+      const size_t v = round % 2 ? variants.size() - 1 - k : k;
+      times[v].push_back(backend.submitCommandAsync(variants[v].second).wait().gpuSeconds * 1e3);
+    }
+  size_t base = 0;
+  for (size_t v = 0; v < variants.size(); ++v) {
+    if (variants[v].first.ends_with(": the pass")) base = v;
+    std::vector<double> t, gain;
+    for (size_t r = 1; r < times[v].size(); ++r) { t.push_back(times[v][r]); gain.push_back(times[v][r] - times[base][r]); }
+    std::sort(t.begin(), t.end());
+    std::sort(gain.begin(), gain.end());
+    std::printf("moe: %-52s %3zu calls %7.3f ms, %+7.3f (10th %+.3f, 90th %+.3f)\n", variants[v].first.c_str(),
+                variants[v].second.size(), t[t.size() / 2], gain[gain.size() / 2], gain[gain.size() / 10], gain[gain.size() * 9 / 10]);
+  }
 }
 
 // PLOUF_MIX_DUMP=FILE: a captured cycle run again up to each hyper-connection mix, whose rows and weights go to FILE.
@@ -1208,7 +1478,7 @@ int main(int argc, char **argv) {
         return 0;
       }
       // The model's record and its prompts, refused before Metal opens where they do not fit it.
-      // PLOUF_MTP, as plouf serve reads it: of one lane.
+      // PLOUF_MTP, as plouf serve reads it: of one lane, as PLOUF_RECORD is.
       const char *mtpMode = std::getenv("PLOUF_MTP");
       const bool mtp = mtpMode && std::string_view(mtpMode) != "0";
       const model::ModelDescriptor descriptor =
@@ -1223,7 +1493,7 @@ int main(int argc, char **argv) {
       ops::ExecutionPlans operators(backend.capabilities(), int8Activations.value_or(descriptor.activations()));
       // The lanes a start runs that profiles its widths: the default's, or
       // more as --max-concurrent-requests asks.
-      const uint32_t runtimeLanes = mtp ? 1 : std::max(widths, model::ExecutionLimits::defaultLanes);
+      const uint32_t runtimeLanes = mtp || std::getenv("PLOUF_RECORD") ? 1 : std::max(widths, model::ExecutionLimits::defaultLanes);
       // The routed experts and the PLE table as plouf serve's plan holds
       // them, unless --expert-memory or --ple-memory says otherwise.
       tools::planStreamedParts(backend, root, descriptor, operators, format, stateFormat, runtimeLanes, 0, streamed,
@@ -1532,7 +1802,8 @@ int main(int argc, char **argv) {
             captured.push_back(BackendInstrumentation::takeCapturedCommands(backend));
             refill(active);
           }
-          if (std::getenv("PLOUF_TRELLIS_LAB")) trellisLab(backend, captured.front());
+          if (std::getenv("PLOUF_MOE_LAB")) moeLab(backend, captured.front());
+          else if (std::getenv("PLOUF_TRELLIS_LAB")) trellisLab(backend, captured.front());
           else if (const char *path = std::getenv("PLOUF_MIX_DUMP")) mixDump(backend, captured.front(), path);
           else if (std::getenv("PLOUF_HYPER_LAB")) hyperLab(backend, captured.front());
           else
