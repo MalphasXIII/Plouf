@@ -7,6 +7,7 @@
 #include "ops/StopTokens.hpp"
 #include "ops/Weights.hpp"
 
+#include <optional>
 #include <array>
 #include <cstdint>
 #include <span>
@@ -127,6 +128,9 @@ struct DraftLogits final {
   std::array<DraftTokenRun, PLOUF_DRAFT_TOKEN_RUNS> runs{};
   uint32_t count = 0;
   std::array<uint8_t, PLOUF_MAXIMUM_BATCH_WIDTH> places{};
+  // The tokens of a run that starts at the vocabulary's size, in order: u32s.
+  metal::MetalBuffer map;
+  uint32_t mapped = 0;
 
   // Adds the block of the lanes at places 0 to `lanes` - 1, whose rows hold
   // the tokens of `tokens` in order, `stride` floats apart from float `first`
@@ -155,8 +159,43 @@ struct DraftCodebooks final {
 // tests, no row past a stop token of its target's and a greedy lane's of
 // none. A greedy tree of one child a row and no chain is the draft's most
 // likely chain.
+// The MTP layer's word beside one lane's draft (MtpSelectParams), whose logits
+// lie in the row after the lane's positions: the selector's partial buffers
+// hold two lanes' then.
+// The tree the draft alone would have grown, of which nothing is verified: it
+// tells how many rows the cycle verifies.
+struct DraftShadowTree final {
+  metal::MetalBuffer tokens, trees, scores, sizes, draws, next, caps;
+  DraftCalibration calibration{};
+  // The lane's own, which the draft draws at without PLOUF_SHARP.
+  float temperature = 0.0F;
+  // Whether its first position takes the MTP layer's probabilities alone, the
+  // later ones, which the layer does not predict, the draft's.
+  bool layer = false;
+};
+
+struct MtpSelection final {
+  std::optional<DraftShadowTree> shadow;
+  metal::MetalBuffer word;
+  uint32_t way = PLOUF_MTP_MIX;
+  // 1, or 2 with the word after its first, in the next row.
+  uint32_t words = 1;
+  // Fitted on 20 answers of Qwen4-35B-A3B at temperature 1.
+  uint32_t inject = 4, allocate = 0, place = 0;
+  bool selective = false, tempered = false;
+  // Of a sure draft, where they differ.
+  std::optional<uint32_t> injectSure;
+  std::optional<float> outsideSure;
+  bool entropy = false;
+  std::array<float, 4> a{0.337F}, b{0.416F}, outside{-1.826F};
+  float least = 0.05F;
+};
+
 class DraftSelector final {
 public:
+  // The token of the largest of `count` fp32 logits (draft_mtp_word).
+  static void addMtpWord(metal::CommandGraph &graph, metal::MetalBuffer logits, metal::MetalBuffer token,
+                         uint32_t count);
   // Over a target's `vocabulary`, whose sequences `stopTokens` end.
   explicit DraftSelector(uint32_t vocabulary, StopTokens stopTokens = {});
 
@@ -177,13 +216,13 @@ public:
   // (DraftTreeParams; 0: none).
   void add(metal::CommandGraph &graph, const DraftSelectorBuffers &buffers, const DraftCodebooks &codebooks,
            const DraftLogits &logits, std::span<const DraftTreeLane> lanes, uint32_t shards,
-           float softcap = 0.0F) const;
+           float softcap = 0.0F, const MtpSelection *mtp = nullptr) const;
   // After add: the rows of a decode step of `step.lanes` lanes
   // (VerifyRowsParams), the trees' best rows that the step's rows and its
   // lane cap hold, none past an anchor estimated below `floor`, each lane's
   // numbered in preorder, and the step's rows past them of no lane.
   static void addVerifyRows(metal::CommandGraph &graph, const DraftSelectorBuffers &buffers, const StepRows &step,
-                            float floor = 0.0F);
+                            float floor = 0.0F, const DraftShadowTree *shadow = nullptr);
 
 private:
   uint32_t vocabulary_ = 0;

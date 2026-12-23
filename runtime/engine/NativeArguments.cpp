@@ -119,6 +119,8 @@ model::ModelDescriptor inspectModel(const std::filesystem::path &root,
                                     const std::optional<std::filesystem::path> &loopAdapter) {
   try {
     model::ModelDescriptor model = model::inspectModelRoot(root);
+    if (const char *mtp = std::getenv("PLOUF_MTP"); mtp && *mtp && std::string_view(mtp) != "0")
+      model = model::withMtp(std::move(model));
     return loopAdapter ? model::withLoopAdapter(std::move(model), *loopAdapter) : model;
   } catch (const std::exception &error) {
     throw ModelRootError(error.what());

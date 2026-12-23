@@ -256,6 +256,14 @@ Qwen4ExpWeights loadQwen4ExpWeights(metal::MetalBackend &backend, Qwen4ExpLayout
                 file.section(uint64_t{streams} * layout.pleConvolutionTaps * kFloat32Bytes, "ple-convolution");
             layer.ple = std::move(ple);
           }
+          if (index >= layout.mainLayers()) {
+            Qwen4MtpWeights &mtp = result.mtp.emplace();
+            mtp.finalHyper = readHyper(file, format, layout, false, "mtp-final-hyper");
+            mtp.embeddingNorm = format.norm(file, layout.hiddenSize, "mtp-embedding-norm");
+            mtp.hiddenNorm = format.norm(file, streams, "mtp-hidden-norm");
+            mtp.embedding = format.projection(file, layout.hiddenSize, layout.hiddenSize, "mtp-embedding");
+            mtp.hidden = format.projection(file, layout.hiddenSize, layout.hiddenSize, "mtp-hidden");
+          }
           file.finish();
           result.files.push_back(file.record());
         }

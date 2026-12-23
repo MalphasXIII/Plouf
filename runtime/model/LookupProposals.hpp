@@ -63,12 +63,13 @@ public:
   // Another continuation of the match, beside proposals(count): of up to
   // three earlier matches as long, the one that leaves it with the most votes,
   // the latest among equal ones, and the depth it leaves it at. No tokens
-  // where none does within both.
+  // where none does within both. `voted`: beside consensus(count) instead,
+  // of the match and the earlier ones.
   struct Alternative final {
     std::span<const uint32_t> tokens;
     uint32_t fork = 0;
   };
-  [[nodiscard]] Alternative alternative(uint32_t count) const noexcept;
+  [[nodiscard]] Alternative alternative(uint32_t count, bool voted = false) const noexcept;
 
 private:
   // The continuations of the match and of up to three earlier ones as long,

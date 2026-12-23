@@ -1334,7 +1334,7 @@ static void testOneSegmentKeepsVersionOneRecords() {
       file.seal();
     }
     std::vector<std::byte> expected(4096 + 64);
-    std::memcpy(expected.data(), "PLOUFSF", 8);
+    std::memcpy(expected.data(), "SPLASHSF", 8);
     put(expected, 8, uint32_t{1});
     put(expected, 12, uint32_t{sizeof(uint64_t)});
     put(expected, 16, uint64_t{size});
@@ -1374,7 +1374,7 @@ static void testSegmentedRecords() {
     start += bytes;
   }
   std::vector<std::byte> expected(4096 + 64);
-  std::memcpy(expected.data(), "PLOUFSF", 8);
+  std::memcpy(expected.data(), "SPLASHSF", 8);
   put(expected, 8, uint32_t{2});
   put(expected, 12, uint32_t{sizeof(uint64_t)});
   put(expected, 16, uint64_t{size});

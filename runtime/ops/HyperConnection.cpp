@@ -58,6 +58,16 @@ void HyperConnection::addInit(metal::CommandGraph &graph, metal::MetalBuffer emb
             {rows, groups(shape.hidden), 1}, {kThreads, 1, 1});
 }
 
+void HyperConnection::addMtpFuse(metal::CommandGraph &graph, metal::MetalBuffer embedding, metal::MetalBuffer hidden,
+                                 metal::MetalBuffer streams, HyperShape shape, uint32_t rows) {
+  requireShape(shape);
+  requireBytes(embedding, bfloat16Bytes(rows, shape.hidden), "MTP embedding");
+  requireBytes(hidden, bfloat16Bytes(rows, shape.width()), "MTP hidden");
+  requireBytes(streams, streamBytes(shape, rows), "MTP streams");
+  graph.add("hyper_connection_mtp_fuse", {std::move(embedding), std::move(hidden), std::move(streams)},
+            hyperParams(shape, rows), {rows, groups(shape.hidden), 1}, {kThreads, 1, 1});
+}
+
 void HyperConnection::addNorm(metal::CommandGraph &graph, metal::MetalBuffer streams, const NormWeights &norm,
                               metal::MetalBuffer inject, metal::MetalBuffer normalized, metal::MetalBuffer weights,
                               HyperShape shape, uint32_t rows, metal::MetalBuffer branch,

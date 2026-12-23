@@ -854,7 +854,11 @@ int main(int argc, char **argv) {
         return 0;
       }
       // The model's record and its prompts, refused before Metal opens where they do not fit it.
-      const model::ModelDescriptor descriptor = model::inspectModelRoot(root);
+      // PLOUF_MTP, as plouf serve reads it: of one lane.
+      const char *mtpMode = std::getenv("PLOUF_MTP");
+      const bool mtp = mtpMode && std::string_view(mtpMode) != "0";
+      const model::ModelDescriptor descriptor =
+          mtp ? model::withMtp(model::inspectModelRoot(root)) : model::inspectModelRoot(root);
       if (const std::optional<std::string> refusal = model::kvFormatRefusal(descriptor, format))
         throw std::invalid_argument(*refusal);
       std::vector<std::vector<uint32_t>> prompts =
@@ -865,7 +869,7 @@ int main(int argc, char **argv) {
       ops::ExecutionPlans operators(backend.capabilities(), int8Activations.value_or(descriptor.activations()));
       // The lanes a start runs that profiles its widths: the default's, or
       // more as --max-concurrent-requests asks.
-      const uint32_t runtimeLanes = std::max(widths, model::ExecutionLimits::defaultLanes);
+      const uint32_t runtimeLanes = mtp ? 1 : std::max(widths, model::ExecutionLimits::defaultLanes);
       // The routed experts and the PLE table as plouf serve's plan holds
       // them, unless --expert-memory or --ple-memory says otherwise.
       tools::planStreamedParts(backend, root, descriptor, operators, format, stateFormat, runtimeLanes, 0, streamed,

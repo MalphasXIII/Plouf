@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <array>
+#include <optional>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -285,6 +286,14 @@ struct DFlashDraftStep final {
   std::span<const ops::DraftTreeLane> lanes;
   std::array<uint8_t, ExecutionLimits::maximumBatchWidth> order{};
   std::array<uint32_t, kVocabularies> holding{};
+  // The MTP layer's word beside its one lane's proposals: the bf16 row its
+  // logits are the head's of, and how the selector takes it.
+  std::array<metal::MetalBuffer, PLOUF_MTP_WORDS> mtpHidden;
+  // Whether its one lane proposes from the narrower subset and the listed
+  // tokens (DFlashDraft::Listed) in place of a wider vocabulary.
+  bool listed = false;
+  [[nodiscard]] uint32_t mtpRows() const noexcept { return mtpHidden[0] ? mtp.words : 0; }
+  ops::MtpSelection mtp;
 };
 
 // Builds the draft layer graph and its proposal selection
@@ -396,6 +405,19 @@ private:
   // the rows its head stores.
   [[nodiscard]] ops::DraftLogits logits(const DFlashDraftStep &step) const;
   [[nodiscard]] uint64_t logitFloats(const DFlashDraftStep &step, size_t index) const;
+  [[nodiscard]] uint64_t listedFloats(const DFlashDraftStep &step) const;
+
+  // PLOUF_FRENCH: tokens past the narrower subset that a lone lane's text
+  // keeps to, French's, their rows of the head gathered side by side.
+  // 1: once the narrower subset does not hold the text; 2: always.
+  struct Listed final {
+    std::vector<bool> holds;
+    metal::MetalBuffer map;
+    uint32_t count = 0;
+    ops::Projection head;
+    bool always = false;
+  };
+  std::optional<Listed> listed_;
 
   const DFlashDraftWeights &weights_;
   metal::MetalBackend &backend_;

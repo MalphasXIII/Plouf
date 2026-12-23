@@ -16,6 +16,7 @@
 
 #import <Foundation/Foundation.h>
 
+#include <cstdlib>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -1616,8 +1617,13 @@ bool RuntimeResources::closePersistentCache() {
 
 model::RuntimeContext RuntimeResources::modelContext() {
   // A start's measured step costs stay beside the split's calibrations.
+  // PLOUF_COSTS_KEY names them instead, so that the runs of a comparison,
+  // whose builds or models differ, choose their rows by one table.
+  const char *shared = std::getenv("PLOUF_COSTS_KEY");
   const std::string key =
-      model::stepCostsKey(model_, *kvPages_, *stateStorage_, operators_, *backend_, cacheIdentity_.buildId);
+      shared && *shared ? std::string("shared step costs ") + shared + " lanes "
+                        : model::stepCostsKey(model_, *kvPages_, *stateStorage_, operators_, *backend_,
+                                              cacheIdentity_.buildId);
   return {*backend_, model_, *kvPages_, *stateStorage_, operators_, aneFfn_.get(), blockCache_.get(),
           historyStream_.get(), verifyRows_, [key](uint32_t lanes) { return ane::recall(key + std::to_string(lanes)); },
           [key](uint32_t lanes, std::string_view line) { ane::remember(key + std::to_string(lanes), line); },

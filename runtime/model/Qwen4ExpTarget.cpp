@@ -11,6 +11,7 @@
 #include "ops/HyperConnection.hpp"
 #include "ops/Lora.hpp"
 #include "ops/NgramEmbedding.hpp"
+#include "ops/Normalization.hpp"
 #include "ops/PageStorage.hpp"
 #include "ops/RowCopy.hpp"
 
@@ -135,13 +136,15 @@ std::vector<metal::MetalBuffer> Qwen4ExpTarget::addPrefill(metal::CommandGraph &
   std::vector<PrefillStep> steps = prefillSteps<PrefillStep>(graph, chunks, kv, spilled, layers, aneFfn);
   const std::vector<uint32_t> offsets = indexOffsets(kv, geometry_.kvLayout.attentionLayers);
   // The inputs of the chunks' rows are written once, for their first layer.
-  const bool begins = !layers.first;
+  const bool begins = !layers.first, mtp = geometry_.mtpLayers && layers.first == geometry_.mainLayers();
   for (uint32_t index = 0; index < steps.size(); ++index) {
     PrefillStep &step = steps[index];
     planAttention(step);
     step.indexOffsets = offsets;
     step.rangeFirst = layers.first;
     step.rangeEnd = layers.end;
+    step.mtp = chunks[index].mtp;
+    if (mtp != (step.mtp != nullptr)) throw std::invalid_argument("an MTP pass runs the MTP layer alone");
     if (const QwenTargetDecodeBuffers *d = step.decode) {
       // A decode step's inputs are its lanes' (prepareVerifyLane,
       // addVerifyInput): the QSA blocks a lane's rows may complete from its
@@ -157,7 +160,7 @@ std::vector<metal::MetalBuffer> Qwen4ExpTarget::addPrefill(metal::CommandGraph &
       step.indexTables = ops::laneTable({indexTables});
     } else {
       step.scratch = steps_.prefillScratch(index);
-      step.blocks = begins ? steps_.preparePrefill(index, chunks[index]) : steps_.prefillBlocks(index, chunks[index]);
+      step.blocks = begins || (mtp && step.mtp->streams) ? steps_.preparePrefill(index, chunks[index]) : steps_.prefillBlocks(index, chunks[index]);
     }
     step.ffn = {.input = step.buffers.normalized,
                 .residual = step.scratch.zeros,
@@ -183,7 +186,38 @@ std::vector<metal::MetalBuffer> Qwen4ExpTarget::addPrefill(metal::CommandGraph &
     else
       steps.back().readAhead = steps_.readAhead(chunks);
   }
+  if (mtp)
+    for (PrefillStep &step : steps) addMtpBegin(step);
   return addPrefillLayers(std::span(steps), *this, layers);
+}
+
+metal::MetalBuffer Qwen4ExpTarget::prefillStreams(uint32_t chunk) const { return steps_.prefillScratch(chunk).streams; }
+metal::MetalBuffer Qwen4ExpTarget::verifyStreams() const {
+  return steps_.verifyScratch(geometry_.stepStorageRows()).streams;
+}
+
+void Qwen4ExpTarget::addMtpBegin(PrefillStep &step) const {
+  const Qwen4MtpWeights &mtp = weights_.mtp.value();
+  const QwenTargetPrefillBuffers &b = step.buffers;
+  const Qwen4Scratch &h = step.scratch;
+  const ops::Linear &linear = this->linear(step);
+  const uint32_t rows = step.rows, width = geometry_.hiddenSize, streams = geometry_.hyperConnections;
+  ops::Embedding::add(step.graph, step.mtp->tokens, weights_.tokenEmbedding, h.branch, rows);
+  ops::Normalization::addRms(step.graph, h.branch, mtp.embeddingNorm, b.normalized, width, rows);
+  linear.addProjection(step.graph, b.normalized, mtp.embedding, h.branch, rows, b.linearScratch);
+  ops::HyperConnection::addNorm(step.graph, step.mtp->streams ? step.mtp->streams : h.streams, mtp.hiddenNorm, {},
+                                h.normalized, {}, hyperShape(geometry_), rows);
+  // One matrix projects each stream: its rows are the streams', within a
+  // chunk's rows a pass.
+  constexpr uint32_t kPassRows = 256;
+  for (uint32_t row = 0; row < rows * streams; row += kPassRows) {
+    const uint32_t count = std::min(kPassRows, rows * streams - row);
+    // A projection's rows end with a whole tile, past the last pass's own.
+    const uint32_t held = std::max(count, std::min<uint32_t>(kPassRows, ExecutionLimits::prefillTokenBudget * streams - row));
+    linear.addProjection(step.graph, rowsOf<uint16_t>(h.normalized, row, held, width), mtp.hidden,
+                         rowsOf<uint16_t>(h.gate, row, held, width), count, b.linearScratch);
+  }
+  ops::HyperConnection::addMtpFuse(step.graph, h.branch, h.gate, h.streams, hyperShape(geometry_), rows);
 }
 
 ops::PreparedInput Qwen4ExpTarget::addMix(PrefillStep &step, const Qwen4HyperWeights &hyper,
@@ -414,7 +448,12 @@ void Qwen4ExpTarget::addPrefillExperts(PrefillStep &step, uint32_t index) const 
 // A decode step's head reads every row of the final mix, which writes them
 // as the head reads them (ops::Linear::headInput).
 metal::MetalBuffer Qwen4ExpTarget::addPrefillEnd(PrefillStep &step) const {
-  const bool combines = defersCombine(step, geometry_.layers - 1);
+  if (step.mtp) {
+    if (step.mtp->predicts)
+      addMix(step, weights_.mtp->finalHyper, step.buffers.hidden[1], defersCombine(step, geometry_.layers - 1));
+    return step.buffers.hidden[1];
+  }
+  const bool combines = defersCombine(step, geometry_.mainLayers() - 1);
   if (const QwenTargetDecodeBuffers *d = step.decode) {
     const ops::Linear &linear = this->linear(step);
     addHead(step.graph, linear, d->finalHidden, d->logits, step.rows, step.buffers.linearScratch,
@@ -701,6 +740,11 @@ void includeFamilyProjections(QwenTargetGeometry &geometry, const Qwen4ExpWeight
     }
   }
   hyper(weights.finalHyper);
+  if (weights.mtp) {
+    hyper(weights.mtp->finalHyper);
+    geometry.include(weights.mtp->embedding);
+    geometry.include(weights.mtp->hidden);
+  }
 }
 
 std::unique_ptr<QwenTarget> makeQwenTarget(const Qwen4ExpWeights &weights, const QwenTargetGeometry &geometry,

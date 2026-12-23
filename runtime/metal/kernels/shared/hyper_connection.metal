@@ -393,6 +393,21 @@ kernel void hyper_connection_init(device const bfloat *embedding [[buffer(0)]],
   for (uint s = 0; s < p.streams; ++s) x[s * p.hidden] = e;
 }
 
+// An MTP layer's streams: each the row's projected embedding plus its own
+// projected stream of the target's.
+kernel void hyper_connection_mtp_fuse(device const bfloat *embedding [[buffer(0)]],
+                                      device const bfloat *hidden [[buffer(1)]],
+                                      device float *streams [[buffer(2)]],
+                                      constant HyperConnectionParams &p [[buffer(3)]],
+                                      uint2 group [[threadgroup_position_in_grid]],
+                                      uint tid [[thread_index_in_threadgroup]]) {
+  const uint row = group.x, d = group.y * kRowThreads + tid;
+  if (row >= p.rows || d >= p.hidden) return;
+  const float e = float(embedding[ulong(row) * p.hidden + d]);
+  const ulong at = ulong(row) * p.streams * p.hidden + d;
+  for (uint s = 0; s < p.streams; ++s) streams[at + s * p.hidden] = e + float(hidden[at + s * p.hidden]);
+}
+
 // The mean of each row's streams (bf16), at column p.column of row p.row + r
 // of a destination of p.stride values: Qwen3.8-Flash-Next's capture of a
 // layer's output, which its DFlash2 draft reads (DFlashDraftLayout's

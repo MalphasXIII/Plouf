@@ -455,7 +455,7 @@ struct Runtime::Impl {
     // the match's length and the chain's tokens, none without.
     uint32_t lookupLength = 0;
     std::vector<uint32_t> lookupChain;
-    // Its second one, which leaves it at secondFork (PLOUF_MULTI=2).
+    // Its second one, which leaves it at secondFork (PLOUF_MULTI=2 or 3).
     std::vector<uint32_t> secondChain;
     uint32_t secondFork = 0;
     // The estimates of the rows draft steps made or joined past its anchor
@@ -818,6 +818,65 @@ struct Runtime::Impl {
     bool derived = false;
   };
   std::optional<DraftAhead> draftAhead;
+  // PLOUF_MTP: the target's MTP layer beside the draft of its one lane. It
+  // reads each position's last streams (`backlog`, from position `begin`, as
+  // the host copies them of each cycle's retained rows) and next token, so
+  // that its last row proposes the token after the anchor; its K/V lie in the
+  // lane's pages as its last attention layer's, over what the cycles' commits
+  // leave there, and its own QSA keys pending in `auxiliary`.
+  struct Mtp final {
+    static constexpr uint32_t kRows = 512;
+    uint32_t mode = 0;
+    ops::MtpSelection selection;
+    MetalBuffer backlog, partialIds, partialValues;
+    std::vector<MetalBuffer> tokens, laneRows;
+    std::array<MetalBuffer, 2> auxiliary;
+    // Of the pass after its first word: the pending keys no later pass reads,
+    // that word and its logits, and the draft's final rows with its words'.
+    MetalBuffer spareAuxiliary, word, logits, finalHidden;
+    uint32_t auxiliaryAt = 0;
+    uint64_t request = 0, begin = 0;
+    uint32_t count = 0;
+    // The prompt's last row, whose next token its completion selects.
+    std::optional<std::pair<uint32_t, uint32_t>> promptRow;
+    // Of modes 4 and 5: the tokens each of the last cycles retained, under
+    // whose mean of `sleeps` the layer wakes.
+    std::array<uint32_t, 4> retained{};
+    uint32_t cycles = 0;
+    bool awake = true;
+    float sleeps = 2.0F;
+    uint64_t runs = 0, seen = 0, wakes = 0;
+    // PLOUF_MTP_WIDTH=draft: the rows the draft's own tree is worth, those the
+    // mixed one would have taken, those verified, and the cycles past the first.
+    float floor = 0.0F;
+    uint32_t planned = 0;
+    uint64_t widths = 0, ownRows = 0, mixedRows = 0, verifiedRows = 0, excess = 0;
+
+    [[nodiscard]] uint64_t end() const noexcept { return begin + count; }
+    void restart(uint64_t id, uint64_t position) {
+      request = id, begin = position, count = 0, cycles = 0;
+      awake = mode != 4 && mode != 5;
+    }
+    void observe(uint32_t tokens) {
+      ++seen;
+      if (mode != 4 && mode != 5) return;
+      retained[cycles++ % retained.size()] = tokens;
+      if (cycles < retained.size()) return;
+      const float mean = float(std::accumulate(retained.begin(), retained.end(), 0U)) / float(retained.size());
+      const bool next = awake ? mean < sleeps + 0.75F : mean < sleeps;
+      wakes += next && !awake;
+      awake = next;
+    }
+  };
+  std::optional<Mtp> mtp;
+  bool mtpRan = false, shadowRan = false;
+  // PLOUF_ROWS: a free cycle's rows, whatever its estimates; PLOUF_MOST_ROWS:
+  // at most those.
+  uint32_t fixedRows = 0, mostRows = 0;
+  // PLOUF_SHARP: a sampled lane's draft draws its children from q^sharp, which
+  // its verify rows' rejection sampling tests, so that the text's law stays
+  // the target's. The target's top-p and top-k cut a tail the draft's q keeps.
+  float sharp = 1.0F;
   // Whether a decode cycle runs its draft layers and writes their inputs
   // itself, or continues the last cycle's tail, which ran them and wrote
   // what they read (continuesDraftAhead).
@@ -892,6 +951,97 @@ struct Runtime::Impl {
       decodeArena->writeConstants();
       targetModel->writeScratchConstants();
     });
+    if (const char *value = std::getenv("PLOUF_SHARP"))
+      if (const float power = std::strtof(value, nullptr); power >= 0.25F && power <= 8.0F) sharp = power;
+    if (const char *value = std::getenv("PLOUF_ROWS")) fixedRows = std::strtoul(value, nullptr, 10);
+    if (const char *value = std::getenv("PLOUF_MOST_ROWS")) mostRows = std::strtoul(value, nullptr, 10);
+    if (geometry.target.mtpLayers) {
+      if (geometry.target.lanes != 1) throw std::invalid_argument("PLOUF_MTP serves one request at a time");
+      Mtp &m = mtp.emplace();
+      m.mode = static_cast<uint32_t>(std::strtoul(std::getenv("PLOUF_MTP"), nullptr, 10));
+      if (const char *value = std::getenv("PLOUF_MTP_SLEEP")) m.sleeps = std::strtof(value, nullptr);
+      m.selection.way = m.mode == 1 ? PLOUF_MTP_WORD : m.mode == 2 || m.mode == 3 ? PLOUF_MTP_AGREE : PLOUF_MTP_MIX;
+      // 8: weights after the two entropies and their divergence; 12: after
+      // each one's own certainty alone; 10 and 11: rows shared out by the
+      // two's agreement, as fitted and by hand; 20 + n: n words injected; 13: fewer of a sure draft; 14 to 16: its
+      // first word one of the anchor's children, beside the draft's own draws,
+      // beside the mix's, and verified whatever its estimate; 17: 15
+      // where the layer alone is sure, or both of different words.
+      if (m.mode == 8) {
+        m.selection.entropy = true;
+        m.selection.a = {0.396F, -0.019F, -0.077F, 0.188F};
+        m.selection.b = {0.314F, -0.009F, 0.089F, 0.179F};
+        m.selection.outside = {-3.214F, 0.669F, 0.173F, 0.238F};
+      } else if (m.mode == 12) {
+        m.selection.a = {0.0F, 0.450F};
+        m.selection.b = {0.0F, 0.0F, 0.500F};
+        m.selection.outside = {-1.512F};
+      } else if (m.mode == 10 || m.mode == 11) {
+        m.selection.allocate = m.mode - 9;
+      } else if (m.mode == 13) {
+        m.selection.injectSure = 1;
+        m.selection.outsideSure = -1.178F;
+      } else if (m.mode == 14) {
+        m.selection.way = PLOUF_MTP_OWN;
+        m.selection.inject = 1;
+        m.selection.a = {0.343F}, m.selection.b = {0.396F}, m.selection.outside = {-1.178F};
+        m.selection.place = 1;
+      } else if (m.mode >= 15 && m.mode <= 17) {
+        m.selection.inject = 2;
+        m.selection.a = {0.338F}, m.selection.b = {0.408F}, m.selection.outside = {-1.573F};
+        m.selection.place = m.mode == 16 ? 2 : 1;
+        m.selection.selective = m.mode == 17;
+      } else if (m.mode >= 20 && m.mode <= 20 + PLOUF_MTP_INJECTED) {
+        m.selection.inject = m.mode - 20;
+        const auto fitted = [&](float a, float b, float outside) {
+          m.selection.a = {a}, m.selection.b = {b}, m.selection.outside = {outside};
+        };
+        if (m.selection.inject == 0) fitted(0.344F, 0.393F, 0.0F);
+        if (m.selection.inject == 1) fitted(0.343F, 0.396F, -1.178F);
+        if (m.selection.inject == 2) fitted(0.338F, 0.408F, -1.573F);
+        if (m.selection.inject == 8) fitted(0.332F, 0.422F, -2.092F);
+      }
+      if (m.mode == 30) {
+        // Both alike, whose draws the acceptance itself chose the power of.
+        m.selection.inject = 2;
+        m.selection.a = {0.75F / sharp}, m.selection.b = {0.75F / sharp}, m.selection.outside = {-3.6F / sharp};
+      }
+      m.selection.tempered = sharp != 1.0F && m.selection.way == PLOUF_MTP_MIX;
+      m.selection.words = m.mode == 3 || m.mode == 7 ? 2 : 1;
+      const auto shared = [&](uint64_t bytes, std::string_view label) {
+        MetalBuffer buffer = backend.allocateBuffer(bytes, BufferStorage::Shared, label);
+        std::memset(buffer.contents(), 0, bytes);
+        return buffer;
+      };
+      m.backlog = shared(uint64_t{Mtp::kRows + kDecodeRows} * geometry.target.streamWidth() * sizeof(float), "mtp-streams");
+      const auto selector = ops::DraftSelector::workspace(2 * kDraftProposalTokens);
+      m.partialIds = shared(selector.partialIdsBytes, "mtp-partial-ids");
+      m.partialValues = shared(selector.partialValuesBytes, "mtp-partial-values");
+      m.selection.word = shared(PLOUF_MTP_WORDS * sizeof(PloufMtpWord), "mtp-word");
+      if (const char *width = std::getenv("PLOUF_MTP_WIDTH"); width && (std::string_view(width) == "draft" || std::string_view(width) == "mtp")) {
+        constexpr uint64_t rows = PLOUF_TARGET_VERIFY_ROWS;
+        m.selection.shadow = ops::DraftShadowTree{
+            shared(rows * sizeof(uint32_t), "shadow-tokens"), shared(rows * sizeof(ops::TreeRow), "shadow-tree"),
+            shared(rows * 2 * sizeof(float), "shadow-scores"), shared(sizeof(uint32_t), "shadow-size"),
+            shared(rows * PLOUF_TREE_CHILDREN, "shadow-draws"),
+            shared(rows * PLOUF_DRAFT_CANDIDATES * sizeof(float), "shadow-next"),
+            shared(rows * sizeof(float), "shadow-caps"), {}, 0.0F, std::string_view(width) == "mtp"};
+      }
+      if (m.selection.words == 2) {
+        m.spareAuxiliary = shared(states.layout().target.auxiliaryBytes, "mtp-spare-keys");
+        m.word = shared(sizeof(uint32_t), "mtp-first-word");
+        // A head's rows end with a whole tile.
+        m.logits = shared(uint64_t{kTileRows} * geometry.target.vocabularySize * sizeof(float), "mtp-logits");
+        m.finalHidden = shared(uint64_t{2 * kTileRows} * geometry.target.hiddenSize * sizeof(uint16_t), "mtp-final-rows");
+      }
+      // A chunk's each, and the pass's after the first word.
+      for (uint32_t chunk = 0; chunk <= geometry.prefillChunks; ++chunk) {
+        m.tokens.push_back(shared(bytesFor<uint32_t>(kPrefillRows), "mtp-tokens"));
+        m.laneRows.push_back(shared(sizeof(PloufLaneRows) * kLaneCount, "mtp-lane-rows"));
+      }
+      for (MetalBuffer &buffer : m.auxiliary)
+        buffer = shared(states.layout().target.auxiliaryBytes, "mtp-pending-keys");
+    }
     constexpr uint64_t tableBytes = uint64_t{kMaximumPageTableEntries} * sizeof(PloufKvPage);
     for (uint32_t lane = 0; lane < geometry.target.lanes; ++lane) {
       const MetalBuffer tables = decodeArena->get(lane, DecodeTensor::PageTable);
@@ -937,8 +1087,9 @@ struct Runtime::Impl {
     prefillClasses = operators.prefillRowClasses(moe, geometry.target.hyperConnected());
     if (const char *flag = std::getenv("PLOUF_MULTI"))
     {
-      counters.plouf.multi = std::string_view(flag) == "1";
-      counters.plouf.second = std::string_view(flag) == "2";
+      const std::string_view way = flag;
+      counters.plouf.multi = way == "1" || way == "3";
+      counters.plouf.second = way == "2" || way == "3";
     }
     if (const char *flag = std::getenv("PLOUF_STATS"))
       counters.plouf.enabled = geometry.target.lanes == 1 && std::string_view(flag) == "1";
@@ -956,6 +1107,7 @@ struct Runtime::Impl {
       verifyBudget.emplace();
       if (const char *flag = std::getenv("PLOUF_SCORES"); flag && std::string_view(flag) == "1")
         verifyBudget->learnCaps();
+      verifyBudget->sharpen(sharp);
       if (model.expertStore()) {
         costLine.emplace(geometry.target.lanes, pricedClasses);
       } else {
@@ -2286,7 +2438,7 @@ struct Runtime::Impl {
     graph.prepareAlternates();
     SpilledKvReads reads;
     static_cast<void>(targetModel->addPrefill(graph, std::span(&chunk, 1), kvPages, reads,
-                                              {0, geometry.target.layers}, nullptr));
+                                              {0, geometry.target.mainLayers()}, nullptr));
     backend.preparePipelines(graph.dispatches());
   }
 
@@ -2523,7 +2675,7 @@ struct Runtime::Impl {
   std::vector<PrefillOutput> encodePrefillGraph(CommandGraph &graph, CommandGraph &encodes,
                                                 std::span<const ModelBatchItem> items, std::span<Request *> entries,
                                                 SpilledKvReads &reads, QwenPrefillLayers layers) {
-    const bool begins = !layers.first, ends = layers.end == geometry.target.layers;
+    const bool begins = !layers.first, ends = layers.end == geometry.target.mainLayers();
     const std::vector<PrefillChunk> chunks = preparePrefill(items, entries, begins);
     const uint32_t lanes = static_cast<uint32_t>(items.size());
     // Each lane's parts, (chunk, sequence) in order.
@@ -2660,6 +2812,7 @@ struct Runtime::Impl {
       }
     }
     if (selectionCount) encodeInitialSelections(graph, std::span(selections).first(selectionCount), lanes);
+    if (mtp && ends) encodeMtpPrompt(graph, *entries[0], modelChunks);
     return outputs;
   }
 
@@ -2905,6 +3058,155 @@ struct Runtime::Impl {
     std::fill_n(contents<float>(d(DecodeTensor::DraftTreeCaps), "caps"), size, 1.0F);
   }
 
+  // The MTP layer's rows of a prompt chunk's: every row whose next token the
+  // request holds, over the streams the chunk's last own layer left; the
+  // prompt's last row goes to the backlog once the command completed
+  // (keepPromptStreams).
+  void encodeMtpPrompt(CommandGraph &graph, const Request &entry, std::span<const QwenTargetPrefillChunk> chunks) {
+    Mtp &m = *mtp;
+    m.promptRow.reset();
+    for (uint32_t c = 0; c < chunks.size(); ++c) {
+      if (chunks[c].sequences.size() != 1) throw std::logic_error("an MTP prompt chunk holds one sequence");
+      QwenTargetPrefillSequence sequence = chunks[c].sequences.front();
+      const uint64_t first = sequence.chunk.committed_tokens;
+      if (!first) {
+        m.restart(entry.id, 0);
+        std::memset(m.auxiliary[m.auxiliaryAt].contents(), 0, m.auxiliary[m.auxiliaryAt].sizeBytes());
+      } else if (m.request != entry.id || m.end() != first) {
+        m.restart(entry.id, first);
+      }
+      uint32_t rows = sequence.rows;
+      if (first + rows >= entry.tokens.size()) {
+        --rows;
+        m.promptRow = {c, rows};
+      }
+      m.begin = first + rows;
+      if (!rows) continue;
+      auto *tokens = contents<uint32_t>(m.tokens[c], "MTP tokens");
+      for (uint32_t row = 0; row < rows; ++row) tokens[row] = entry.tokens[first + row + 1];
+      encodeMtpRows(graph, chunks[c].buffers, sequence, rows, c, {});
+    }
+  }
+
+  // One pass of `rows` rows of the MTP layer, whose tokens m.tokens[c] holds.
+  void encodeMtpRows(CommandGraph &graph, QwenTargetPrefillBuffers buffers, QwenTargetPrefillSequence sequence,
+                     uint32_t rows, uint32_t c, MetalBuffer streams) {
+    Mtp &m = *mtp;
+    sequence.rowBegin = 0;
+    sequence.rows = rows;
+    sequence.tokens = sequence.tokens.first(rows);
+    sequence.chunk = ops::PagedAttention::chunkParams(sequence.chunk.committed_tokens, rows,
+                                                      (rows + kTileRows - 1) / kTileRows * kTileRows,
+                                                      sequence.chunk.page_table_entries);
+    sequence.captureCount = 0;
+    sequence.stateCaptures = {};
+    sequence.endCodes = {};
+    sequence.imageRows = {};
+    const bool after = c == geometry.prefillChunks;
+    sequence.auxiliaryIn = m.auxiliary[m.auxiliaryAt];
+    sequence.auxiliaryOut = after ? m.spareAuxiliary : m.auxiliary[m.auxiliaryAt ^= 1];
+    *contents<PloufLaneRows>(m.laneRows[c], "MTP lane rows") = {0, rows};
+    buffers.laneRows = m.laneRows[c];
+    const QwenTargetMtpChunk mtpChunk{.tokens = after ? m.word : m.tokens[c], .streams = streams, .predicts = bool(streams)};
+    const QwenTargetPrefillChunk chunk{buffers, std::span(&sequence, 1), rows, nullptr, &mtpChunk};
+    SpilledKvReads reads;
+    const uint32_t main = geometry.target.mainLayers();
+    static_cast<void>(targetModel->addPrefill(graph, std::span(&chunk, 1), kvPages, reads, {main, main + 1}, nullptr));
+  }
+
+  void keepStreams(const MetalBuffer &streams, uint32_t row) {
+    Mtp &m = *mtp;
+    const uint64_t bytes = uint64_t{geometry.target.streamWidth()} * sizeof(float);
+    std::memcpy(static_cast<std::byte *>(m.backlog.contents()) + m.count++ * bytes,
+                static_cast<const std::byte *>(streams.contents()) + row * bytes, bytes);
+  }
+
+  void keepPromptStreams() {
+    if (!mtp || !mtp->promptRow) return;
+    const auto [chunk, row] = *std::exchange(mtp->promptRow, std::nullopt);
+    keepStreams(targetModel->prefillStreams(chunk), row);
+  }
+
+  // A committed cycle's retained rows, in the order of their positions.
+  void keepCycleStreams(const Request &entry, uint64_t position, const ops::LaneRows &rows, uint32_t retained) {
+    if (!mtp) return;
+    Mtp &m = *mtp;
+    if (m.request != entry.id || m.end() != position) m.restart(entry.id, position);
+    if (m.count + kDecodeRows > Mtp::kRows) m.begin = position, m.count = 0;
+    m.observe(static_cast<uint32_t>(std::popcount(retained)));
+    const MetalBuffer streams = targetModel->verifyStreams();
+    for (uint32_t bits = retained; bits; bits &= bits - 1)
+      keepStreams(streams, rows.first + static_cast<uint32_t>(std::countr_zero(bits)));
+    if (m.seen % 512 == 0)
+      logLine("MTP ran in ", m.runs, " of ", m.seen, " cycles, woke ", m.wakes, " times");
+  }
+
+  // The MTP layer over the positions the cycle's lane gained since it last
+  // ran, up to its anchor's; the row its word's logits are of, none where the
+  // layer sleeps or its rows do not follow the lane's.
+  std::array<MetalBuffer, PLOUF_MTP_WORDS> encodeMtpWord(CommandGraph &graph, const Request &entry,
+                                                         const ModelBatchItem &item) {
+    if (!mtp || entry.constraint != ConstraintMode::None) return {};
+    Mtp &m = *mtp;
+    const uint64_t position = item.logicalPosition;
+    if (m.request != entry.id || !m.count || m.end() != position || entry.tokens.size() != position) return {};
+    if (!m.awake && !(m.mode == 5 && m.count >= 16)) return {};
+    const uint32_t rows = m.count;
+    QwenTargetPrefillBuffers buffers = prefillBuffers(*prefillArena, 0);
+    auto *tokens = contents<uint32_t>(m.tokens[0], "MTP tokens");
+    auto *positions = contents<uint32_t>(prefillArena->get(PrefillTensor::TargetPositions, 0), "MTP positions");
+    for (uint32_t row = 0; row < rows; ++row) {
+      const uint64_t at = m.begin + row;
+      tokens[row] = at + 1 < position ? entry.tokens[at + 1] : *entry.pendingToken;
+      const std::array<uint32_t, 3> rotary = ropePosition(entry, at);
+      std::ranges::copy(rotary, positions + uint64_t{row} * 3);
+    }
+    const auto prefill = [&](PrefillTensor tensor) { return prefillArena->get(tensor, 0); };
+    const bool second = m.selection.words == 2 && position + 1 < geometry.target.contextTokens();
+    if (second) std::ranges::copy(ropePosition(entry, position), positions + uint64_t{rows} * 3);
+    addRopeTables(graph, prefill(PrefillTensor::TargetPositions), rows + second, prefill(PrefillTensor::DraftPositions), 0,
+                  buffers.ropeCos, buffers.ropeSin, prefill(PrefillTensor::DraftRopeCos),
+                  prefill(PrefillTensor::DraftRopeSin));
+    const LaneTables tables = laneTables(entry.stateLane);
+    const GdnParityBuffers &in = states.current(entry.stateLane), &out = states.next(entry.stateLane);
+    QwenTargetPrefillSequence sequence{.rows = rows,
+                                             .tokens = std::span(entry.tokens).subspan(m.begin, rows),
+                                             .request = targetRequest(entry),
+                                             .chunk = chunkParams(m.begin, rows, item.pageTable),
+                                             .pageTables = tables.pages,
+                                             .indexTable = tables.index,
+                                             .convolutionIn = in.convolutionLayers,
+                                             .convolutionOut = out.convolutionLayers,
+                                             .recurrentIn = in.recurrentLayers,
+                                             .recurrentOut = out.recurrentLayers};
+    encodeMtpRows(graph, buffers, sequence, rows, 0, m.backlog);
+    m.begin = position;
+    m.count = 0;
+    // Mode 9 keeps the layer's context and takes none of its words: a check.
+    if (!m.awake || m.mode == 9) return {};
+    ++m.runs;
+    const uint64_t row = uint64_t{geometry.target.hiddenSize} * sizeof(uint16_t);
+    const MetalBuffer first = backend.view(buffers.hidden[1], (rows - 1) * row, row);
+    if (m.selection.words == 1) return {first};
+    // The first word through the head alone, then the layer after it, at the
+    // anchor's position, whose keys and values the verify writes over.
+    ops::RowCopy::add(graph, first, {0, geometry.target.hiddenSize, 0}, m.finalHidden,
+                      {kDraftProposalTokens, geometry.target.hiddenSize, 0}, 1, geometry.target.hiddenSize);
+    ops::RowCopy::add(graph, first, {0, geometry.target.hiddenSize, 0}, m.finalHidden,
+                      {0, geometry.target.hiddenSize, 0}, 1, geometry.target.hiddenSize);
+    targetModel->addHeadBatch(graph, m.finalHidden, {}, m.logits, 1, buffers.linearScratch);
+    ops::DraftSelector::addMtpWord(graph, m.logits, m.word, geometry.target.vocabularySize);
+    const uint64_t streamRow = uint64_t{geometry.target.streamWidth()} * sizeof(float),
+                   ropeRow = uint64_t{geometry.target.rotaryPairs} * sizeof(float);
+    buffers.ropeCos = backend.view(buffers.ropeCos, rows * ropeRow, kTileRows * ropeRow);
+    buffers.ropeSin = backend.view(buffers.ropeSin, rows * ropeRow, kTileRows * ropeRow);
+    sequence.tokens = std::span(&*entry.pendingToken, 1);
+    sequence.chunk = chunkParams(position, 1, item.pageTable);
+    encodeMtpRows(graph, buffers, sequence, 1, geometry.prefillChunks,
+                  backend.view(targetModel->prefillStreams(0), (rows - 1) * streamRow, streamRow));
+    return {backend.view(m.finalHidden, kDraftProposalTokens * row, row), backend.view(buffers.hidden[1], 0, row)};
+  }
+
   // The draft step of a decode cycle: its inputs and its layers, over the
   // cache lengths it writes for their attention, unless they ran ahead in
   // the last cycle's tail (encodeDraftAhead), then its head and its
@@ -2914,7 +3216,8 @@ struct Runtime::Impl {
                              std::span<const uint64_t> logicalPositions,
                              std::span<const uint32_t> depths,
                              std::span<const LaneProposals> proposals,
-                             const ops::StepRows &step, float floor, DraftLayers layers) {
+                             const ops::StepRows &step, float floor, DraftLayers layers,
+                             const ModelBatchItem *item = nullptr) {
     if (entries.empty() || entries.size() > kLaneCount ||
         entries.size() != logicalPositions.size() ||
         entries.size() != depths.size() || entries.size() != proposals.size()) {
@@ -2942,7 +3245,9 @@ struct Runtime::Impl {
       // whose tokens the target selects (proposeForcedChain); a constrained
       // lane's grammar finds each row's mask along the row's path
       // (ConstrainedDecodeTicket).
-      tree.children = proposals[lane].forced ? 0 : PLOUF_TREE_CHILDREN;
+      static const uint32_t most = std::getenv("PLOUF_CHILDREN") ? std::strtoul(std::getenv("PLOUF_CHILDREN"), nullptr, 10)
+                                                                  : PLOUF_TREE_CHILDREN;
+      tree.children = proposals[lane].forced ? 0 : std::min(most, PLOUF_TREE_CHILDREN);
       grammarOnly = grammarOnly && proposals[lane].forced && entry.constraint == ConstraintMode::TokenMask;
       tree.chain = std::min(proposals[lane].chain, tree.depth);
       entry.lookupChain.resize(std::min<size_t>(entry.lookupChain.size(), tree.chain));
@@ -2958,7 +3263,7 @@ struct Runtime::Impl {
           verifyBudget ? verifyBudget->acceptance(policy.samples()) : VerifyBudget::kPrior;
       tree.calibration = {acceptance.slope, acceptance.intercepts, acceptance.capSlope};
       if (policy.samples()) {
-        tree.temperature = policy.temperature;
+        tree.temperature = policy.temperature / sharp;
         tree.noise = entry.cycleNoise;
       }
 #ifdef PLOUF_RUNTIME_INSTRUMENTATION
@@ -2969,7 +3274,7 @@ struct Runtime::Impl {
       }
 #endif
     }
-    const ops::DraftSelectorBuffers selection{
+    ops::DraftSelectorBuffers selection{
         d(DecodeTensor::Logits),          d(DecodeTensor::TopPartialIds),   d(DecodeTensor::TopPartialValues),
         d(DecodeTensor::Candidates),      d(DecodeTensor::Unary),           d(DecodeTensor::SelectorHidden),
         d(DecodeTensor::ChainTokens),     d(DecodeTensor::ChainRates),      d(DecodeTensor::DraftTreeTokens),
@@ -2980,13 +3285,15 @@ struct Runtime::Impl {
     // Only skip a whole batch of forced grammar lanes. An ordinary or
     // mixed batch keeps its draft, including its probabilities and draws.
     if (grammarOnly) {
+      shadowRan = false;
       if (layers == DraftLayers::Run)
         encodeDraftPositions(graph, lanes);
       for (uint32_t lane = 0; lane < lanes; ++lane)
         writeForcedTree(lane, trees[lane]);
     } else {
+      shadowRan = false;
       const DFlashDecodeBuffers buffers = draftDecodeBuffers(entries);
-      const DFlashDraftStep draft = draftModel.step(std::span(cacheLengths).first(lanes),
+      DFlashDraftStep draft = draftModel.step(std::span(cacheLengths).first(lanes),
                                                     std::span(tokens).first(lanes), std::span(trees).first(lanes));
       if (layers == DraftLayers::Run) {
         encodeDraftInputs(graph, lanes);
@@ -2995,10 +3302,26 @@ struct Runtime::Impl {
                                           operators.draftAttention(geometry.draft.attentionShape(), lanes));
         draftModel.addLayers(graph, buffers, lanes, lengths);
       }
-      draftModel.addHead(graph, buffers, draft);
+      DFlashDecodeBuffers headBuffers = buffers;
+      if (item && lanes == 1 && (draft.mtpHidden = encodeMtpWord(graph, *entries[0], *item))[0]) {
+        draft.mtp = mtp->selection;
+        if (mtp->finalHidden) headBuffers.finalHidden = mtp->finalHidden;
+        selection.partialIds = mtp->partialIds;
+        selection.partialValues = mtp->partialValues;
+      }
+      mtpRan = bool(draft.mtpHidden[0]);
+      shadowRan = mtpRan && mtp->selection.shadow;
+      if (shadowRan) {
+        const VerifyBudget::Acceptance &own =
+            samplingEnabled(*entries[0]) ? VerifyBudget::kSampledPrior : VerifyBudget::kPrior;
+        draft.mtp.shadow->calibration = {own.slope, own.intercepts, own.capSlope};
+        draft.mtp.shadow->temperature = trees[0].temperature * sharp;
+        mtp->floor = floor, mtp->planned = step.rows;
+      }
+      draftModel.addHead(graph, headBuffers, draft);
       draftModel.addSelection(graph, selection, draft);
     }
-    ops::DraftSelector::addVerifyRows(graph, selection, step, floor);
+    ops::DraftSelector::addVerifyRows(graph, selection, step, floor, shadowRan ? &*mtp->selection.shadow : nullptr);
   }
 
   // A decode cycle's tail (MetalBackend::submitCommandPartsAsync): the draft
@@ -3167,7 +3490,7 @@ struct Runtime::Impl {
     // A copy: its index grows when the cycle's selections commit.
     entry.lookupChain.assign(chain.begin(), chain.end());
     if (counters.plouf.second)
-      proposeSecond(entry, index.alternative(count), tokens, proposals.chances);
+      proposeSecond(entry, index.alternative(count, counters.plouf.multi), tokens, proposals.chances);
     return proposals;
   }
 
@@ -3221,13 +3544,20 @@ struct Runtime::Impl {
   void keepChances(Request &entry, uint32_t lane, bool forced) const {
     if (forced)
       return;
-    const uint32_t size =
-        std::min(*contents<uint32_t>(decodeArena->get(lane, DecodeTensor::DraftTreeSizes), "draft tree size"),
-                 ExecutionLimits::targetVerifyRows);
+    // The next cycle's plan follows the tree that sized this one.
+    const ops::DraftShadowTree *own = shadowRan ? &*mtp->selection.shadow : nullptr;
+    const auto of = [&](DecodeTensor tensor, MetalBuffer ops::DraftShadowTree::*shadow) {
+      return own ? own->*shadow : decodeArena->get(lane, tensor);
+    };
+    const uint32_t size = std::min(
+        *contents<uint32_t>(of(DecodeTensor::DraftTreeSizes, &ops::DraftShadowTree::sizes), "draft tree size"),
+        ExecutionLimits::targetVerifyRows);
     const uint32_t *tokens =
-        contents<uint32_t>(decodeArena->get(lane, DecodeTensor::DraftTreeTokens), "draft tree tokens");
-    const ops::TreeRow *tree = contents<ops::TreeRow>(decodeArena->get(lane, DecodeTensor::DraftTrees), "draft trees");
-    const float *scores = contents<float>(decodeArena->get(lane, DecodeTensor::DraftTreeScores), "draft tree scores");
+        contents<uint32_t>(of(DecodeTensor::DraftTreeTokens, &ops::DraftShadowTree::tokens), "draft tree tokens");
+    const ops::TreeRow *tree =
+        contents<ops::TreeRow>(of(DecodeTensor::DraftTrees, &ops::DraftShadowTree::trees), "draft trees");
+    const float *scores =
+        contents<float>(of(DecodeTensor::DraftTreeScores, &ops::DraftShadowTree::scores), "draft tree scores");
     const auto drafted = [&](uint32_t row) { return scores[2 * row] >= 0.0F && scores[2 * row] <= 1.0F; };
     bool anchorDrafted = false;
     for (uint32_t row = 1; row < size; ++row)
@@ -3318,6 +3648,12 @@ struct Runtime::Impl {
         if (low > 0.0 && high > low && rows > 1) {
           choice.step = StepCosts::forced(1, rows, std::nullopt);
           choice.floor = static_cast<float>(rowPrice.floor((high - low) / (kPrunedRows - 2)));
+          if (fixedRows) {
+            choice.step = StepCosts::forced(1, std::min(holds[0], fixedRows), std::nullopt);
+            choice.floor = 0.0F;
+          } else if (mostRows) {
+            choice.step = StepCosts::forced(1, std::min(rows, mostRows), std::nullopt);
+          }
         }
       }
       return choice;
@@ -3376,7 +3712,7 @@ struct Runtime::Impl {
     decode.logits = decodeArena->all(DecodeTensor::Logits);
     const QwenTargetPrefillChunk chunk{buffers, sequences, step.rows, &decode};
     static_cast<void>(
-        targetModel->addPrefill(graph, std::span(&chunk, 1), kvPages, reads, {0, geometry.target.layers}, nullptr));
+        targetModel->addPrefill(graph, std::span(&chunk, 1), kvPages, reads, {0, geometry.target.mainLayers()}, nullptr));
   }
 
   void encodeTargetVerifyBatchPolicy(CommandGraph &graph,
@@ -3663,6 +3999,15 @@ struct Runtime::Impl {
                                 uint64_t{kDraftProposalTokens} * PLOUF_DRAFT_CANDIDATES), same);
     CycleRecord::list(out, "chain", entry.lookupChain, same);
     out << ",\"chosen\":" << record->chosen();
+    if (mtpRan) {
+      const auto &word = *contents<PloufMtpWord>(mtp->selection.word, "MTP word");
+      CycleRecord::list(out, "mtp", std::span(word.ids), same);
+      CycleRecord::list(out, "mtp_logp", std::span(word.log_probability), number);
+      out << ",\"mtp_added\":" << word.count;
+      CycleRecord::list(out, "mtp_in", std::span(word.injected).first(word.count), same);
+      CycleRecord::list(out, "mtp_out", std::span(word.replaced).first(word.count), same);
+      if (mtp->selection.words == 2) CycleRecord::list(out, "mtp2", std::span((&word)[1].ids), same);
+    }
     CycleRecord::list(out, "chances", record->chances(), number);
     out << ",\"tree\":[";
     for (uint32_t row = 0; row < size; ++row) {
@@ -3847,6 +4192,7 @@ struct Runtime::Impl {
                               nextLength, items[lane].logicalPosition,
                               nextLength, false, capturesInDecode()));
       entry.generatedTokens += laneResult.retained;
+      keepCycleStreams(entry, items[lane].logicalPosition, laneResult.rows, laneResult.retainedRows);
       commitSelected(entry, {targetTokens, laneResult.retained});
       // The mask row after the path of its deepest retained row.
       keepGrammarChain(entry, static_cast<uint32_t>(std::bit_width(laneResult.retainedRows)),
@@ -3902,6 +4248,25 @@ struct Runtime::Impl {
     }
 #endif
     counters.totalDecodeWallSeconds += timing.wallSeconds;
+    if (shadowRan && commits && items.size() == 1) {
+      const auto worth = [&](const MetalBuffer &scores, const MetalBuffer &sizes) {
+        const float *score = contents<float>(scores, "scores");
+        uint32_t rows = 1;
+        for (uint32_t row = 1; row < *contents<uint32_t>(sizes, "size"); ++row)
+          rows += score[2 * row + 1] >= mtp->floor;
+        return std::min(rows, mtp->planned);
+      };
+      const ops::DraftShadowTree &shadow = *mtp->selection.shadow;
+      const uint32_t own = worth(shadow.scores, shadow.sizes), verified = lanes[0].rows.rows;
+      mtp->ownRows += own, mtp->verifiedRows += verified, mtp->excess += verified > own;
+      mtp->mixedRows += worth(decodeArena->get(0, DecodeTensor::DraftTreeScores),
+                              decodeArena->get(0, DecodeTensor::DraftTreeSizes));
+      if (++mtp->widths % 256 == 0) {
+        const double cycles = double(mtp->widths);
+        logLine("Draft's own width: ", mtp->ownRows / cycles, " rows, mixed tree's ", mtp->mixedRows / cycles,
+                ", verified ", mtp->verifiedRows / cycles, ", past it in ", mtp->excess, " of ", mtp->widths, " cycles");
+      }
+    }
     if (prune && commits && !forcedStep) {
       rowPrice.observe(lanes[0].rows.rows, lanes[0].retained, timing.wallSeconds * 1000.0);
       if (stepCosts && rowPrice.cycles() && rowPrice.cycles() % 1024 == 0) {
@@ -4380,7 +4745,7 @@ Runtime::prefillAsync(const BatchPlan &plan,
     throw std::invalid_argument("Qwen prefill cannot resume a mask plan");
   }
   const QwenPrefillLayers layers = impl_->passLayers(plan);
-  const bool begins = !layers.first, ends = layers.end == impl_->geometry.target.layers;
+  const bool begins = !layers.first, ends = layers.end == impl_->geometry.target.mainLayers();
 
   std::vector<Impl::Request *> entries(items.size());
   // Each request's draws before the chunk, which a rerun of it restores.
@@ -4516,6 +4881,7 @@ Runtime::prefillAsync(const BatchPlan &plan,
         }
       }
       impl->states.swapParity(entry.stateLane);
+      impl->keepPromptStreams();
       entry.draftRebuild.reset();
       QwenLogicalLengths lengths = impl->states.metadata(entry.stateLane).lengths;
       lengths.targetTokens = nextLength;
@@ -4796,7 +5162,7 @@ Runtime::decodeAsync(const BatchPlan &plan,
 #endif
   {
     impl_->encodeDraftBatchGraph(draft, entries, {logicalPositions.data(), width}, {depths.data(), width},
-                                 proposals, step, choice.floor, layers);
+                                 proposals, step, choice.floor, layers, &items[0]);
     impl_->recordGraph(Impl::GraphSite::DecodeDraft, draft);
   }
   std::shared_ptr<SpilledKvReads> reads = impl_->decodeReads(items);

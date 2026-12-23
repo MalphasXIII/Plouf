@@ -573,8 +573,9 @@ void testPersistentCacheNamespace() {
   }
   // The cache's format 3, whose keys went through the reference
   // implementation's RoPE frequencies, renamed every family's caches once:
-  // the same build names the same one again, and never format 2's.
-  require(name == "0b4ff9eaa3b883eed2a98ac9a4fc5b93" && name != "88a6a28cadb13dc02b99998aa48baa72" &&
+  // the same build names the same one again, and never format 2's or
+  // Splash's.
+  require(name == "d63c23406bb7c9b84c73bb8ed392a7f2" && name != "0b4ff9eaa3b883eed2a98ac9a4fc5b93" && name != "88a6a28cadb13dc02b99998aa48baa72" &&
               persistentCacheNamespace(identity('a', "build", kv::Format::Int8), model.stateLayout) == name &&
               persistentCacheNamespace(identity('a', "build", kv::Format::Int8), bfloatStates) == name,
           "a dense layout's cache namespace is not the one its codes name under the reference's RoPE");

@@ -389,11 +389,23 @@ struct QwenTargetDecodeBuffers final {
 // (ops::StepRows::laneCap), which the step's layout places
 // (QwenTargetPrefillBuffers::laneRows: the draft's selector writes it on the
 // device), its `rows` the step's.
+// What a chunk of a target's MTP layer's rows reads beside a chunk's own: row
+// r's next token, and the streams the target's last layer left at row r, or
+// where none is given those its scratch still holds; and whether its last
+// row predicts (MTP), whose final mix goes into hidden[1], and its inputs
+// were not prepared by the chunk's own layers.
+struct QwenTargetMtpChunk final {
+  metal::MetalBuffer tokens;
+  metal::MetalBuffer streams;
+  bool predicts = false;
+};
+
 struct QwenTargetPrefillChunk final {
   QwenTargetPrefillBuffers buffers;
   std::span<const QwenTargetPrefillSequence> sequences;
   uint32_t rows = 0;
   const QwenTargetDecodeBuffers *decode = nullptr;
+  const QwenTargetMtpChunk *mtp = nullptr;
 };
 
 // The layers [first, end) of a prefill command one of its passes runs
@@ -591,6 +603,11 @@ public:
   // draft went to the GPU: waking the readers before, on the engine thread,
   // delays the draft's part.
   virtual void startVerifyReads();
+  // The fp32 residual streams its last own layer left of prompt chunk
+  // `chunk`, or of a decode step's rows, which its MTP layer reads; empty for
+  // a target without one.
+  [[nodiscard]] virtual metal::MetalBuffer prefillStreams(uint32_t) const { return {}; }
+  [[nodiscard]] virtual metal::MetalBuffer verifyStreams() const { return {}; }
   // The head over `rows` rows of the last layer's output: one sweep of the
   // vocabulary projection, over the rows of the first tokens after prompts
   // (Runtime's initial selections), not a decode step's, whose forward ends
@@ -796,10 +813,10 @@ protected:
       }
     }
     std::vector<metal::MetalBuffer> outputs;
-    if (range.end != geometry_.layers) return outputs;
+    if (range.end != geometry_.layers && range.end != geometry_.mainLayers()) return outputs;
     outputs.reserve(steps.size());
     for (Step &step : steps) {
-      requireLayerPartition(step.gdnLayer, step.attentionLayer);
+      requireLayerPartition(step.gdnLayer, step.attentionLayer + (geometry_.layers - range.end));
       outputs.push_back(layers.addPrefillEnd(step));
     }
     return outputs;

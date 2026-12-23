@@ -34,10 +34,10 @@ OPTIONS = (
         "PLOUF_MULTI",
         "Repeated text",
         "What to propose when the last words were already written before: "
-        "what followed the latest time, what followed most often, or two "
-        "different continuations at once.",
-        "0",
-        (("0", "Latest"), ("1", "Vote"), ("2", "Two continuations")),
+        "what followed the latest time, what followed most often, two "
+        "different continuations at once, or the most frequent and another.",
+        "1",
+        (("0", "Latest"), ("1", "Vote"), ("2", "Two continuations"), ("3", "Vote and another")),
     ),
     Option(
         "concurrent",
@@ -78,7 +78,7 @@ OPTIONS = (
         "Decides how many proposed words to check from more of the latest "
         "cycles, so that one lucky cycle moves it less. The number is the "
         "latest cycle's weight.",
-        "100",
+        "20",
         (("100", "Off"), ("50", "50 %"), ("30", "30 %"), ("20", "20 %")),
     ),
     Option(
@@ -95,7 +95,7 @@ OPTIONS = (
         "Finer proposal scores",
         "Scores a second or third choice of word by what the ones before it "
         "left. Above temperature 0 only.",
-        "0",
+        "1",
     ),
     Option(
         "calibration",

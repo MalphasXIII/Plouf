@@ -181,8 +181,8 @@ struct RuntimeGeometry final {
 // the pairs of a full chunk at the end of the native window.
 [[nodiscard]] inline CommandLimits commandLimits(const RuntimeGeometry &geometry, uint32_t aneFfnRows) noexcept {
   return {.commandRows = geometry.prefillChunks * geometry.prefillChunkRows,
-          .layers = geometry.target.layers,
-          .maximumPasses = aneFfnRows ? 1u : geometry.target.layers,
+          .layers = geometry.target.mainLayers(),
+          .maximumPasses = aneFfnRows ? 1u : geometry.target.mainLayers(),
           .minimumUnitRows = aneFfnRows ? aneFfnRows : 1u,
           .lanesPastChunk = 1,
           .lanes = geometry.target.lanes,
@@ -222,9 +222,9 @@ struct RuntimeGeometry final {
 [[nodiscard]] inline CommandWork prefillCommandWork(const QwenTargetGeometry &target,
                                                     std::span<const PrefillLane> lanes, uint32_t first,
                                                     uint32_t passesLeft) noexcept {
-  const LayerRange run = passLayers(first, passesLeft, target.layers);
+  const LayerRange run = passLayers(first, passesLeft, target.mainLayers());
   CommandWork work;
-  for (uint32_t layer = 0, attention = 0; layer < target.layers; ++layer) {
+  for (uint32_t layer = 0, attention = 0; layer < target.mainLayers(); ++layer) {
     if (!target.isFullAttentionLayer(layer))
       continue;
     const AttentionReach reach = attentionReach(target, attention++);

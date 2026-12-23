@@ -159,6 +159,9 @@ inspectModelRoot(const std::filesystem::path &root);
 // rows of each layer it reads, and a source identity of the adapter's files
 // too. std::invalid_argument for a target other than a Qwen4 one, or a
 // manifest whose loop or steps Plouf does not run.
+// The model with its Qwen4 checkpoint's MTP layer after its target's own
+// (PLOUF_MTP). std::invalid_argument for a target that has none.
+[[nodiscard]] ModelDescriptor withMtp(ModelDescriptor model);
 [[nodiscard]] ModelDescriptor withLoopAdapter(ModelDescriptor model, const std::filesystem::path &adapter);
 
 // What a family's layout gives the options a start takes, which the

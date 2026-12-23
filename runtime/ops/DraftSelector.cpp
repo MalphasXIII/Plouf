@@ -79,7 +79,8 @@ uint32_t DraftSelector::shards(uint32_t lanes, uint32_t cores, uint32_t threadgr
 
 void DraftSelector::add(metal::CommandGraph &graph, const DraftSelectorBuffers &buffers,
                         const DraftCodebooks &codebooks, const DraftLogits &logits,
-                        std::span<const DraftTreeLane> lanes, uint32_t shards, float softcap) const {
+                        std::span<const DraftTreeLane> lanes, uint32_t shards, float softcap,
+                        const MtpSelection *mtp) const {
   if (lanes.empty() || lanes.size() > PLOUF_MAXIMUM_BATCH_WIDTH)
     throw std::invalid_argument("invalid draft selector batch");
   if (shards < 2 || shards > kMostShards || (shards & (shards - 1)))
@@ -87,30 +88,35 @@ void DraftSelector::add(metal::CommandGraph &graph, const DraftSelectorBuffers &
   if (!(softcap >= 0.0F && std::isfinite(softcap)))
     throw std::invalid_argument("invalid draft selector softcap");
   const uint32_t count = static_cast<uint32_t>(lanes.size());
+  if (mtp && (count != 1 || softcap != 0.0F)) throw std::invalid_argument("an MTP word joins one lane's draft");
+  // The word takes a second lane's first row.
+  const uint32_t places = mtp ? 2 : count;
   const uint64_t proposalRows = uint64_t{count} * kPositions;
   const std::span<const DraftTokenRun> runs = std::span(logits.runs).first(logits.count);
-  if (runs.empty() || runs.front().lanes != count)
+  if (runs.empty() || runs.front().lanes != places)
     throw std::invalid_argument("a draft's first logits hold every lane");
   uint64_t logitFloats = 0;
   for (size_t run = 0; run < runs.size(); ++run) {
     const DraftTokenRun &r = runs[run];
-    if (uint64_t{r.token} + r.tokens > vocabulary_)
+    if (uint64_t{r.token} + r.tokens > vocabulary_ && (r.token != vocabulary_ || r.tokens > logits.mapped))
       throw std::invalid_argument("a draft's tokens lie in its vocabulary");
     if (r.stride < r.tokens)
       throw std::invalid_argument("a draft's logits rows hold its tokens' columns");
     if (!r.lanes || (run && r.lanes > runs[run - 1].lanes))
       throw std::invalid_argument("a draft's later logits hold no more lanes");
-    logitFloats = std::max(logitFloats, r.logits + (uint64_t{r.lanes} * kPositions - 1) * r.stride + r.tokens);
+    logitFloats = std::max(logitFloats, r.logits + (mtp ? uint64_t{kPositions} + mtp->words - 1 : uint64_t{r.lanes} * kPositions - 1) * r.stride + r.tokens);
   }
   SelectorBatchParams params{};
-  params.lanes = count;
+  params.lanes = places;
+  if (mtp) params.place[1] = 1;
   params.vocabulary = vocabulary_;
   params.shards = shards;
   params.runs = logits.count;
   std::ranges::copy(runs, params.run);
   std::bitset<PLOUF_MAXIMUM_BATCH_WIDTH> taken;
   DraftTreeParams tree{};
-  tree.lanes = count;
+  tree.lanes = places;
+  tree.mtp = mtp ? mtp->tempered ? 2 : 1 : 0;
   tree.softcap = softcap;
   std::ranges::copy(stopTokens_.ids, tree.stop_tokens);
   for (uint32_t lane = 0; lane < count; ++lane) {
@@ -144,12 +150,13 @@ void DraftSelector::add(metal::CommandGraph &graph, const DraftSelectorBuffers &
   }
   // A lane's proposal positions each take a row of the logits and the selector
   // hidden rows; its tree takes a verify block's rows.
-  const DraftSelectorWorkspace workspace = DraftSelector::workspace(count * kPositions);
+  const DraftSelectorWorkspace workspace = DraftSelector::workspace(count * kPositions),
+                               partial = DraftSelector::workspace(places * kPositions);
   const uint64_t codebook = uint64_t{vocabulary_} * PLOUF_DRAFT_SELECTOR_RANK * 2;
   const uint64_t treeRows = uint64_t{count} * PLOUF_TARGET_VERIFY_ROWS;
   requireBytes(buffers.logits, logitFloats * sizeof(float), "draft logits");
-  requireBytes(buffers.partialIds, workspace.partialIdsBytes, "draft selector partial id");
-  requireBytes(buffers.partialValues, workspace.partialValuesBytes, "draft selector partial value");
+  requireBytes(buffers.partialIds, partial.partialIdsBytes, "draft selector partial id");
+  requireBytes(buffers.partialValues, partial.partialValuesBytes, "draft selector partial value");
   requireBytes(buffers.candidates, workspace.candidatesBytes, "draft candidate");
   requireBytes(buffers.unary, workspace.unaryBytes, "draft candidate score");
   requireBytes(buffers.selectorHidden, proposalRows * PLOUF_DRAFT_SELECTOR_RANK * 2, "draft selector hidden");
@@ -168,14 +175,76 @@ void DraftSelector::add(metal::CommandGraph &graph, const DraftSelectorBuffers &
   requireBytes(buffers.treeNext, treeRows * PLOUF_DRAFT_CANDIDATES * sizeof(float), "draft tree next");
   requireBytes(buffers.treeCaps, treeRows * sizeof(float), "draft tree cap");
   graph.add("draft_select_top16_sharded",
-            {buffers.logits, buffers.partialIds, buffers.partialValues},
-            params, {uint64_t{count} * kPositions * shards, 1, 1});
+            {buffers.logits, buffers.partialIds, buffers.partialValues, logits.mapped ? logits.map : buffers.logits},
+            params, {(uint64_t{count} * kPositions + (mtp ? mtp->words : 0)) * shards, 1, 1});
+  MtpSelectParams word{.shards = shards,
+                             .words = mtp ? mtp->words : 0,
+                             .position = 0,
+                             .table = places * kPositions * kMostShards * PLOUF_DRAFT_CANDIDATES,
+                             .way = mtp ? mtp->way : 0,
+                             .inject = mtp ? mtp->way == PLOUF_MTP_WORD ? 1 : mtp->inject : 0,
+                             .inject_sure = mtp ? mtp->way == PLOUF_MTP_WORD ? 1 : mtp->injectSure.value_or(mtp->inject) : 0,
+                             .outside_sure = mtp ? mtp->outsideSure.value_or(mtp->outside[0]) : 0.0F,
+                             .place = mtp ? mtp->place : 0,
+                             .selective = mtp && mtp->selective,
+                             .allocate = mtp ? mtp->allocate : 0,
+                             .entropy = mtp && mtp->entropy,
+                             .a = {},
+                             .b = {},
+                             .outside = {},
+                             .least = mtp ? mtp->least : 0.0F};
+  if (mtp) {
+    std::ranges::copy(mtp->a, word.a);
+    std::ranges::copy(mtp->b, word.b);
+    std::ranges::copy(mtp->outside, word.outside);
+  }
+  const auto edges = [&] {
+    graph.add("draft_select_edges",
+              {buffers.partialIds, buffers.partialValues, buffers.candidates, buffers.unary, buffers.selectorHidden,
+               codebooks.predecessor, codebooks.successor},
+              params, {uint64_t{count} * kPositions, 1, 1}, {kEdgeThreads, 1, 1});
+  };
+  const auto growShadow = [&](uint32_t mixed) {
+    const DraftShadowTree &shadow = *mtp->shadow;
+    DraftTreeParams own = tree;
+    own.mtp = mixed;
+    own.temperature[0] = shadow.temperature;
+    own.slope[0] = shadow.calibration.slope;
+    if (lanes[0].temperature > 0.0F) own.cap_slope = shadow.calibration.capSlope;
+    std::ranges::copy(shadow.calibration.intercepts, own.intercept[0]);
+    graph.add("draft_select_tree",
+              {buffers.candidates, buffers.unary, buffers.partialValues, buffers.chainTokens, buffers.chainRates,
+               shadow.tokens, shadow.trees, shadow.scores, shadow.sizes, shadow.draws, shadow.next, shadow.caps},
+              own, {count, 1, 1}, {kPositions * PLOUF_DRAFT_CANDIDATES, 1, 1});
+  };
+  if (mtp && mtp->shadow && !mtp->shadow->layer) {
+    edges();
+    growShadow(0);
+  }
+  for (uint32_t position = 0; mtp && position < mtp->words; ++position) {
+    word.position = position;
+    graph.add("draft_mtp_inject", {buffers.partialIds, buffers.partialValues, mtp->word}, word, {1, 1, 1}, {32, 1, 1});
+  }
+  if (mtp && mtp->shadow && mtp->shadow->layer) {
+    edges();
+    MtpSelectParams alone = word;
+    std::ranges::fill(alone.a, 0.0F);
+    std::ranges::fill(alone.b, 0.0F);
+    std::ranges::fill(alone.outside, 0.0F);
+    alone.b[0] = 1.0F;
+    graph.add("draft_mtp_mix", {buffers.candidates, buffers.unary, buffers.partialValues, mtp->word}, alone, {1, 1, 1},
+              {32, 1, 1});
+    growShadow(2);
+  }
   graph.add("draft_select_edges",
             {buffers.partialIds, buffers.partialValues, buffers.candidates,
              buffers.unary, buffers.selectorHidden, codebooks.predecessor,
              codebooks.successor},
             params, {uint64_t{count} * kPositions, 1, 1},
             {kEdgeThreads, 1, 1});
+  if (mtp)
+    graph.add("draft_mtp_mix", {buffers.candidates, buffers.unary, buffers.partialValues, mtp->word}, word, {1, 1, 1},
+              {32, 1, 1});
   // A group's threads take the lattice's rows, one a position and
   // predecessor, before its first thread grows the tree.
   graph.add("draft_select_tree",
@@ -185,12 +254,20 @@ void DraftSelector::add(metal::CommandGraph &graph, const DraftSelectorBuffers &
             tree, {count, 1, 1}, {kPositions * PLOUF_DRAFT_CANDIDATES, 1, 1});
 }
 
+void DraftSelector::addMtpWord(metal::CommandGraph &graph, metal::MetalBuffer logits, metal::MetalBuffer token,
+                               uint32_t count) {
+  requireBytes(logits, uint64_t{count} * sizeof(float), "MTP logits");
+  requireBytes(token, sizeof(uint32_t), "MTP token");
+  graph.add("draft_mtp_word", {std::move(logits), std::move(token)}, count, {1, 1, 1}, {256, 1, 1});
+}
+
 void DraftSelector::addVerifyRows(metal::CommandGraph &graph, const DraftSelectorBuffers &buffers,
-                                  const StepRows &step, float floor) {
+                                  const StepRows &step, float floor, const DraftShadowTree *shadow) {
   requireStepRows(step);
   if (!(floor >= 0.0F && std::isfinite(floor)))
     throw std::invalid_argument("invalid verify rows floor");
-  const VerifyRowsParams params{.lanes = step.lanes, .rows = step.rows, .lane_cap = step.laneCap, .floor = floor};
+  const VerifyRowsParams params{.lanes = step.lanes, .rows = step.rows, .lane_cap = step.laneCap, .floor = floor,
+                                .shadow = shadow ? 1U : 0U};
   // It reads each lane's tree and writes the step's rows, in a thread a row
   // of the lanes' trees.
   const uint64_t treeRows = uint64_t{step.lanes} * PLOUF_TARGET_VERIFY_ROWS;
@@ -204,7 +281,8 @@ void DraftSelector::addVerifyRows(metal::CommandGraph &graph, const DraftSelecto
   requireBytes(buffers.verifySources, uint64_t{step.rows} * sizeof(uint32_t), "verify source");
   graph.add("draft_verify_rows",
             {buffers.treeTokens, buffers.trees, buffers.treeScores, buffers.treeSizes, buffers.inputTokens,
-             buffers.treeRows, buffers.laneRows, buffers.verifySources},
+             buffers.treeRows, buffers.laneRows, buffers.verifySources,
+             shadow ? shadow->scores : buffers.treeScores, shadow ? shadow->sizes : buffers.treeSizes},
             params, {1, 1, 1}, {treeRows, 1, 1});
 }
 

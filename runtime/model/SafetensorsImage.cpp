@@ -1297,6 +1297,16 @@ void walkImages(const QwenTargetDimensions &g, ModuleNames names, const std::vec
                 bool streamTable, Make make, Done done) {
   for (uint32_t index = 0; index < g.layers; ++index) {
     auto b = make("layer-" + std::to_string(index) + ".bin", index, g.isFullAttentionLayer(index) ? 1u : 0u);
+    if (index >= g.mainLayers()) {
+      layer(b, g, "mtp.layers.0.", index);
+      hyper(b, g, "mtp.hyper_connection_mixer.", false);
+      b.norm("mtp.pre_fc_norm_embedding", g.hiddenSize);
+      b.norm("mtp.pre_fc_norm_hidden", g.streamWidth());
+      b.projection("mtp.fc_embedding", g.hiddenSize, g.hiddenSize);
+      b.projection("mtp.fc_hidden", g.hiddenSize, g.hiddenSize);
+      done(b);
+      continue;
+    }
     layer(b, g, modelPrefix(names) + "layers." + std::to_string(index) + ".", index);
     done(b);
   }
@@ -1351,7 +1361,7 @@ NormStorage normStorage(const SafetensorsCheckpoint &checkpoint, const QwenTarge
   const ModuleNames names = moduleNames(checkpoint);
   double sum = 0.0;
   uint64_t count = 0;
-  for (uint32_t layer = 0; layer < geometry.layers; ++layer) {
+  for (uint32_t layer = 0; layer < geometry.mainLayers(); ++layer) {
     if (!geometry.isFullAttentionLayer(layer)) continue;
     for (const char *norm : {"self_attn.q_norm.weight", "self_attn.k_norm.weight"}) {
       const std::string name = layerPrefix(names, layer) + norm;

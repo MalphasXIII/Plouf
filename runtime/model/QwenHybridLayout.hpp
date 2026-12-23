@@ -102,6 +102,9 @@ struct QwenTargetDimensions {
   uint64_t slidingLayers = 0;
   uint64_t unrotatedLayers = 0;
   uint32_t fullAttentionPeriod = 0;
+  // The multi-token prediction layers after its own (PLOUF_MTP), each an
+  // attention layer, counted in `layers`: 0 or 1.
+  uint32_t mtpLayers = 0;
   // The epsilon of its RMS norms, x * rsqrt(mean(x^2) + epsilon) * w (a
   // config's rms_norm_eps, a GGUF's attention.layer_norm_rms_epsilon), which
   // its DFlash2 drafts' norms share (DFlashDraftLayout::rmsEpsilon): a
@@ -234,11 +237,13 @@ struct QwenTargetDimensions {
 
   [[nodiscard]] constexpr bool
   isFullAttentionLayer(uint32_t layer) const noexcept {
-    return fullAttentionPeriod && (layer + 1) % fullAttentionPeriod == 0;
+    return fullAttentionPeriod && ((layer + 1) % fullAttentionPeriod == 0 || layer >= mainLayers());
   }
   [[nodiscard]] constexpr uint32_t attentionLayerCount() const noexcept {
-    return fullAttentionPeriod ? layers / fullAttentionPeriod : 0;
+    return fullAttentionPeriod ? mainLayers() / fullAttentionPeriod + mtpLayers : 0;
   }
+  // The layers of the target's own forward, before its MTP layers.
+  [[nodiscard]] constexpr uint32_t mainLayers() const noexcept { return layers - mtpLayers; }
   [[nodiscard]] constexpr uint32_t gdnLayerCount() const noexcept { return layers - attentionLayerCount(); }
   // Whether its drafts choose their mask token (firstDraftMaskToken).
   [[nodiscard]] constexpr bool draftChoosesMaskToken() const noexcept { return lastDraftMaskToken != 0; }

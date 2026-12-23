@@ -7,6 +7,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -14,6 +17,43 @@
 
 namespace plouf::model {
 namespace {
+
+// The rows `tokens` of a head of one quantized tensor, whole tiles of them,
+// side by side as a head of their own (Projection::rows' plane layout).
+ops::Projection gatheredRows(metal::MetalBackend &backend, const ops::Projection &head, std::span<const uint32_t> tokens) {
+  if (head.blocks().segments.size() != 1 || head.lora || head.planeInputs() || tokens.empty() ||
+      tokens.size() % QUANT_TILE_ROWS)
+    throw std::invalid_argument("gathered rows are whole tiles of a head of one tensor");
+  const ops::QuantizedSegment &from = head.blocks().segments.front();
+  if (from.isFloat() || from.isTrellis()) throw std::invalid_argument("gathered rows are a quantized head's");
+  const QuantFormat &format = from.format();
+  const uint64_t groups = head.inputSize / 32;
+  const auto gather = [&](const metal::MetalBuffer &plane, uint64_t units, uint64_t bytes) {
+    if (!bytes) return metal::MetalBuffer{};
+    const auto *source = static_cast<const uint8_t *>(plane.contents());
+    if (!source) throw std::invalid_argument("gathered rows are read by the CPU");
+    metal::MetalBuffer result = backend.allocateBuffer(tokens.size() * units * bytes, metal::BufferStorage::Shared,
+                                                       "draft-listed-head");
+    auto *to = static_cast<uint8_t *>(result.contents());
+    const auto at = [&](uint64_t row, uint64_t unit) {
+      return ((row / QUANT_TILE_ROWS * units + unit) * QUANT_TILE_ROWS + row % QUANT_TILE_ROWS) * bytes;
+    };
+    for (uint64_t row = 0; row < tokens.size(); ++row)
+      for (uint64_t unit = 0; unit < units; ++unit) std::memcpy(to + at(row, unit), source + at(tokens[row], unit), bytes);
+    return result;
+  };
+  ops::QuantizedSegment segment = ops::QuantizedSegment::planes(
+      from.formatId, static_cast<uint32_t>(tokens.size()), head.inputSize, gather(from.plane0, groups, format.plane0_bytes),
+      gather(from.plane1, groups, format.plane1_bytes), gather(from.meta, groups / format.meta_groups, from.metaBytes()));
+  segment.uniformQ4K = from.uniformQ4K;
+  ops::BlockWeights weights;
+  weights.segments.push_back(std::move(segment));
+  ops::Projection result(static_cast<uint32_t>(tokens.size()), head.inputSize, std::move(weights));
+  result.destination = head.destination;
+  result.rotation = head.rotation;
+  result.keepDecodeMatrix = head.keepDecodeMatrix;
+  return result;
+}
 
 void requireLayout(const DFlashDraftLayout &layout) {
   if (!layout.layers || !layout.hiddenSize || !layout.vocabularySize ||
@@ -170,6 +210,26 @@ DFlashDraft::DFlashDraft(const DFlashDraftWeights &weights,
     vocabularies_.push_back(
         {tokens, added, head.rows(backend, {added[0], added[1]}).plannedAs(subset.columns(head.outputSize))});
   }
+  const char *mode = std::getenv("PLOUF_FRENCH"), *path = std::getenv("PLOUF_FRENCH_LIST");
+  if (!mode || std::string_view(mode) == "0" || !path || narrowSubset == whole) return;
+  std::ifstream file(path, std::ios::binary | std::ios::ate);
+  const auto bytes = file ? static_cast<uint64_t>(file.tellg()) : 0;
+  std::vector<uint32_t> tokens(bytes / sizeof(uint32_t));
+  file.seekg(0);
+  if (!bytes || bytes % sizeof(uint32_t) || !file.read(reinterpret_cast<char *>(tokens.data()), static_cast<std::streamsize>(bytes)))
+    throw std::runtime_error("PLOUF_FRENCH_LIST: cannot read the tokens");
+  Listed listed{.holds = std::vector<bool>(finish.tokens), .always = std::string_view(mode) == "2"};
+  for (uint32_t token = 0; token < finish.tokens; ++token) listed.holds[token] = narrowSubset.holds(token);
+  for (size_t i = 0; i < tokens.size(); ++i) {
+    if (tokens[i] >= finish.tokens || narrowSubset.holds(tokens[i]) || (i && tokens[i] <= tokens[i - 1]))
+      throw std::runtime_error("PLOUF_FRENCH_LIST: tokens past the narrower subset, in order");
+    listed.holds[tokens[i]] = true;
+  }
+  listed.count = static_cast<uint32_t>(tokens.size());
+  listed.map = backend.allocateBuffer(bytes, metal::BufferStorage::Shared, "draft-listed-tokens");
+  std::memcpy(listed.map.contents(), tokens.data(), bytes);
+  listed.head = gatheredRows(backend, head, tokens).plannedAs(subset.columns(head.outputSize));
+  listed_ = std::move(listed);
 }
 
 bool DFlashDraft::proposesFrom(ops::DraftVocabulary vocabulary, std::span<const uint32_t> tokens, uint32_t anchor) {
@@ -188,6 +248,12 @@ DFlashDraftStep DFlashDraft::step(std::span<const uint32_t> cacheLengths,
   std::array<size_t, ExecutionLimits::maximumBatchWidth> narrowest{};
   for (size_t lane = 0; lane < lanes.size(); ++lane)
     while (!proposesFrom(vocabularies_[narrowest[lane]].tokens, tokens[lane], lanes[lane].anchor)) ++narrowest[lane];
+  if (listed_ && lanes.size() == 1 && (narrowest[0] || listed_->always)) {
+    const auto holds = [&](uint32_t token) { return token < listed_->holds.size() && listed_->holds[token]; };
+    step.listed = holds(lanes[0].anchor) &&
+                  std::ranges::all_of(tokens[0].last(std::min<size_t>(tokens[0].size(), kVocabularyWindow - 1)), holds);
+    if (step.listed) narrowest[0] = 0;
+  }
   uint32_t place = 0;
   for (size_t vocabulary = vocabularies_.size(); vocabulary-- > 0;) {
     for (size_t lane = 0; lane < lanes.size(); ++lane)
@@ -203,22 +269,34 @@ ops::DraftLogits DFlashDraft::logits(const DFlashDraftStep &step) const {
   uint64_t first = 0;
   for (size_t index = 0; index < vocabularies_.size() && step.holding[index]; ++index) {
     const Vocabulary &vocabulary = vocabularies_[index];
-    result.add(vocabulary.added, vocabulary.head.outputSize, step.holding[index], first);
+    result.add(vocabulary.added, vocabulary.head.outputSize, step.holding[index] + (step.mtpRows() ? 1 : 0), first);
     first += logitFloats(step, index);
+  }
+  if (step.listed) {
+    const std::array<ops::Projection::RowRange, 1> tokens{{{weights_.layout.vocabularySize, listed_->count}}};
+    result.add(tokens, listed_->head.outputSize, 1 + (step.mtpRows() ? 1 : 0), first);
+    result.map = listed_->map;
+    result.mapped = listed_->count;
   }
   return result;
 }
 
+uint64_t DFlashDraft::listedFloats(const DFlashDraftStep &step) const {
+  const uint32_t rows = ExecutionLimits::draftProposalTokens + step.mtpRows();
+  return uint64_t{operators_.decodeLinear().headStorageRows(rows, listed_->head.shape())} * listed_->head.outputSize;
+}
+
 uint64_t DFlashDraft::logitFloats(const DFlashDraftStep &step, size_t index) const {
   const ops::Projection &head = vocabularies_[index].head;
-  const uint32_t rows = step.holding[index] * ExecutionLimits::draftProposalTokens;
+  const uint32_t rows = step.holding[index] * ExecutionLimits::draftProposalTokens + step.mtpRows();
   return uint64_t{operators_.decodeLinear().headStorageRows(rows, head.shape())} * head.outputSize;
 }
 
 void DFlashDraft::addSelection(metal::CommandGraph &graph, const ops::DraftSelectorBuffers &buffers,
                                const DFlashDraftStep &step) const {
   selector_.add(graph, buffers, {weights_.predecessorCodebook, weights_.successorCodebook}, logits(step), step.lanes,
-                operators_.draftSelectorShards(static_cast<uint32_t>(step.lanes.size())), finish_.softcap);
+                operators_.draftSelectorShards(static_cast<uint32_t>(step.lanes.size())), finish_.softcap,
+                step.mtpRows() ? &step.mtp : nullptr);
 }
 
 void DFlashDraft::addContextPrefill(
@@ -398,7 +476,12 @@ void DFlashDraft::addHead(metal::CommandGraph &graph, const DFlashDecodeBuffers 
   const ops::Linear &target = operators_.decodeLinear();
   ops::PreparedInput prepared = ops::Normalization::addRms(
       graph, buffers.normalized, weights_.finalNorm, buffers.finalHidden, layout.hiddenSize, rows, scratch,
-      target.headInput(vocabularies_.front().head, rows));
+      step.mtpRows() ? ops::LinearInput::Plain : target.headInput(vocabularies_.front().head, rows));
+  const uint32_t word = step.mtpRows();
+  if (word && lanes != 1) throw std::invalid_argument("an MTP word joins one lane's draft");
+  for (uint32_t row = 0; row < word; ++row)
+    ops::RowCopy::add(graph, step.mtpHidden[row], {0, layout.hiddenSize, 0}, buffers.finalHidden,
+                      {rows + row, layout.hiddenSize, 0}, 1, layout.hiddenSize);
   // The logits are left as the head writes them: the selector reads only its
   // tokens' columns of a padded head's rows (the constructor holds such a
   // head to its whole vocabulary: a view of the head holds whole tiles of its
@@ -411,7 +494,8 @@ void DFlashDraft::addHead(metal::CommandGraph &graph, const DFlashDecodeBuffers 
                               {.input = buffers.finalHidden,
                                .output = backend_.view(buffers.logits, first * sizeof(float), floats * sizeof(float)),
                                .scratch = scratch, .prepared = prepared},
-                              vocabularies_[index].head, step.holding[index] * proposals);
+                              vocabularies_[index].head, step.holding[index] * proposals + word);
+    if (word) prepared = {};
     first += floats;
     // The selector's rows follow the first block, which holds every lane's:
     // no later block has more, so a table one prepares holds the next one's.
@@ -420,7 +504,14 @@ void DFlashDraft::addHead(metal::CommandGraph &graph, const DFlashDecodeBuffers 
                             {.input = buffers.finalHidden, .output = buffers.selectorHidden, .scratch = scratch,
                              .prepared = prepared},
                             weights_.selectorProjection, linear.plan(weights_.selectorProjection, rows));
+    if (word) prepared = {};
   }
+  if (step.listed)
+    target.addHead(graph, backend_,
+                   {.input = buffers.finalHidden,
+                    .output = backend_.view(buffers.logits, first * sizeof(float), listedFloats(step) * sizeof(float)),
+                    .scratch = scratch, .prepared = prepared},
+                   listed_->head, proposals + word);
 }
 
 void DFlashDraft::addMaskRows(metal::CommandGraph &graph, metal::MetalBuffer rows, uint32_t lanes) const {

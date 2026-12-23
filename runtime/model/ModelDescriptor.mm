@@ -1612,6 +1612,20 @@ ModelDescriptor servedFor(ModelDescriptor model, uint32_t contextTokens) {
   return model;
 }
 
+ModelDescriptor withMtp(ModelDescriptor model) {
+  const auto *target = std::get_if<Qwen4ExpLayout>(&model.target);
+  if (!target || !target->hyperConnected() || target->looped() || target->mtpLayers ||
+      model.targetSource != TargetSource::Safetensors)
+    throw std::invalid_argument("PLOUF_MTP runs on a Qwen4 checkpoint alone");
+  const Qwen4ExpLayout layout = target->withMtp();
+  model.target = layout;
+  model.targetKvLayout = layout.kvLayout();
+  model.stateLayout.target = layout.gdnStateLayout();
+  model.sourceIdentity = weightDigest(model.sourceIdentity + "\nmtp");
+  if (!model.valid()) throw std::invalid_argument("the model with its MTP layer is invalid");
+  return model;
+}
+
 ModelDescriptor withLoopAdapter(ModelDescriptor model, const std::filesystem::path &adapter) {
   @autoreleasepool {
     const auto *target = std::get_if<Qwen4ExpLayout>(&model.target);

@@ -256,6 +256,70 @@ struct SelectorBatchParams {
 static_assert(sizeof(SelectorBatchParams) == 16 + 20 * PLOUF_DRAFT_TOKEN_RUNS + 5 * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Draft selector parameters are the same size on both sides");
 
+// The MTP layer's next word beside a draft's (PLOUF_MTP), whose logits are the
+// row after the draft's own: its best candidates and their log probabilities
+// among them (draft_mtp_inject), and those of its first
+// PLOUF_MTP_INJECTED that the draft's first position lacked, which took the
+// places of that position's last ones.
+#define PLOUF_MTP_INJECTED 8u
+struct PloufMtpWord {
+  uint32_t ids[PLOUF_DRAFT_CANDIDATES];
+  float log_probability[PLOUF_DRAFT_CANDIDATES];
+  uint32_t injected[PLOUF_MTP_INJECTED];
+  uint32_t replaced[PLOUF_MTP_INJECTED]; // the draft's they took the places of
+  uint32_t sure; // whether the draft's own scores there, before its edges, are sure
+  uint32_t count;
+};
+
+// How the draft's first position takes it: every child behind its first word
+// (Word); behind it where the draft gives it `least` or more (Agree); or each
+// candidate weighed by both, draft^a mtp^b, and exp(outside) mtp^b for one
+// the draft lacked (Mix). Each weight is its first value, plus its second
+// times the draft's certainty, its third times the layer's (their first
+// candidate's probability, or with `entropy` their entropy, in nats) and its
+// fourth times the Jensen-Shannon divergence of the two, over the candidates
+// of either.
+//
+// `allocate` then shares the tree's rows out by the case the two are in
+// (PLOUF_MTP_SURE): by the logits fitted for the later positions' estimates
+// (1), or by hand (2).
+#define PLOUF_MTP_WORD 1u
+#define PLOUF_MTP_AGREE 2u
+#define PLOUF_MTP_MIX 3u
+// Or the draft draws by its own scores, and both weigh its estimates (Own).
+#define PLOUF_MTP_OWN 4u
+// A drawn child's bit: placed there whatever the draw, so of probability 1 in
+// its test (draft_select_tree, decode_sample_vocabulary_draw).
+#define PLOUF_TREE_PLACED 0x40u
+// The layer's words: its second lies after the first alone, and Agree then
+// asks for both.
+#define PLOUF_MTP_WORDS 2u
+// The probability of its first candidate from which a predictor is sure.
+#define PLOUF_MTP_SURE 0.7f
+struct MtpSelectParams {
+  uint32_t shards;
+  uint32_t words;
+  uint32_t position; // draft_mtp_inject's
+  uint32_t table; // the edge tables' first value in the partial values
+  uint32_t way;
+  uint32_t inject; // how many of the layer's words the draft's position takes at most
+  uint32_t inject_sure; // of a sure draft (PloufMtpWord::sure)
+  float outside_sure;   // outside's first value then
+  // Whether a sampled lane's anchor has the layer's first word for its second
+  // child where the first is another (1), and verifies it whatever its
+  // estimate (2).
+  uint32_t place;
+  // Whether the layer counts only where it is sure and the draft is not, or
+  // is of another word.
+  uint32_t selective;
+  uint32_t allocate;
+  uint32_t entropy;
+  float a[4];
+  float b[4];
+  float outside[4];
+  float least;
+};
+
 // The most tokens a host chain proposes: a verify block's rows after its
 // anchor.
 #define PLOUF_TREE_CHAIN_TOKENS (PLOUF_TARGET_VERIFY_ROWS - 1u)
@@ -330,6 +394,9 @@ struct DraftTreeParams {
   uint32_t chain[PLOUF_MAXIMUM_BATCH_WIDTH];
   uint32_t children[PLOUF_MAXIMUM_BATCH_WIDTH];
   uint32_t lanes;
+  // Whether the anchor's children take their estimates from the confidences
+  // draft_mtp_mix left (PLOUF_MTP).
+  uint32_t mtp;
   float softcap;
   float cap_slope; // of the sampled lanes, which share their acceptance model
   uint32_t stop_tokens[PLOUF_STOP_TOKENS];
@@ -340,7 +407,7 @@ struct DraftTreeParams {
 };
 
 static_assert(sizeof(DraftTreeParams) ==
-                  12 + 4 * PLOUF_STOP_TOKENS + (32 + 4 * PLOUF_DRAFT_PROPOSAL_TOKENS) * PLOUF_MAXIMUM_BATCH_WIDTH,
+                  16 + 4 * PLOUF_STOP_TOKENS + (32 + 4 * PLOUF_DRAFT_PROPOSAL_TOKENS) * PLOUF_MAXIMUM_BATCH_WIDTH,
               "Draft tree parameters are the same size on both sides");
 
 // The rows of a decode cycle (draft_verify_rows): the `rows` rows of its
@@ -384,9 +451,13 @@ struct VerifyRowsParams {
   uint32_t rows;
   uint32_t lane_cap;
   float floor;
+  // 1: lane 0 verifies as many of its tree's best rows as another tree, the
+  // draft's own, holds at the floor (PLOUF_MTP_WIDTH), whatever its own rows'
+  // estimates.
+  uint32_t shadow;
 };
 
-static_assert(sizeof(VerifyRowsParams) == 16, "Verify rows parameters are 16 bytes on both sides");
+static_assert(sizeof(VerifyRowsParams) == 20, "Verify rows parameters are 20 bytes on both sides");
 
 // Acceptance of each lane's rows (PloufLaneRows) of the command's packed
 // rows, as a tree (metal/abi/VerifyTree.h): from its anchor's row the lane

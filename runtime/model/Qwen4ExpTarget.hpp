@@ -40,6 +40,8 @@ public:
   void prepareVerifyLane(uint32_t lane, uint64_t position, const QwenTargetRequest &request,
                          std::span<const uint32_t> path) override;
   void startVerifyReads() override;
+  [[nodiscard]] metal::MetalBuffer prefillStreams(uint32_t chunk) const override;
+  [[nodiscard]] metal::MetalBuffer verifyStreams() const override;
   // The hidden rows are the final mix, which the head reads as they are.
   void addHeadBatch(metal::CommandGraph &graph, metal::MetalBuffer hidden, metal::MetalBuffer finalHidden,
                     metal::MetalBuffer logits, uint32_t rows, ops::LinearScratch scratch) const override;
@@ -83,12 +85,16 @@ private:
     uint32_t rangeFirst = 0;
     uint32_t rangeEnd = 0;
     std::vector<uint32_t> readAhead{};
+    const QwenTargetMtpChunk *mtp = nullptr;
   };
   // The family's prefill layers. The streams start as the embedding's rows;
   // every MoE adds its rows to zeros into the branch the next mix adds to the
   // streams; the final mix goes into buffers.hidden[1], a decode step's into
   // its final hidden (QwenTargetDecodeBuffers::finalHidden).
   void addPrefillBegin(PrefillStep &step) const;
+  // The MTP layer's streams of a step's rows: the next token's embedding and
+  // the target's last streams, each normed and projected, summed.
+  void addMtpBegin(PrefillStep &step) const;
   [[nodiscard]] bool attends(uint32_t index) const;
   void addPrefillLayer(PrefillStep &step, uint32_t index) const;
   // The PLE history a state captured `capture.row` rows into a sequence

@@ -772,10 +772,13 @@ inline bool vocabulary_draw(
         outside_weight += scratch.range_weights[range];
       float outside = outside_weight / total;
       for (uint child = 0; child < PLOUF_TREE_CHILDREN && !scratch.selected; ++child) {
-        const uint drawn_child = children.draws[child];
-        if (drawn_child == kNoDraw)
+        const uint draw = children.draws[child];
+        if (draw == kNoDraw)
           break;
-        if (children.uniforms[child] * q[drawn_child] < p[drawn_child]) {
+        // A placed child is no draw of q's: its round's draft holds it alone.
+        const bool placed = draw & PLOUF_TREE_PLACED;
+        const uint drawn_child = draw & ~PLOUF_TREE_PLACED;
+        if (children.uniforms[child] * (placed ? 1.0f : q[drawn_child]) < p[drawn_child]) {
           scratch.selected = true;
           scratch.drawn_token = children.ids[drawn_child];
           break;
@@ -783,11 +786,11 @@ inline bool vocabulary_draw(
         // The target's residual, and the draft without the rejected child.
         float residual = outside;
         for (uint i = 0; i < kDrawCandidates; ++i)
-          residual += max(p[i] - q[i], 0.0f);
+          residual += placed ? (i == drawn_child ? 0.0f : p[i]) : max(p[i] - q[i], 0.0f);
         if (!(residual > 0.0f))
           break;
         for (uint i = 0; i < kDrawCandidates; ++i)
-          p[i] = max(p[i] - q[i], 0.0f) / residual;
+          p[i] = (placed ? (i == drawn_child ? 0.0f : p[i]) : max(p[i] - q[i], 0.0f)) / residual;
         outside /= residual;
         // The draft's rest, summed: one less a child that holds nearly all of
         // q_T would cancel to nothing in fp32.
@@ -1213,7 +1216,10 @@ kernel void draft_select_top16_sharded(
     device const float *logits [[buffer(0)]],
     device uint *partial_ids [[buffer(1)]],
     device float *partial_values [[buffer(2)]],
-    constant SelectorBatchParams &params [[buffer(3)]],
+    // The tokens of a run past the vocabulary: vocabulary + i is token_map[i]
+    // (ops::DraftLogits::map).
+    device const uint *token_map [[buffer(3)]],
+    constant SelectorBatchParams &params [[buffer(4)]],
     uint group [[threadgroup_position_in_grid]],
     uint thread_index [[thread_index_in_threadgroup]],
     uint lane [[thread_index_in_simdgroup]],
@@ -1277,7 +1283,8 @@ kernel void draft_select_top16_sharded(
       }
     }
     if (thread_index == rank) {
-      partial_ids[group * K + rank] = best_id;
+      partial_ids[group * K + rank] =
+          best_id >= params.vocabulary && best_id != 0xffffffffu ? token_map[best_id - params.vocabulary] : best_id;
       partial_values[group * K + rank] = best;
     }
     if (head_value == best && head_id == best_id)
@@ -1408,6 +1415,213 @@ kernel void draft_select_edges(
   }
 }
 
+// One simdgroup merges the MTP layer's word, the row after a lane's
+// positions, and puts its first candidates the draft's first position lacks
+// in place of that position's last ones, at their values, so that the merge
+// after it (draft_select_edges) keeps their places and scores their edges.
+kernel void draft_mtp_inject(device uint *partial_ids [[buffer(0)]],
+                             device const float *partial_values [[buffer(1)]],
+                             device PloufMtpWord *word [[buffer(2)]],
+                             constant MtpSelectParams &params [[buffer(3)]],
+                             uint lane [[thread_index_in_simdgroup]],
+                             uint simd_group [[simdgroup_index_in_threadgroup]]) {
+  constexpr uint K = PLOUF_DRAFT_CANDIDATES;
+  if (simd_group) return;
+  float value, own_value;
+  uint token, own;
+  top16_merge_shards(partial_ids, partial_values, PLOUF_DRAFT_PROPOSAL_TOKENS + params.position, params.shards, lane, value, token);
+  top16_merge_shards(partial_ids, partial_values, params.position, params.shards, lane, own_value, own);
+  word += params.position;
+  const uint origin = params.position * params.shards * K;
+  const float best = simd_max(value);
+  const float mass = simd_sum(lane < K && value > -INFINITY ? exp(value - best) : 0.0f);
+  if (lane < K) {
+    word->ids[lane] = token;
+    word->log_probability[lane] = value > -INFINITY ? value - best - log(mass) : -40.0f;
+  }
+  const float own_best = simd_max(lane < K ? own_value : -INFINITY);
+  const bool sure = simd_sum(lane < K && own_value > -INFINITY ? exp(own_value - own_best) : 0.0f) * PLOUF_MTP_SURE <= 1.0f;
+  if (lane == 0) word->sure = sure;
+  const uint most = params.way == PLOUF_MTP_AGREE ? 0u : min(sure ? params.inject_sure : params.inject, PLOUF_MTP_INJECTED);
+  // The largest count looks past as many of the layer's words for them.
+  const uint ranks = most == PLOUF_MTP_INJECTED ? K : most;
+  uint count = 0;
+  const uint entries = params.shards * K / 32;
+  for (uint rank = 0; rank < ranks && count < most; ++rank) {
+    const uint wanted = simd_shuffle(token, ushort(rank));
+    if (simd_any(lane < K && own == wanted)) continue;
+    const uint replaced = simd_shuffle(own, ushort(K - 1 - count));
+    for (uint i = 0; i < entries; ++i)
+      if (partial_ids[origin + lane * entries + i] == replaced) partial_ids[origin + lane * entries + i] = wanted;
+    if (lane == 0) {
+      word->injected[count] = wanted;
+      word->replaced[count] = replaced;
+    }
+    ++count;
+  }
+  if (lane == 0) word->count = count;
+}
+
+// A position's candidates after one predecessor as the draft weighs them
+// (own) and as both do (mixed), log probabilities, and the index of the
+// layer's first word among them, K where it is none.
+struct MtpScores {
+  float own[PLOUF_DRAFT_CANDIDATES];
+  float mixed[PLOUF_DRAFT_CANDIDATES];
+  uint first;
+  float2 top; // each one's first candidate's probability, the draft's first
+  uint own_first;
+};
+inline MtpScores mtp_scores(device const uint *candidates, device const float *unary, device const float *edges,
+                            device const PloufMtpWord &word, constant MtpSelectParams &params) {
+  constexpr uint K = PLOUF_DRAFT_CANDIDATES;
+  MtpScores s;
+  bool outside[K];
+  float best = -INFINITY, mass = 0.0f;
+  for (uint i = 0; i < K; ++i) {
+    outside[i] = false;
+    for (uint j = 0; j < word.count; ++j) outside[i] = outside[i] || word.injected[j] == candidates[i];
+    s.own[i] = outside[i] ? -INFINITY : unary[i] + edges[i];
+    best = max(best, s.own[i]);
+  }
+  for (uint i = 0; i < K; ++i) mass += exp(s.own[i] - best);
+  // Of the draft, then of the layer.
+  float2 entropy = 0.0f;
+  float divergence = 0.0f;
+  s.top = 0.0f;
+  s.own_first = 0;
+  for (uint i = 0; i < K; ++i) {
+    const float q = exp(s.own[i] - best - log(mass)), m = exp(word.log_probability[i]);
+    entropy -= float2(q, m) * log(max(float2(q, m), 1e-12f));
+    if (q > s.top.x) s.own_first = i;
+    s.top = max(s.top, float2(q, m));
+    // Each one's share of the divergence, against the other's of its token.
+    float m_of = 0.0f, q_of = 0.0f;
+    for (uint j = 0; j < K; ++j) {
+      if (word.ids[j] == candidates[i]) m_of = exp(word.log_probability[j]);
+      if (candidates[j] == word.ids[i] && s.own[j] > -INFINITY) q_of = exp(s.own[j] - best - log(mass));
+    }
+    divergence += 0.5f * (q > 0.0f ? q * log(2.0f * q / (q + m_of)) : 0.0f) + 0.5f * (m > 0.0f ? m * log(2.0f * m / (m + q_of)) : 0.0f);
+  }
+  const float4 by = float4(1.0f, params.entropy ? entropy : s.top, divergence);
+  const float a = dot(by, float4(params.a[0], params.a[1], params.a[2], params.a[3])),
+              b = dot(by, float4(params.b[0], params.b[1], params.b[2], params.b[3])),
+              out = dot(by, float4(word.sure ? params.outside_sure : params.outside[0], params.outside[1], params.outside[2], params.outside[3]));
+  const float least = word.log_probability[K - 1] - 0.6931472f;
+  float most = -INFINITY, total = 0.0f;
+  s.first = K;
+  for (uint i = 0; i < K; ++i) {
+    s.own[i] -= best + log(mass);
+    float mtp = least;
+    for (uint j = 0; j < K; ++j)
+      if (word.ids[j] == candidates[i]) mtp = word.log_probability[j];
+    if (candidates[i] == word.ids[0]) s.first = i;
+    s.mixed[i] = b * max(mtp, -16.0f) + (outside[i] ? out : a * max(s.own[i], -14.0f));
+    most = max(most, s.mixed[i]);
+  }
+  for (uint i = 0; i < K; ++i) total += exp(s.mixed[i] - most);
+  for (uint i = 0; i < K; ++i) s.mixed[i] -= most + log(total);
+  return s;
+}
+inline void mtp_write(thread const MtpScores &s, device const float *unary, device float *edges,
+                      device float *confidence, bool behind, bool mix, bool weigh = false) {
+  for (uint i = 0; i < PLOUF_DRAFT_CANDIDATES; ++i) {
+    edges[i] = (behind ? (i == s.first ? 0.0f : -INFINITY) : mix ? s.mixed[i] : s.own[i]) - unary[i];
+    confidence[i] = exp(behind || mix || weigh ? s.mixed[i] : s.own[i]);
+  }
+}
+
+// Then, over the merged candidates of the first position after the anchor,
+// and with a second word of the second after the layer's first, the scores
+// the tree draws and estimates them by (MtpSelectParams): the edges take
+// what makes each sum its score, and the unused edges of the first
+// position's second and third predecessors each candidate's confidence, its
+// fourth's first the first word's index, -1 for none.
+kernel void draft_mtp_mix(device const uint *candidates [[buffer(0)]],
+                          device const float *unary [[buffer(1)]],
+                          device float *partial_values [[buffer(2)]],
+                          device const PloufMtpWord *words [[buffer(3)]],
+                          constant MtpSelectParams &params [[buffer(4)]],
+                          uint thread_index [[thread_index_in_threadgroup]]) {
+  constexpr uint K = PLOUF_DRAFT_CANDIDATES;
+  if (thread_index) return;
+  device float *edges = partial_values + params.table;
+  const MtpScores one = mtp_scores(candidates, unary, edges, words[0], params);
+  const bool counts = !params.selective || (one.top.y >= PLOUF_MTP_SURE && one.first < K &&
+                                            (one.top.x < PLOUF_MTP_SURE || one.first != one.own_first));
+  const bool mix = counts && params.way == PLOUF_MTP_MIX, agree = params.way == PLOUF_MTP_AGREE;
+  const float least = log(params.least);
+  bool behind = one.first < K && (params.way == PLOUF_MTP_WORD || (agree && one.own[one.first] >= least));
+  edges[3 * K] = -1.0f;
+  if (params.words == 2 && one.first < K) {
+    device float *after = edges + (K + one.first) * K;
+    const MtpScores two = mtp_scores(candidates + K, unary + K, after, words[1], params);
+    const bool both = behind && two.first < K && two.own[two.first] >= least;
+    if (agree) behind = both;
+    if (mix || both) {
+      mtp_write(two, unary + K, after, edges + 2 * K, both && agree, mix);
+      edges[3 * K] = float(one.first);
+    }
+  }
+  mtp_write(one, unary, edges, edges + K, behind, mix, counts && params.way == PLOUF_MTP_OWN);
+  edges[3 * K + 2] = counts && params.place && one.first < K ? float(one.first) : -1.0f;
+  edges[3 * K + 3] = params.place == 2 ? 1.0f : 0.0f;
+  edges[3 * K + 1] = 0.0f;
+  if (!params.allocate || one.first >= K) return;
+  const bool2 sure = one.top >= PLOUF_MTP_SURE;
+  const uint at = all(sure) ? (one.first == one.own_first ? 0u : 1u) : sure.y ? 2u : sure.x ? 3u : 4u;
+  // The later positions' logits, fitted on 20 answers of Qwen4-35B-A3B at
+  // temperature 1, none on their average; or the hand's.
+  const float fitted[5] = {0.156f, -0.138f, -0.171f, -0.195f, -0.442f}, hand[5] = {0.5f, 0.0f, 0.0f, 0.0f, -0.5f};
+  edges[3 * K + 1] = params.allocate == 1 ? fitted[at] : hand[at];
+  if (params.allocate == 1 || at == 0) return;
+  // By hand the first position's estimates move too: two sure words that
+  // differ share alike, the only sure one's word counts double, and two
+  // unsure predictors spread.
+  device float *confidence = edges + K;
+  const uint word_at = one.first, own_at = one.own_first;
+  if (at == 1) confidence[word_at] = confidence[own_at] = 0.5f * (confidence[word_at] + confidence[own_at]);
+  if (at == 2) confidence[word_at] *= 2.0f;
+  if (at == 3) confidence[own_at] *= 2.0f;
+  float total = 0.0f;
+  for (uint i = 0; i < K; ++i) {
+    if (at == 4) confidence[i] = pow(confidence[i], 0.7f);
+    total += confidence[i];
+  }
+  for (uint i = 0; i < K; ++i) confidence[i] /= total;
+}
+
+// The token of the largest of `count` logits, the lowest among equal ones: the
+// MTP layer's first word, which its second pass reads.
+kernel void draft_mtp_word(device const float *logits [[buffer(0)]],
+                           device uint *token [[buffer(1)]],
+                           constant uint &count [[buffer(2)]],
+                           uint thread_index [[thread_index_in_threadgroup]],
+                           uint lane [[thread_index_in_simdgroup]],
+                           uint simd_group [[simdgroup_index_in_threadgroup]]) {
+  threadgroup float bests[8];
+  threadgroup uint ids[8];
+  float best = -INFINITY;
+  uint id = 0xffffffffu;
+  for (uint i = thread_index; i < count; i += 256)
+    if (logits[i] > best) {
+      best = logits[i];
+      id = i;
+    }
+  const float top = simd_max(best);
+  const uint least = simd_min(best == top ? id : 0xffffffffu);
+  if (!lane) {
+    bests[simd_group] = top;
+    ids[simd_group] = least;
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  if (thread_index) return;
+  uint at = 0;
+  for (uint i = 1; i < 8; ++i)
+    if (bests[i] > bests[at] || (bests[i] == bests[at] && ids[i] < ids[at])) at = i;
+  *token = min(ids[at], count - 1);
+}
+
 // The best-first tree of draft_select_tree (DraftTreeParams). An entry is a
 // step the tree may take, from its parent row to a token one deeper, which
 // grows the tree in the order of its score, the estimate of the path it ends,
@@ -1438,6 +1652,13 @@ struct TreeLattice {
                    [PLOUF_DRAFT_CANDIDATES];
   uchar likeliest[PLOUF_DRAFT_PROPOSAL_TOKENS][PLOUF_DRAFT_CANDIDATES]
                  [kTreeChildren];
+  // Under DraftTreeParams::mtp, of the first position's candidates.
+  // and of the second's after the first's candidate `word` (none past them).
+  float confidence[2][PLOUF_DRAFT_CANDIDATES];
+  uint word;
+  uint placed;   // the anchor's second child whatever its draw, Candidates for none
+  bool verified; // whatever its estimate (MtpSelectParams::place)
+  float later; // the logit of every later position's estimates (`allocate`)
 };
 
 // The tree's entries in the order pushed. A taken entry's score is
@@ -1471,6 +1692,15 @@ struct TreeRows {
   float next[kTreeRows][PLOUF_DRAFT_CANDIDATES];
   uint made;
 };
+
+// The probability a draft step at `position` after candidate `predecessor` is
+// estimated by: the confidence draft_mtp_mix left of it, or else its own.
+inline float tree_confidence(threadgroup TreeLattice &lattice, constant DraftTreeParams &params, uint position,
+                             uint predecessor, uint index, float probability) {
+  // 2: the mix's own probability at the draws' temperature (PLOUF_SHARP).
+  if (params.mtp != 1 || position > 1 || (position == 1 && predecessor != lattice.word)) return probability;
+  return lattice.confidence[position][index];
+}
 
 // A new row's record of its children: none yet. The growing simdgroup's lane
 // i clears its entries (draft_select_tree).
@@ -1511,11 +1741,11 @@ inline uint tree_info(bool chain, uint parent, uint position, uint index) {
 // The estimate of lane l's draft step of probability q at proposal position
 // p under its cap (DraftTreeParams), q kept off 0 and 1 for its logit.
 inline float tree_draft_estimate(constant DraftTreeParams &params, uint lane,
-                                 float q, uint position, float cap) {
+                                 float q, uint position, float cap, float later = 0.0f) {
   q = clamp(q, 1.0e-6f, 1.0f - 1.0e-6f);
   const float z = params.slope[lane] * log(q / (1.0f - q)) +
                   (params.temperature[lane] > 0.0f ? params.cap_slope * log(max(cap, PLOUF_TREE_LEAST_CAP)) : 0.0f) +
-                  params.intercept[lane][position];
+                  params.intercept[lane][position] + (position ? later : 0.0f);
   return 1.0f / (1.0f + exp(-z));
 }
 
@@ -1642,7 +1872,11 @@ inline void tree_expand(threadgroup TreeLattice &lattice,
   float reserved = chain_rate, second_reserved = second_rate;
   for (uint child = 0; child < children; ++child) {
     uint drawn = Candidates;
-    if (temperature == 0.0f) {
+    const bool places = child == 1 && row == 0 && temperature > 0.0f && lattice.placed < Candidates &&
+                        !(taken & (1u << lattice.placed));
+    if (places) {
+      drawn = lattice.placed;
+    } else if (temperature == 0.0f) {
       const uint likeliest = lattice.likeliest[position][predecessor][child];
       drawn = q[likeliest] > 0.0f ? likeliest : drawn;
     } else {
@@ -1659,13 +1893,15 @@ inline void tree_expand(threadgroup TreeLattice &lattice,
     const bool joins_second = !joins_chain && lattice.ids[position][drawn] == second_token;
     const float held = joins_chain ? reserved : joins_second ? second_reserved : 0.0f;
     const float cap = joins_chain || joins_second ? left + held : left;
-    const float own = min(tree_draft_estimate(params, lane, simd_shuffle(probability, ushort(drawn)), position, cap), cap);
+    const float drawn_q = tree_confidence(lattice, params, position, predecessor, drawn, simd_shuffle(probability, ushort(drawn)));
+    const float estimate = tree_draft_estimate(params, lane, drawn_q, position, cap, lattice.later);
+    const float own = min(places && lattice.verified ? max(estimate, 0.5f) : estimate, cap);
     left = joins_chain || joins_second ? cap - max(own, held) : left - own;
     reserved = joins_chain ? 0.0f : reserved;
     second_reserved = joins_second ? 0.0f : second_reserved;
     bound = min(bound, score * own);
     if (simd_lane == 0) {
-      rows.draw[row][child] = uchar(drawn);
+      rows.draw[row][child] = uchar(drawn | (places ? PLOUF_TREE_PLACED : 0u));
       rows.left[row][child] = cap;
       tree_push(entries, bound, tree_info(false, row, position, drawn));
     }
@@ -1676,7 +1912,7 @@ inline void tree_expand(threadgroup TreeLattice &lattice,
 // (tree_expand).
 inline float tree_cap(threadgroup TreeRows &rows, uint parent, uint index) {
   for (uint child = 0; child < kTreeChildren; ++child)
-    if (rows.draw[parent][child] == index)
+    if ((rows.draw[parent][child] & ~PLOUF_TREE_PLACED) == index)
       return rows.left[parent][child];
   return 1.0f;
 }
@@ -1757,6 +1993,17 @@ kernel void draft_select_tree(
       }
       for (uint i = 0; i < Candidates; ++i)
         lattice.probability[position][predecessor][i] = weight[i] / mass;
+      if (params.mtp && position == 0)
+        for (uint i = 0; i < Candidates; ++i) {
+          lattice.confidence[0][i] = edges[Candidates + i];
+          lattice.confidence[1][i] = edges[2 * Candidates + i];
+        }
+      if (position == 0) {
+        lattice.placed = params.mtp && edges[3 * Candidates + 2] >= 0.0f ? uint(edges[3 * Candidates + 2]) : Candidates;
+        lattice.verified = params.mtp && edges[3 * Candidates + 3] > 0.0f;
+      }
+      if (position == 0) lattice.later = params.mtp ? edges[3 * Candidates + 1] : 0.0f;
+      if (position == 0) lattice.word = params.mtp && edges[3 * Candidates] >= 0.0f ? uint(edges[3 * Candidates]) : Candidates;
       uint taken = 0;
       for (uint child = 0; child < kTreeChildren; ++child) {
         uint selected = Candidates;
@@ -1866,7 +2113,7 @@ kernel void draft_select_tree(
                (position < second.length && token == second.tokens[position] ? 2u : 0u));
           // A row a host chain token made is no draft step: its estimate is
           // the chain's, and it has no draft probability.
-          rows.q[row] = from_chain ? -1.0f : rows.next[parent][index];
+          rows.q[row] = from_chain ? -1.0f : tree_confidence(lattice, params, position, parent && lattice.word < Candidates && rows.token[parent] == lattice.ids[0][lattice.word] ? lattice.word : Candidates, index, rows.next[parent][index]);
           rows.estimate[row] = score;
           rows.cap[row] = from_chain ? 1.0f : tree_cap(rows, parent, index);
           rows.key[row] = tree_key(rows.key[parent], token);
@@ -1878,7 +2125,7 @@ kernel void draft_select_tree(
         // candidate often is, the target accepted 97-100% of the time in
         // decode traces (model::LookupAcceptance::kPrior), and the fit
         // without them learns from the draft's other rows alone.
-        rows.q[row] = rows.next[parent][index];
+        rows.q[row] = tree_confidence(lattice, params, position, parent && lattice.word < Candidates && rows.token[parent] == lattice.ids[0][lattice.word] ? lattice.word : Candidates, index, rows.next[parent][index]);
         rows.cap[row] = tree_cap(rows, parent, index);
       }
       simdgroup_barrier(mem_flags::mem_threadgroup);
@@ -1949,7 +2196,9 @@ kernel void draft_verify_rows(device const uint *tree_tokens [[buffer(0)]],
                               device PloufTreeRow *tree [[buffer(5)]],
                               device PloufLaneRows *lane_rows [[buffer(6)]],
                               device uint *sources [[buffer(7)]],
-                              constant VerifyRowsParams &params [[buffer(8)]],
+                              device const float2 *shadow_scores [[buffer(8)]],
+                              device const uint *shadow_sizes [[buffer(9)]],
+                              constant VerifyRowsParams &params [[buffer(10)]],
                               uint index [[thread_position_in_threadgroup]]) {
   constexpr uint Lanes = PLOUF_MAXIMUM_BATCH_WIDTH;
   constexpr uint Rows = PLOUF_TARGET_VERIFY_ROWS;
@@ -1989,9 +2238,15 @@ kernel void draft_verify_rows(device const uint *tree_tokens [[buffer(0)]],
   if (index == 0) {
     for (uint lane = 0; lane < params.lanes; ++lane)
       rows[lane] = 1;
-    uint taken = params.lanes;
-    for (uint i = 0; i < count && taken < params.rows; ++i) {
-      if (ranked[i] < params.floor)
+    uint taken = params.lanes, most = params.rows;
+    if (params.shadow) {
+      uint worth = 1;
+      for (uint row = 1; row < shadow_sizes[0]; ++row)
+        worth += shadow_scores[row].y >= params.floor;
+      most = min(most, worth);
+    }
+    for (uint i = 0; i < count && taken < most; ++i) {
+      if (!params.shadow && ranked[i] < params.floor)
         break;
       if (rows[owner_of[i]] == params.lane_cap)
         continue;

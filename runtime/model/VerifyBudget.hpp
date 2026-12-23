@@ -102,6 +102,9 @@ public:
     acceptance_[true] = kSampledPrior;
     caps_ = true;
   }
+  // Before any label: the sampled lanes' draws are of q^`power`, whose logits
+  // are about as many times theirs.
+  void sharpen(float power) { acceptance_[true].slope /= power; }
   // The acceptance model of the lanes that sample, or of the greedy ones.
   [[nodiscard]] const Acceptance &acceptance(bool samples) const noexcept { return acceptance_[samples]; }
   // A completed cycle's lanes, whose labels it keeps.

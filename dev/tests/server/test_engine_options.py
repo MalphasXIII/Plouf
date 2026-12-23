@@ -23,18 +23,18 @@ class EngineOptionsTests(unittest.TestCase):
     def values(self, options):
         return {option["name"]: option["value"] for option in options.describe()}
 
-    def test_the_defaults_are_the_engines(self):
+    def test_the_defaults(self):
         options = self.options()
         self.assertEqual(
             options.environment(),
             {
-                "PLOUF_MULTI": "0",
+                "PLOUF_MULTI": "1",
                 "PLOUF_CONCURRENT": "0",
                 "PLOUF_FUSE": "1",
                 "PLOUF_ADAPTIVE": "0",
-                "PLOUF_SMOOTH": "100",
+                "PLOUF_SMOOTH": "20",
                 "PLOUF_PRUNE": "1",
-                "PLOUF_SCORES": "0",
+                "PLOUF_SCORES": "1",
                 "PLOUF_REREAD": "1",
                 "PLOUF_STATS": "0",
             },

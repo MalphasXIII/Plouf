@@ -56,13 +56,17 @@ La 0.5.4 vise macOS 27 et réunit l'assemblage des experts et la normalisation s
 les encoder en parallèle (`PLOUF_CONCURRENT=1`, le choix de la 0.5.3) allongeait le cycle
 d'écriture de 0,5 % sur un M6 à 12 cœurs, sans effet sur la lecture.
 
-`PLOUF_SMOOTH=30` choisit combien de mots proposés vérifier d'après la moyenne des
-dernières propositions, où la plus récente pèse 30 %, au lieu de la plus récente seule.
+`PLOUF_SMOOTH=20` choisit combien de mots proposés vérifier d'après la moyenne des
+dernières propositions, où la plus récente pèse 20 %, au lieu de la plus récente seule.
 Avec le tri (`PLOUF_PRUNE`, allumé), c'est le rythme d'écriture qui est lissé : chaque cycle
-pèse 5 % × 30 % dans la moyenne qui fixe la note à atteindre. `PLOUF_ADAPTIVE=1` mesure
+pèse 5 % × 20 % dans la moyenne qui fixe la note à atteindre. `PLOUF_ADAPTIVE=1` mesure
 alors en écrivant le temps que prend une place, entre 0,5 et 2 fois celui du démarrage.
 Sur un Mac au repos, 1 024 réponses : lissage à 20 % +0,4 % ± 0,7, `PLOUF_ADAPTIVE=1`
-−1,0 % ± 0,7. Les deux restent éteints.
+−1,0 % ± 0,7, éteint.
+
+Le serveur allume trois réglages par choix de conception : `PLOUF_SMOOTH=20`,
+`PLOUF_SCORES=1` et `PLOUF_MULTI=1` (la suite la plus fréquente). Ensemble, sur 1 024
+réponses, ils changent la vitesse de 0,0 % ± 0,9 : ni gain ni perte mesurés.
 
 Un cycle prévoit 12 places et laisse le GPU n'y mettre que les mots
 proposés dont la note vaut le temps d'une place, d'après les propositions du cycle en
@@ -83,7 +87,8 @@ conversations de 1 450 tokens (`PLOUF_REREAD=0` pour l'éteindre).
 Le bouton **Engine options** de la page web règle ces options et relance le moteur.
 Les choix sont gardés dans `engine-options.json`, avec les données de Plouf ; une
 variable `PLOUF_*` donnée au lancement l'emporte et verrouille son option.
-`PLOUF_MULTI=2` propose deux suites d'un passage déjà écrit au lieu d'une.
+`PLOUF_MULTI=2` propose deux suites d'un passage déjà écrit au lieu d'une, `3` la plus
+fréquente et une autre.
 
 La 0.5.1 améliore la calibration de démarrage avec une requête à la fois. Le
 moteur chronomètre des cycles de 1 à 16 lignes et s’en sert pour choisir combien
@@ -105,8 +110,7 @@ l’ancienne version avec son propre script et les mêmes options, un serveur
 test la remplit. Le gain en tok/s sur M6 reste à mesurer.
 
 Les [mesures CPU et essais sur Mac](benchmarks/README.md) détaillent le
-protocole. `PLOUF_MULTI=1` et `PLOUF_ADAPTIVE=1` restent facultatifs et
-désactivés par défaut. `PLOUF_STATS=1` ajoute la télémétrie à `/status`.
+protocole. `PLOUF_ADAPTIVE=1` est facultatif et désactivé par défaut. `PLOUF_STATS=1` ajoute la télémétrie à `/status`.
 
 ## Documentation
 

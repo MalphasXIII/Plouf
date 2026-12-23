@@ -150,6 +150,13 @@ struct Qwen4ExpLayout final : QwenHybridLayout {
     looped.loopMixerLayers = mixers;
     return looped;
   }
+  // The layout with its checkpoint's MTP layer after its own (PLOUF_MTP).
+  [[nodiscard]] constexpr Qwen4ExpLayout withMtp() const noexcept {
+    Qwen4ExpLayout result = *this;
+    result.layers = layers + 1;
+    result.mtpLayers = 1;
+    return result;
+  }
   // The layout its weights load as: its own without the loop.
   [[nodiscard]] constexpr Qwen4ExpLayout weightLayout() const noexcept {
     Qwen4ExpLayout base = *this;
@@ -318,6 +325,17 @@ struct Qwen4ExpLayerWeights final {
   std::optional<Qwen4PleWeights> ple;
 };
 
+// What an MTP layer reads and ends with beside its own weights: the norms and
+// projections of the next token's embedding and of the target's last streams,
+// whose sum are its streams, and its last mix, which feeds the target's head.
+struct Qwen4MtpWeights final {
+  Qwen4HyperWeights finalHyper;
+  ops::NormWeights embeddingNorm;
+  ops::NormWeights hiddenNorm;
+  ops::Projection embedding;
+  ops::Projection hidden;
+};
+
 struct Qwen4ExpWeights final : QwenTargetWeightsBase {
   Qwen4ExpLayout layout;
   std::vector<Qwen4ExpLayerWeights> layers;
@@ -331,6 +349,7 @@ struct Qwen4ExpWeights final : QwenTargetWeightsBase {
   Qwen4PleHash pleHash;
   // A looped layout's adapter (model/Qwen4Loop.hpp).
   std::optional<Qwen4LoopWeights> loop;
+  std::optional<Qwen4MtpWeights> mtp;
 };
 
 // With a looped layout, its adapter's weights too, from `adapter`.

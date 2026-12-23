@@ -67,6 +67,10 @@ struct HyperLoopEntry final {
 
 struct HyperConnection final {
   // streams[r] = rows of fp32 [streams][hidden], each a copy of embedding[r].
+  // The streams an MTP layer starts from: stream s of a row its `embedding`
+  // row plus row s of its `hidden` rows (bf16 [rows][streams][hidden]).
+  static void addMtpFuse(metal::CommandGraph &graph, metal::MetalBuffer embedding, metal::MetalBuffer hidden,
+                         metal::MetalBuffer streams, HyperShape shape, uint32_t rows);
   static void addInit(metal::CommandGraph &graph, metal::MetalBuffer embedding, metal::MetalBuffer streams,
                       HyperShape shape, uint32_t rows);
   // The normalized streams (bf16) and, with inject, the injection weights
