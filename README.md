@@ -1,4 +1,4 @@
-# Plouf 0.5.4
+# Plouf 0.5.3.1
 
 Moteur d’inférence local pour Mac Apple Silicon. Cette branche optimise le décodage
 spéculatif avec une requête à la fois et permet de comparer plusieurs réglages
@@ -15,14 +15,14 @@ dans un terminal où le serveur est arrêté, avec un dossier de destination lib
 
 ```sh
 git fetch origin
-git worktree add --detach ../Plouf-0.5.4 origin/plouf/0.5.4
-cd ../Plouf-0.5.4
+git worktree add --detach ../Plouf-0.5.3.1 origin/plouf/0.5.3.1
+cd ../Plouf-0.5.3.1
 ./plouf --version
 make -j4
 ```
 
-Pour une première installation, utiliser `git clone -b plouf/0.5.4 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.4`
-puis `cd Plouf-0.5.4` et `make -j4`. Cette version est distribuée sous forme de sources.
+Pour une première installation, utiliser `git clone -b plouf/0.5.3.1 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.3.1`
+puis `cd Plouf-0.5.3.1` et `make -j4`. Cette version est distribuée sous forme de sources.
 
 ### Qwen4 local sur un Mac mini de 32 Go
 
@@ -51,7 +51,7 @@ modèles de 24 Go en parallèle sur une machine de 32 Go.
 Contre Splash 1.9.1, Qwen4-35B-A3B oQ3h avec DFlash2 écrit 3,0 % ± 1,7 plus vite (96 paires de
 réponses à température 1, M6 à 12 cœurs, 109,8 contre 107,3 tok/s), avec la même vitesse de lecture.
 
-La 0.5.4 vise macOS 27 et réunit l'assemblage des experts et la normalisation suivante
+La 0.5.3.1 vise macOS 27 et réunit l'assemblage des experts et la normalisation suivante
 (`PLOUF_FUSE=0` pour les séparer). Les calculs GPU se suivent dans l'ordre de Metal :
 les encoder en parallèle (`PLOUF_CONCURRENT=1`, le choix de la 0.5.3) allongeait le cycle
 d'écriture de 0,5 % sur un M6 à 12 cœurs, sans effet sur la lecture.
