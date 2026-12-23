@@ -877,9 +877,10 @@ struct Runtime::Impl {
   uint32_t fixedRows = 0, mostRows = 0;
   // PLOUF_LEAF: under PLOUF_ROWS, the rows worth their price alone
   // (ops::DraftRowWorth), at that many times the price. PLOUF_ARMS, for
-  // measurement: "plan:most:times" of each arm, one drawn for each cycle
-  // before its draws. PLOUF_ARM_LOG: a line a cycle.
-  struct Arm final { uint32_t plan = 0, most = 0; float times = 0.0F; };
+  // measurement: "plan:most:times[:floor]" of each arm, one drawn for each cycle
+  // before its draws. PLOUF_FLOOR: under PLOUF_ROWS, the least estimate of a
+  // verified row, whatever its draws. PLOUF_ARM_LOG: a line a cycle.
+  struct Arm final { uint32_t plan = 0, most = 0; float times = 0.0F, floor = 0.0F; };
   std::vector<Arm> arms;
   mutable std::optional<uint32_t> arm;
   mutable std::minstd_rand armDraw{20261223};
@@ -984,13 +985,16 @@ struct Runtime::Impl {
     if (const char *value = std::getenv("PLOUF_ARMS")) {
       for (const char *at = value; at && *at; at = std::strchr(at, ',') ? std::strchr(at, ',') + 1 : nullptr) {
         Arm own;
-        if (std::sscanf(at, "%u:%u:%f", &own.plan, &own.most, &own.times) != 3 || !own.plan)
-          throw std::invalid_argument("PLOUF_ARMS takes plan:most:times, ...");
+        if (std::sscanf(at, "%u:%u:%f:%f", &own.plan, &own.most, &own.times, &own.floor) < 3 || !own.plan)
+          throw std::invalid_argument("PLOUF_ARMS takes plan:most:times[:floor], ...");
         arms.push_back(own);
       }
       fixedRows = arms.front().plan;
     } else if (const char *leaf = std::getenv("PLOUF_LEAF"); leaf && fixedRows) {
       if (const float times = std::strtof(leaf, nullptr); times > 0.0F) arms.push_back({fixedRows, 0, times});
+    } else if (const char *least = std::getenv("PLOUF_FLOOR"); least && fixedRows) {
+      if (const float floor = std::strtof(least, nullptr); floor > 0.0F && floor < 1.0F)
+        arms.push_back({fixedRows, 0, 0.0F, floor});
     }
     if (const char *path = std::getenv("PLOUF_ARM_LOG"); path && *path) armLog.reset(std::fopen(path, "a"));
     if (const char *value = std::getenv("PLOUF_MOST_ROWS")) mostRows = std::strtoul(value, nullptr, 10);
@@ -3691,13 +3695,14 @@ struct Runtime::Impl {
           // Arms of a measurement need no measured prices, which only a start that warms its widths has.
           arm = armDraw() / 7 % arms.size();
           choice.step = StepCosts::forced(1, std::min(holds[0], arms[*arm].plan), std::nullopt);
+          choice.floor = arms[*arm].floor;
         } else if (low > 0.0 && high > low && rows > 1) {
           choice.step = StepCosts::forced(1, rows, std::nullopt);
           choice.floor = static_cast<float>(rowPrice.floor((high - low) / (kPrunedRows - 2)));
           if (fixedRows) {
             if (!arms.empty()) arm = armDraw() / 7 % arms.size();
             choice.step = StepCosts::forced(1, std::min(holds[0], arm ? arms[*arm].plan : fixedRows), std::nullopt);
-            choice.floor = 0.0F;
+            choice.floor = arm ? arms[*arm].floor : 0.0F;
           } else if (mostRows) {
             choice.step = StepCosts::forced(1, std::min(rows, mostRows), std::nullopt);
           }
