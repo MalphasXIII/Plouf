@@ -1,4 +1,4 @@
-# Plouf 0.5.0 — mesures de décodage
+# Plouf 0.5.1 — mesures de décodage
 
 Les outils se trouvent désormais dans `benchmarks/`. Le lanceur est `./plouf`
 et le port par défaut est 8050. Les optimisations internes de la 0.5

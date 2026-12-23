@@ -3,7 +3,7 @@
 ## Build and run
 
 ```sh
-git clone -b plouf/0.5.0 https://github.com/MalphasXIII/Plouf.git plouf
+git clone -b plouf/0.5.1 https://github.com/MalphasXIII/Plouf.git plouf
 cd plouf
 make -j4
 ./plouf serve --model mlx-community/Qwen3.8-27B-4bit

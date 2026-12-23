@@ -5092,13 +5092,13 @@ WarmupStepResult Runtime::warmupPrefill(uint32_t rows) {
 // points (StepCosts::steps), their rows forced and each verified, each timed
 // from its plan to its results: a serving cycle's next waits for its tokens,
 // so a cycle costs its host's work, its graph's and its results', and its
-// GPU's. Each point's cost is the median of kReplays passes over every point,
+// GPU's. Each point's cost is the median of three or seven passes over every point,
 // each from the lanes' prompts anew, a token each in one prefill command, and
 // so over the same tokens and the experts they route, and each starting its
 // points a pass's share further along, so that no point always runs first
 // after the prompts: the first pass's first touch of a buffer or an expert's
 // pages, and a cycle slowed by other work on the GPU (an app's rendering),
-// move no point.
+// are less likely to distort the estimate.
 void Runtime::measureDecodeSteps(uint32_t width) {
   constexpr uint64_t firstId = warmupId(WarmupRequests::DecodeSteps);
   const std::vector<ops::StepRows> steps = impl_->stepCosts->steps(width);
@@ -5123,7 +5123,7 @@ void Runtime::measureDecodeSteps(uint32_t width) {
       beginWarmupLanes({.maxNewTokens = answer, .flags = RequestIgnoreEndOfSequence}, prompts);
       std::vector<uint64_t> positions(width, 1);
       for (size_t index = 0; index < steps.size(); ++index) {
-        const size_t step = (index + pass * steps.size() / replays.size()) % steps.size();
+        const size_t step = (index + pass * steps.size() / StepCosts::kReplays) % steps.size();
         BatchPlan plan{.kind = WorkKind::Decode};
         std::vector<ModelBatchItem> items;
         for (uint32_t lane = 0; lane < width; ++lane) {
@@ -5139,6 +5139,9 @@ void Runtime::measureDecodeSteps(uint32_t width) {
           positions[lane] += decoded[lane].outputTokens.size() - decoded[lane].outputTokensWithoutKv;
       }
       ending();
+      // Keep the entire sequence intact so retries see comparable histories.
+      if (width == 1 && pass + 1 == StepCosts::kReplays && StepCosts::needsMoreReplays(replays))
+        replays.resize(StepCosts::kExtendedReplays, std::vector<double>(steps.size()));
     }
   } catch (...) {
     impl_->forcedStep = forced;
@@ -5147,6 +5150,14 @@ void Runtime::measureDecodeSteps(uint32_t width) {
   }
   impl_->forcedStep = forced;
   impl_->stepCosts->measure(width, replays);
+  if (width == 1) {
+    for (size_t i = 0; i < steps.size(); ++i) {
+      std::ostringstream samples;
+      samples << std::fixed << std::setprecision(3);
+      for (const auto &pass : replays) samples << ' ' << pass[i];
+      logLine("Plouf calibration rows=", steps[i].rows, " passes=", replays.size(), " ms:", samples.str());
+    }
+  }
 }
 
 WarmupStepResult Runtime::warmupDecodeBatch(uint32_t width) {

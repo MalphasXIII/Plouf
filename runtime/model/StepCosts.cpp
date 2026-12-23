@@ -176,6 +176,21 @@ bool timed(double ms) { return std::isfinite(ms) && ms > 0.0; }
 
 } // namespace
 
+bool StepCosts::needsMoreReplays(std::span<const std::vector<double>> samples) {
+  if (samples.size() != kReplays)
+    return false;
+  const auto count = samples.front().size();
+  for (const auto &pass : samples)
+    if (pass.size() != count || !std::ranges::all_of(pass, timed))
+      throw std::invalid_argument("invalid calibration samples");
+  for (size_t i = 0; i < count; ++i) {
+    const auto [low, high] = std::minmax({samples[0][i], samples[1][i], samples[2][i]});
+    if (high > 1.05 * low)
+      return true;
+  }
+  return false;
+}
+
 void StepCosts::measure(uint32_t lanes, std::span<const std::vector<double>> replays) {
   std::vector<Point> &points = table(lanes).points;
   const auto steps = static_cast<size_t>(std::ranges::count(points, false, &Point::derived));

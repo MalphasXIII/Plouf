@@ -1,4 +1,8 @@
-# Plouf 0.5.0
+# Plouf 0.5.1
+
+[Rapport des essais](RAPPORT.md)
+
+La 0.5.1 prolonge le calibrage initial à une voie de trois à sept passages si un temps maximal dépasse de plus de 5 % le minimum pour une même taille. Les lignes `Plouf calibration` du journal indiquent les mesures individuelles.
 
 Moteur d’inférence local pour Mac Apple Silicon. Cette branche optimise le décodage
 spéculatif avec une requête à la fois et permet de comparer plusieurs réglages
@@ -15,14 +19,14 @@ dans un terminal où le serveur est arrêté, avec un dossier de destination lib
 
 ```sh
 git fetch origin
-git worktree add --detach ../Plouf-0.5.0 origin/plouf/0.5.0
-cd ../Plouf-0.5.0
+git worktree add --detach ../Plouf-0.5.1 origin/plouf/0.5.1
+cd ../Plouf-0.5.1
 ./plouf --version
 make -j4
 ```
 
-Pour une première installation, utiliser `git clone -b plouf/0.5.0 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.0`
-puis `cd Plouf-0.5.0` et `make -j4`. Cette version est distribuée sous forme de sources.
+Pour une première installation, utiliser `git clone -b plouf/0.5.1 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.1`
+puis `cd Plouf-0.5.1` et `make -j4`. Cette version est distribuée sous forme de sources.
 
 ### Qwen4 local sur un Mac mini de 32 Go
 
