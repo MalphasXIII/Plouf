@@ -270,6 +270,122 @@ void printCensus(metal::MetalBackend &backend, const std::string &title,
   }
 }
 
+// PLOUF_HYPER_LAB: the hyper-connection mixes of a captured cycle alone (norm, down, up: three dispatches a mix), in
+// the cycle's order on its own weights and buffers, as they are and with their dependences cut (a projection's input
+// bound to another buffer: what overlapping the two would leave, its values wrong), and with part of the weights read
+// ahead under the norm. Medians of interleaved rounds, us a mix.
+void hyperLab(metal::MetalBackend &backend, const std::vector<metal::CapturedCommand> &commands) {
+  std::vector<metal::ComputeDispatch> all;
+  for (const auto &command : commands) all.insert(all.end(), command.dispatches.begin(), command.dispatches.end());
+  std::vector<std::array<metal::ComputeDispatch, 3>> mixes;
+  std::map<std::string, uint32_t> kinds;
+  for (size_t i = 0; i + 2 < all.size(); ++i)
+    if (all[i].pipelineName.starts_with("hyper_connection_") && all[i].pipelineName.find("norm") != std::string::npos &&
+        all[i + 1].pipelineName.starts_with("gguf_matrix_l") && all[i + 2].pipelineName.starts_with("gguf_matrix_u")) {
+      mixes.push_back({all[i], all[i + 1], all[i + 2]});
+      ++kinds[all[i].pipelineName];
+    }
+  for (const auto &[name, count] : kinds) std::printf("lab: %u mixes start with %s\n", count, name.c_str());
+  for (const auto &d : mixes[1]) {
+    std::printf("lab: %-44s grid %llu %llu %llu threads %llu, constants", d.pipelineName.c_str(),
+                (unsigned long long)d.threadgroups.x, (unsigned long long)d.threadgroups.y,
+                (unsigned long long)d.threadgroups.z, (unsigned long long)d.threadsPerThreadgroup.x);
+    for (uint32_t c : d.constants) std::printf(" %u", c);
+    std::printf(", buffers");
+    for (const auto &b : d.buffers) std::printf(" %u:%llu", b.index, (unsigned long long)b.buffer.sizeBytes());
+    std::printf("\n");
+  }
+  metal::MetalBuffer other = backend.allocateBuffer(1 << 20, metal::BufferStorage::Shared, "hyper lab");
+  metal::MetalBuffer wide = backend.allocateBuffer(64 << 20, metal::BufferStorage::Shared, "hyper lab wide");
+  uint32_t next = 0;
+  metal::MetalBuffer sink = backend.allocateBuffer(1 << 12, metal::BufferStorage::Shared, "hyper lab sink");
+  const auto rebound = [&](metal::ComputeDispatch d, uint32_t index) {
+    for (auto &b : d.buffers) if (b.index == index) b.buffer = other;
+    return d;
+  };
+  const auto touch = [&](const metal::ComputeDispatch &d, uint32_t kib) {
+    metal::ComputeDispatch t;
+    t.pipelineName = "hyper_lab_touch";
+    for (const auto &b : d.buffers) if (b.index == 1) t.buffers.push_back({0, b.buffer});
+    t.buffers.push_back({1, sink});
+    t.threadgroups = {kib / 16, 1, 1};
+    t.threadsPerThreadgroup = {256, 1, 1};
+    return t;
+  };
+  std::vector<std::pair<std::string, std::vector<metal::ComputeDispatch>>> variants;
+  const auto add = [&](const char *name, auto make) {
+    std::vector<metal::ComputeDispatch> own;
+    for (const auto &m : mixes) for (auto &d : make(m)) own.push_back(std::move(d));
+    variants.emplace_back(name, std::move(own));
+  };
+  using List = std::vector<metal::ComputeDispatch>;
+  using Mix = std::array<metal::ComputeDispatch, 3>;
+  add("as it is: norm, down, up", [](const Mix &m) { return List{m[0], m[1], m[2]}; });
+  add("norm alone", [](const Mix &m) { return List{m[0]}; });
+  add("down alone", [](const Mix &m) { return List{m[1]}; });
+  add("up alone", [](const Mix &m) { return List{m[2]}; });
+  add("bound: down does not wait for the norm", [&](const Mix &m) { return List{m[0], rebound(m[1], 0), m[2]}; });
+  add("bound: up does not wait for the down", [&](const Mix &m) { return List{m[0], m[1], rebound(m[2], 0)}; });
+  const auto apart = [&](metal::ComputeDispatch d, std::initializer_list<uint32_t> writes) {
+    // Every small buffer it writes in a place of its own, so that nothing orders it after another.
+    for (auto &b : d.buffers)
+      for (uint32_t w : writes)
+        if (b.index == w) b.buffer = backend.view(wide, (next++ % 64) << 20, 1 << 20);
+    return d;
+  };
+  add("bound: nothing waits at all", [&](const Mix &m) {
+    return List{apart(m[0], {0, 3, 4, 6, 7}), apart(m[1], {0, 4, 5, 6}), apart(m[2], {0, 4, 5, 6, 7})};
+  });
+  // Arrangements the kernels already have: the norm's rows two a threadgroup, the down's K in more or fewer parts.
+  static std::deque<std::array<uint8_t, 64>> payloads;
+  const auto paired = [](metal::ComputeDispatch d) {
+    if (const size_t at = d.pipelineName.find("streams1"); at != std::string::npos) {
+      d.pipelineName.replace(at, 8, "streams2");
+      d.threadgroups.y = (d.threadgroups.y + 1) / 2;
+    }
+    return d;
+  };
+  const auto split = [&](metal::ComputeDispatch d, uint32_t splits) {
+    for (auto &b : d.bytes) {
+      auto &copy = payloads.emplace_back();
+      std::memcpy(copy.data(), b.data, b.sizeBytes);
+      std::memcpy(copy.data() + 20, &splits, 4);
+      b.data = copy.data();
+    }
+    d.threadgroups.y = splits;
+    return d;
+  };
+  add("norm by pairs of rows", [&](const Mix &m) { return List{paired(m[0]), m[1], m[2]}; });
+  for (uint32_t splits : {1u, 4u})
+    add(("down in K parts: " + std::to_string(splits)).c_str(),
+        [&](const Mix &m) { return List{m[0], split(m[1], splits), m[2]}; });
+  add("as it is, again (control)", [](const Mix &m) { return List{m[0], m[1], m[2]}; });
+  add("bound: neither waits (up still waits the norm)",
+      [&](const Mix &m) { return List{m[0], rebound(m[1], 0), rebound(m[2], 0)}; });
+  for (uint32_t kib : {256u, 512u, 768u, 1024u, 1536u})
+    add(("down's weights read under the norm, KiB " + std::to_string(kib)).c_str(),
+        [&](const Mix &m) { return List{touch(m[1], kib), m[0], m[1], m[2]}; });
+  for (uint32_t kib : {256u, 512u, 1024u})
+    add(("up's weights read under the norm, KiB " + std::to_string(kib)).c_str(),
+        [&](const Mix &m) { return List{touch(m[2], kib), m[0], m[1], m[2]}; });
+  std::vector<std::vector<double>> times(variants.size());
+  for (uint32_t round = 0; round < 41; ++round)
+    for (size_t k = 0; k < variants.size(); ++k) {
+      const size_t v = round % 2 ? variants.size() - 1 - k : k;
+      times[v].push_back(backend.submitCommandAsync(variants[v].second).wait().gpuSeconds * 1e6 / double(mixes.size()));
+    }
+  std::vector<double> gain;
+  for (size_t v = 0; v < variants.size(); ++v) {
+    gain.clear();
+    for (size_t r = 1; r < times[v].size(); ++r) gain.push_back(times[v][r] - times[0][r]);
+    std::sort(gain.begin(), gain.end());
+    std::vector<double> t(times[v].begin() + 1, times[v].end());
+    std::sort(t.begin(), t.end());
+    std::printf("lab: %-52s %7.2f us a mix, %+6.2f (10th %+.2f, 90th %+.2f)\n", variants[v].first.c_str(), t[t.size() / 2],
+                gain[gain.size() / 2], gain[gain.size() / 10], gain[gain.size() * 9 / 10]);
+  }
+}
+
 std::vector<uint32_t> pageRange(uint32_t first, uint32_t count) {
   std::vector<uint32_t> result(count);
   for (uint32_t index = 0; index < count; ++index)
@@ -1183,6 +1299,8 @@ int main(int argc, char **argv) {
             captured.push_back(BackendInstrumentation::takeCapturedCommands(backend));
             refill(active);
           }
+          if (std::getenv("PLOUF_HYPER_LAB")) hyperLab(backend, captured.front());
+          else
           printCensus(backend, title, captured, routing, replayed, attribute ? cycles : 0, median.gpuSeconds);
         }
         return measured;

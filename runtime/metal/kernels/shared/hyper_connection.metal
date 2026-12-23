@@ -424,3 +424,13 @@ kernel void hyper_connection_stream_mean(device const float *streams [[buffer(0)
   for (uint s = 0; s < p.streams; ++s) sum += x[s * p.hidden];
   destination[ulong(p.row + row) * p.stride + p.column + d] = bfloat(sum / float(p.streams));
 }
+
+// For measurements alone (decode-profile's PLOUF_HYPER_LAB): reads the thread groups' 64 KiB of `x` and keeps nothing,
+// so that a projection's weights are in cache when it starts.
+kernel void hyper_lab_touch(device const uint4 *x [[buffer(0)]], device uint *sink [[buffer(1)]],
+                            uint g [[threadgroup_position_in_grid]], uint i [[thread_index_in_threadgroup]]) {
+  uint4 s = 0;
+  device const uint4 *p = x + ulong(g) * 1024 + i;
+  for (uint k = 0; k < 1024; k += kRowThreads) s ^= p[k];
+  if ((s.x ^ s.y ^ s.z ^ s.w) == 0x9E3779B9u) sink[1] = s.x;
+}
