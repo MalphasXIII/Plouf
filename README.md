@@ -48,6 +48,9 @@ modèles de 24 Go en parallèle sur une machine de 32 Go.
 
 ## Performance
 
+Contre Splash 1.9.1, Qwen4-35B-A3B oQ3h avec DFlash2 écrit 3,0 % ± 1,7 plus vite (96 paires de
+réponses à température 1, M6 à 12 cœurs, 109,8 contre 107,3 tok/s), avec la même vitesse de lecture.
+
 La 0.5.4 vise macOS 27 et réunit l'assemblage des experts et la normalisation suivante
 (`PLOUF_FUSE=0` pour les séparer). Les calculs GPU se suivent dans l'ordre de Metal :
 les encoder en parallèle (`PLOUF_CONCURRENT=1`, le choix de la 0.5.3) allongeait le cycle
