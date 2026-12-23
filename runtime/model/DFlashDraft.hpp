@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <array>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -285,6 +286,9 @@ struct DFlashDraftStep final {
   std::span<const ops::DraftTreeLane> lanes;
   std::array<uint8_t, ExecutionLimits::maximumBatchWidth> order{};
   std::array<uint32_t, kVocabularies> holding{};
+  // Whether its one lane proposes from the narrower subset and the listed
+  // tokens (DFlashDraft::Listed) in place of a wider vocabulary.
+  bool listed = false;
 };
 
 // Builds the draft layer graph and its proposal selection
@@ -396,6 +400,19 @@ private:
   // the rows its head stores.
   [[nodiscard]] ops::DraftLogits logits(const DFlashDraftStep &step) const;
   [[nodiscard]] uint64_t logitFloats(const DFlashDraftStep &step, size_t index) const;
+  [[nodiscard]] uint64_t listedFloats() const;
+
+  // PLOUF_FRENCH=1: the tokens of PLOUF_FRENCH_LIST, u32s in order past the
+  // narrower subset, whole tiles of them: French's. A lone lane whose text
+  // leaves the narrower subset for them alone proposes from both, not from a
+  // wider vocabulary. Their rows of the head are gathered side by side.
+  struct Listed final {
+    std::vector<bool> holds;
+    metal::MetalBuffer map;
+    uint32_t count = 0;
+    ops::Projection head;
+  };
+  std::optional<Listed> listed_;
 
   const DFlashDraftWeights &weights_;
   metal::MetalBackend &backend_;

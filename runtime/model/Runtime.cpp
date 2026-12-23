@@ -455,7 +455,7 @@ struct Runtime::Impl {
     // the match's length and the chain's tokens, none without.
     uint32_t lookupLength = 0;
     std::vector<uint32_t> lookupChain;
-    // Its second one, which leaves it at secondFork (PLOUF_MULTI=2).
+    // Its second one, which leaves it at secondFork (PLOUF_MULTI=2 or 3).
     std::vector<uint32_t> secondChain;
     uint32_t secondFork = 0;
     // The estimates of the rows draft steps made or joined past its anchor
@@ -937,8 +937,9 @@ struct Runtime::Impl {
     prefillClasses = operators.prefillRowClasses(moe, geometry.target.hyperConnected());
     if (const char *flag = std::getenv("PLOUF_MULTI"))
     {
-      counters.plouf.multi = std::string_view(flag) == "1";
-      counters.plouf.second = std::string_view(flag) == "2";
+      const std::string_view way = flag;
+      counters.plouf.multi = way == "1" || way == "3";
+      counters.plouf.second = way == "2" || way == "3";
     }
     if (const char *flag = std::getenv("PLOUF_STATS"))
       counters.plouf.enabled = geometry.target.lanes == 1 && std::string_view(flag) == "1";
@@ -3167,7 +3168,7 @@ struct Runtime::Impl {
     // A copy: its index grows when the cycle's selections commit.
     entry.lookupChain.assign(chain.begin(), chain.end());
     if (counters.plouf.second)
-      proposeSecond(entry, index.alternative(count), tokens, proposals.chances);
+      proposeSecond(entry, index.alternative(count, counters.plouf.multi), tokens, proposals.chances);
     return proposals;
   }
 

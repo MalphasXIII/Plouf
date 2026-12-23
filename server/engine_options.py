@@ -8,8 +8,12 @@ import os
 import tempfile
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 
 from install import paths
+
+# The tokens PLOUF_FRENCH adds to the draft's small vocabulary, for the engine.
+FRENCH_TOKENS = Path(__file__).with_name("french-tokens.bin")
 
 ON_OFF = (("0", "Off"), ("1", "On"))
 
@@ -34,10 +38,10 @@ OPTIONS = (
         "PLOUF_MULTI",
         "Repeated text",
         "What to propose when the last words were already written before: "
-        "what followed the latest time, what followed most often, or two "
-        "different continuations at once.",
-        "0",
-        (("0", "Latest"), ("1", "Vote"), ("2", "Two continuations")),
+        "what followed the latest time, what followed most often, two "
+        "different continuations at once, or the most frequent and another.",
+        "1",
+        (("0", "Latest"), ("1", "Vote"), ("2", "Two continuations"), ("3", "Vote and another")),
     ),
     Option(
         "concurrent",
@@ -78,7 +82,7 @@ OPTIONS = (
         "Decides how many proposed words to check from more of the latest "
         "cycles, so that one lucky cycle moves it less. The number is the "
         "latest cycle's weight.",
-        "100",
+        "20",
         (("100", "Off"), ("50", "50 %"), ("30", "30 %"), ("20", "20 %")),
     ),
     Option(
@@ -95,6 +99,15 @@ OPTIONS = (
         "Finer proposal scores",
         "Scores a second or third choice of word by what the ones before it "
         "left. Above temperature 0 only.",
+        "1",
+    ),
+    Option(
+        "french",
+        "PLOUF_FRENCH",
+        "French words",
+        "Lets the draft propose French words without computing the whole "
+        "vocabulary, which makes each cycle shorter when the text is in "
+        "French. Takes 68 MB more memory. One request at a time only.",
         "0",
     ),
     Option(
@@ -199,6 +212,10 @@ class EngineOptions:
                     )
                 elif value != "auto":
                     values[option.variable] = value
+            # Also for a server started with PLOUF_FRENCH.
+            if "PLOUF_FRENCH_LIST" not in self._environ:
+                if self._value(BY_NAME["french"]) == "1":
+                    values["PLOUF_FRENCH_LIST"] = str(FRENCH_TOKENS)
             return values
 
     def update(self, changes):

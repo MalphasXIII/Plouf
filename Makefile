@@ -61,10 +61,11 @@ KERNEL_HEADERS := $(sort $(wildcard runtime/metal/abi/*.h \
 # macOS 26.2 or newer, and MPP chooses its code path by this target.
 MACOS_MIN_VERSION := 27.0
 MACOS_TARGET_FLAG := -mmacosx-version-min=$(MACOS_MIN_VERSION)
-# Every kernel includes mpp_26.h first: MPP's code path for a target of 27.0
-# gives wrong values (that header).
+# Every kernel includes mpp_26.h first, which keeps MPP on its code path of
+# macOS 26 (that header); MPP_PATH=27 leaves it to the target.
+MPP_PATH := 26
 PROD_METALFLAGS := -std=metal4.0 -O3 -Wall -Wextra -Werror -Iruntime \
-	$(MACOS_TARGET_FLAG) -include runtime/metal/kernels/common/mpp_26.h
+	$(MACOS_TARGET_FLAG) $(if $(filter 26,$(MPP_PATH)),-include runtime/metal/kernels/common/mpp_26.h)
 ENGINE_CXXFLAGS := -std=c++20 -O3 -Wall -Wextra -Werror -Iruntime \
 	$(MACOS_TARGET_FLAG)
 ENGINE_OBJCXXFLAGS := $(ENGINE_CXXFLAGS) -fobjc-arc

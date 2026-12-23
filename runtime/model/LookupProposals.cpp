@@ -153,11 +153,18 @@ size_t LookupIndex::continuations(uint32_t count, std::array<std::span<const uin
   return used;
 }
 
-LookupIndex::Alternative LookupIndex::alternative(uint32_t count) const noexcept {
+LookupIndex::Alternative LookupIndex::alternative(uint32_t count, bool voted) const noexcept {
   std::array<std::span<const uint32_t>, 4> paths;
   const size_t used = continuations(count, paths);
+  if (voted) {
+    // The voted one first, the others still the latest first.
+    const auto *chosen = consensus(count).data();
+    const auto at = std::ranges::find(paths, chosen, [](const auto &path) { return path.data(); });
+    if (at != paths.end())
+      std::rotate(paths.begin(), at, at + 1);
+  }
   const auto latest = paths[0];
-  // Where each leaves the latest, past its end for one that does not.
+  // Where each leaves the first, past its end for one that does not.
   std::array<size_t, 4> forks{};
   for (size_t i = 1; i < used; ++i) {
     const size_t shared = std::min(latest.size(), paths[i].size());

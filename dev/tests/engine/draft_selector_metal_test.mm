@@ -1608,6 +1608,60 @@ void lanesOfTheirOwnVocabularies(MetalBackend &backend) {
     }
 }
 
+// A run of listed tokens (DraftLogits::map) beside the narrower subset: its
+// candidates, edges and tree are bit for bit those of the whole vocabulary
+// with every other token's logit at none.
+void listedTokens(MetalBackend &backend) {
+  constexpr uint32_t vocabulary = 248320, count = 640 * 64;
+  constexpr DraftVocabulary narrow{95744, 248000};
+  const std::array patterns{Pattern::Peaked, Pattern::Uniform};
+  std::vector<uint32_t> listed(count);
+  for (uint32_t i = 0; i < count; ++i) listed[i] = narrow.leading + 3 * i + i % 2;
+  std::vector<bool> kept(vocabulary);
+  for (uint32_t token = 0; token < vocabulary; ++token) kept[token] = narrow.holds(token);
+  for (const uint32_t token : listed) kept[token] = true;
+  for (const uint32_t shards : {2U, kShards, kMostShards}) {
+    Random random(0x66726e + shards);
+    Fixture whole = makeFixture(backend, vocabulary, 1, random, patterns, 0.1F);
+    Fixture f = makeFixture(backend, vocabulary, 1, random, patterns, 0.1F);
+    whole.shards = f.shards = shards;
+    f.codebooks = whole.codebooks;
+    f.buffers.selectorHidden = whole.buffers.selectorHidden;
+    auto *full = static_cast<float *>(whole.logits.contents()), *to = static_cast<float *>(f.logits.contents());
+    const uint32_t stride = narrow.columns(vocabulary);
+    std::fill_n(to, uint64_t{kPositions} * vocabulary, INFINITY);
+    for (uint32_t position = 0; position < kPositions; ++position) {
+      float *row = full + uint64_t{position} * vocabulary, *at = to + uint64_t{position} * stride;
+      for (const Projection::RowRange range : narrow.rows(vocabulary)) at = std::copy_n(row + range.first, range.count, at);
+      for (uint32_t i = 0; i < count; ++i)
+        to[uint64_t{kPositions} * stride + uint64_t{position} * count + i] = row[listed[i]];
+      for (uint32_t token = 0; token < vocabulary; ++token)
+        if (!kept[token]) row[token] = -INFINITY;
+    }
+    DraftLogits layout = DraftLogits::of(narrow, vocabulary, stride, 1);
+    layout.add(std::array{Projection::RowRange{vocabulary, count}}, count, 1, uint64_t{kPositions} * stride);
+    layout.map = allocate(backend, uint64_t{count} * sizeof(uint32_t));
+    std::ranges::copy(listed, static_cast<uint32_t *>(layout.map.contents()));
+    layout.mapped = count;
+    f.layout = layout;
+    const DraftSelector selector(vocabulary);
+    const std::array trees{DraftTreeLane{3, kBlock - 1, 0, kChildren, DraftCalibration{}, 0.8F, treeHash(shards)}};
+    run(backend, selector, f, trees);
+    run(backend, selector, whole, trees);
+    constexpr uint32_t ranked = kPositions * kCandidates;
+    bool past = false;
+    for (uint32_t i = 0; i < ranked; ++i) past |= !narrow.holds(f.candidates(0)[i]);
+    require(past, "no listed token was a candidate");
+    require(std::equal(f.candidates(0), f.candidates(0) + ranked, whole.candidates(0)) &&
+                !std::memcmp(f.unary(0), whole.unary(0), ranked * sizeof(float)),
+            "candidates of listed tokens are not the whole vocabulary's");
+    const uint32_t size = f.rowCount(0);
+    require(size == whole.rowCount(0) && std::equal(f.tokens(), f.tokens() + size, whole.tokens()) &&
+                !std::memcmp(f.scores(), whole.scores(), 2 * size * sizeof(float)),
+            "a tree of listed tokens is not the whole vocabulary's");
+  }
+}
+
 // Each buffer the selector and the verify rows reach, at its extent and one
 // element short, for three lanes: every lane's seven proposal rows of logits
 // and selector hidden rows, the workspaces of its seven positions, each
@@ -1826,6 +1880,7 @@ int main(int argc, char **argv) {
         for (const uint32_t lanes : {1U, kLanes})
           chainCase(backend, vocabulary, lanes, shards, {}, pad);
     lanesOfTheirOwnVocabularies(backend);
+    listedTokens(backend);
     treesMatchTheReference(backend, 0.0F);
     treesMatchTheReference(backend, 0.0F, true);
     treesMatchTheReference(backend, 30.0F);

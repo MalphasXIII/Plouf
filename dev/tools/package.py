@@ -79,7 +79,10 @@ SERVER_FILES = (
     "crash_trace.py",
     "supervision.py",
     "serve_record.py",
+    "engine_options.py",
+    "reread.py",
     "chat.html",
+    "french-tokens.bin",
     "favicon.svg",
 )
 # How each API dialect answers (server/dialects).

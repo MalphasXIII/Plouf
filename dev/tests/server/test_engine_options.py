@@ -23,18 +23,19 @@ class EngineOptionsTests(unittest.TestCase):
     def values(self, options):
         return {option["name"]: option["value"] for option in options.describe()}
 
-    def test_the_defaults_are_the_engines(self):
+    def test_the_defaults(self):
         options = self.options()
         self.assertEqual(
             options.environment(),
             {
-                "PLOUF_MULTI": "0",
+                "PLOUF_MULTI": "1",
                 "PLOUF_CONCURRENT": "0",
                 "PLOUF_FUSE": "1",
                 "PLOUF_ADAPTIVE": "0",
-                "PLOUF_SMOOTH": "100",
+                "PLOUF_SMOOTH": "20",
                 "PLOUF_PRUNE": "1",
-                "PLOUF_SCORES": "0",
+                "PLOUF_SCORES": "1",
+                "PLOUF_FRENCH": "0",
                 "PLOUF_REREAD": "1",
                 "PLOUF_STATS": "0",
             },
@@ -53,6 +54,17 @@ class EngineOptionsTests(unittest.TestCase):
         self.assertEqual(environment["PLOUF_RECALIBRATE"], "0")
         self.assertFalse(self.options().update({"lookup": "2"}))
         self.assertEqual([p.name for p in self.path.parent.iterdir()], [self.path.name])
+
+    def test_french_words_come_with_their_list(self):
+        self.assertNotIn("PLOUF_FRENCH_LIST", self.options().environment())
+        self.options().update({"french": "1"})
+        environment = self.options().environment()
+        self.assertEqual(environment["PLOUF_FRENCH"], "1")
+        tokens = Path(environment["PLOUF_FRENCH_LIST"]).read_bytes()
+        self.assertTrue(tokens and len(tokens) % (4 * 64) == 0)
+        self.assertIn(
+            "PLOUF_FRENCH_LIST", self.options(PLOUF_FRENCH="1").environment()
+        )
 
     def test_a_variable_of_the_server_wins_and_locks(self):
         self.options().update({"lookup": "2", "fuse_norm": "1"})

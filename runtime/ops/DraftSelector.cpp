@@ -94,7 +94,7 @@ void DraftSelector::add(metal::CommandGraph &graph, const DraftSelectorBuffers &
   uint64_t logitFloats = 0;
   for (size_t run = 0; run < runs.size(); ++run) {
     const DraftTokenRun &r = runs[run];
-    if (uint64_t{r.token} + r.tokens > vocabulary_)
+    if (uint64_t{r.token} + r.tokens > vocabulary_ && (r.token != vocabulary_ || r.tokens > logits.mapped))
       throw std::invalid_argument("a draft's tokens lie in its vocabulary");
     if (r.stride < r.tokens)
       throw std::invalid_argument("a draft's logits rows hold its tokens' columns");
@@ -168,7 +168,7 @@ void DraftSelector::add(metal::CommandGraph &graph, const DraftSelectorBuffers &
   requireBytes(buffers.treeNext, treeRows * PLOUF_DRAFT_CANDIDATES * sizeof(float), "draft tree next");
   requireBytes(buffers.treeCaps, treeRows * sizeof(float), "draft tree cap");
   graph.add("draft_select_top16_sharded",
-            {buffers.logits, buffers.partialIds, buffers.partialValues},
+            {buffers.logits, buffers.partialIds, buffers.partialValues, logits.mapped ? logits.map : buffers.logits},
             params, {uint64_t{count} * kPositions * shards, 1, 1});
   graph.add("draft_select_edges",
             {buffers.partialIds, buffers.partialValues, buffers.candidates,

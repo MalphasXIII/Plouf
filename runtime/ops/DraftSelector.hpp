@@ -127,6 +127,9 @@ struct DraftLogits final {
   std::array<DraftTokenRun, PLOUF_DRAFT_TOKEN_RUNS> runs{};
   uint32_t count = 0;
   std::array<uint8_t, PLOUF_MAXIMUM_BATCH_WIDTH> places{};
+  // The tokens of a run that starts at the vocabulary's size, in order: u32s.
+  metal::MetalBuffer map;
+  uint32_t mapped = 0;
 
   // Adds the block of the lanes at places 0 to `lanes` - 1, whose rows hold
   // the tokens of `tokens` in order, `stride` floats apart from float `first`
