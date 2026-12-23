@@ -66,6 +66,8 @@
 // model's vision role: K encodes of a synthetic image per patch grid (height
 // x width in patches), fused and then attributed.
 
+#include "metal/abi/HyperConnection.h"
+#include "metal/abi/Trellis.h"
 #include "benchmarks/ExpertRouting.hpp"
 #include "engine/Types.hpp"
 #include "model/Runtime.hpp"
@@ -87,6 +89,9 @@
 
 #import <Foundation/Foundation.h>
 
+#include <chrono>
+#include <dlfcn.h>
+#include <CoreFoundation/CoreFoundation.h>
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -384,6 +389,234 @@ void hyperLab(metal::MetalBackend &backend, const std::vector<metal::CapturedCom
     std::printf("lab: %-52s %7.2f us a mix, %+6.2f (10th %+.2f, 90th %+.2f)\n", variants[v].first.c_str(), t[t.size() / 2],
                 gain[gain.size() / 2], gain[gain.size() / 10], gain[gain.size() * 9 / 10]);
   }
+}
+
+// The GPU's DRAM read bandwidth as the power controller's histogram has it (IOReport, PMP / DCS BW / AGX RD: 4 GB/s
+// bins, biased toward busy time): compared between loads of one rhythm alone, never read as an absolute.
+class DramMeter {
+public:
+  DramMeter() {
+    void *lib = dlopen("/usr/lib/libIOReport.dylib", RTLD_NOW);
+    const auto load = [&](auto &fn, const char *name) { fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(dlsym(lib, name)); };
+    CFMutableDictionaryRef (*channels)(CFStringRef, CFStringRef, uint64_t, uint64_t, uint64_t);
+    void *(*subscribe)(void *, CFMutableDictionaryRef, CFMutableDictionaryRef *, uint64_t, CFTypeRef);
+    load(channels, "IOReportCopyChannelsInGroup");
+    load(subscribe, "IOReportCreateSubscription");
+    load(sample_, "IOReportCreateSamples");
+    load(delta_, "IOReportCreateSamplesDelta");
+    load(name_, "IOReportChannelGetChannelName");
+    load(count_, "IOReportStateGetCount");
+    load(residency_, "IOReportStateGetResidency");
+    subscription_ = subscribe(nullptr, channels(CFSTR("PMP"), CFSTR("DCS BW"), 0, 0, 0), &subscribed_, 0, nullptr);
+  }
+  CFDictionaryRef sample() const { return sample_(subscription_, subscribed_, nullptr); }
+  double mean(CFDictionaryRef from, CFDictionaryRef to) const {
+    NSDictionary *d = CFBridgingRelease(delta_(from, to, nullptr));
+    double sum = 0, count = 0;
+    for (NSDictionary *c in d[@"IOReportChannels"]) {
+      CFDictionaryRef k = (__bridge CFDictionaryRef)c;
+      if (![(__bridge NSString *)name_(k) isEqualToString:@"AGX RD"]) continue;
+      for (int i = 0; i < count_(k); ++i) {
+        const double n = double(residency_(k, i));
+        sum += n * (4.0 * i + 2.0);
+        count += n;
+      }
+    }
+    return count ? sum / count : 0.0;
+  }
+
+private:
+  void *subscription_ = nullptr;
+  CFMutableDictionaryRef subscribed_ = nullptr;
+  CFDictionaryRef (*sample_)(void *, CFMutableDictionaryRef, CFTypeRef);
+  CFDictionaryRef (*delta_)(CFDictionaryRef, CFDictionaryRef, CFTypeRef);
+  CFStringRef (*name_)(CFDictionaryRef);
+  int (*count_)(CFDictionaryRef);
+  int64_t (*residency_)(CFDictionaryRef, int);
+};
+
+// PLOUF_TRELLIS_LAB: a captured cycle's oQh projections alone (gguf_matrix_trellis_a_m16), on their own weights, as
+// they are and with parts of their work taken out (kernels/decode/trellis_lab.metal), beside a pure read of the same
+// weights in the same calls. Medians of interleaved rounds, ms a cycle.
+void trellisLab(metal::MetalBackend &backend, const std::vector<metal::CapturedCommand> &commands) {
+  using List = std::vector<metal::ComputeDispatch>;
+  List real;
+  for (const auto &command : commands)
+    for (const auto &d : command.dispatches)
+      if (d.pipelineName == "gguf_matrix_trellis_a_m16") real.push_back(d);
+  struct Shape { uint32_t count = 0; double weights = 0, logical = 0, input = 0, other = 0, output = 0; };
+  std::map<std::string, Shape> shapes;
+  Shape total;
+  metal::MetalBuffer sink = backend.allocateBuffer(1 << 12, metal::BufferStorage::Shared, "trellis lab sink");
+  List reads;
+  for (const auto &d : real) {
+    GgufTrellisParams p;
+    std::memcpy(&p, d.bytes.begin()->data, sizeof(p));
+    std::string name = std::to_string(p.input_size) + " ->";
+    Shape one;
+    one.count = 1;
+    for (int i = 0; i < 3; ++i) {
+      if (!p.cols[i]) continue;
+      name += " " + std::to_string(p.cols[i]) + "@" + std::to_string(p.code[i] / 8.0).substr(0, 3);
+      const double bytes = double(p.cols[i]) / 16 * p.input_size / 16 * p.code[i] * 4;
+      const uint32_t loads = p.code[i] <= TrellisT3 ? 2 : p.code[i] == TrellisT5 ? 0 : 3;
+      one.weights += bytes;
+      // A unit's loads: 32 lanes by two quads by `loads` of 16 bytes (T5: 13/4 on average, a slot in four loading two
+      // fine words).
+      one.logical += double(p.cols[i]) / 16 * p.input_size / 64 * 64 * 16 * (loads ? loads : 3.25);
+      one.input += double(p.cols[i]) / 16 * p.input_size * 2 * 16;
+      one.other += p.input_size / 8.0 / 3 + p.cols[i] * 4.0 + p.cols[i] / 8.0;
+      metal::ComputeDispatch t;
+      t.pipelineName = "trellis_lab_touch";
+      for (const auto &b : d.buffers) if (b.index == uint32_t(1 + 3 * i)) t.buffers.push_back({0, b.buffer});
+      t.buffers.push_back({1, sink});
+      t.threadgroups = {std::max<uint32_t>(1, uint32_t(bytes / 65536)), 1, 1};
+      t.threadsPerThreadgroup = {256, 1, 1};
+      reads.push_back(t);
+    }
+    one.output = 2.0 * p.rows * (p.cols[0] + p.cols[1] + p.cols[2]);
+    name += ", splits " + std::to_string(p.splits) + ", rows " + std::to_string(p.rows);
+    for (Shape *s : {&shapes[name], &total}) {
+      s->count += 1; s->weights += one.weights; s->logical += one.logical; s->input += one.input;
+      s->other += one.other; s->output += one.output;
+    }
+  }
+  shapes["total"] = total;
+  for (const auto &[name, s] : shapes)
+    std::printf("trellis: %3u x %-58s weights %7.1f MB, loaded by threads %7.1f MB, input rows loaded %6.1f MB, signs "
+                "and scales %.2f MB, output %.2f MB\n", s.count, name.c_str(), s.weights / 1e6, s.logical / 1e6,
+                s.input / 1e6, s.other / 1e6, s.output / 1e6);
+  double readBytes = 0;
+  for (const auto &d : reads) readBytes += d.threadgroups.x * 65536.0;
+  std::printf("trellis: the pure read takes %.1f MB in %zu calls\n", readBytes / 1e6, reads.size());
+  std::vector<std::pair<std::string, List>> variants;
+  const auto renamed = [&](const std::string &name) {
+    List own = real;
+    for (auto &d : own) d.pipelineName = name;
+    return own;
+  };
+  variants.emplace_back("the kernel", real);
+  variants.emplace_back("the kernel, again (control)", real);
+  variants.emplace_back("pure read, same weights, same calls", reads);
+  List apart = reads;
+  for (size_t i = 0; i < apart.size(); ++i) apart[i].buffers[1].buffer = backend.view(sink, 16 * (i % 256), 16);
+  variants.emplace_back("pure read, no order between calls", apart);
+  const char *names[] = {"copy of the kernel", "decodes, multiplies nothing", "loads the words, decodes nothing",
+                         "multiplies words not decoded", "no barrier in the fold", "walks no unit (fixed cost)",
+                         "multiplies 8 rows, not 16"};
+  for (int k = 0; k < 7; ++k) variants.emplace_back(names[k], renamed("trellis_lab_" + std::to_string(k)));
+  for (int k = 0; k < 7; ++k)
+    if (k != 5) variants.emplace_back(std::string(names[k]) + ", in cache", renamed("trellis_lab_cached_" + std::to_string(k)));
+  // The outputs of the copies against the kernel's, bit for bit, call by call.
+  // Each on the same input, put back between the two: an output may lie over it.
+  for (const char *name : {"gguf_matrix_trellis_a_m16", "trellis_lab_0", "trellis_lab_6"}) {
+    uint64_t moved = 0;
+    uint64_t values = 0, different = 0, zeros = 0;
+    for (const auto &d : real) {
+      GgufTrellisParams p;
+      std::memcpy(&p, d.bytes.begin()->data, sizeof(p));
+      const uint64_t n = uint64_t{p.rows} * p.out_stride;
+      const uint16_t *out = nullptr;
+      for (const auto &b : d.buffers) if (b.index == 10) out = static_cast<const uint16_t *>(b.buffer.contents());
+      if (!out) continue;
+      (void)backend.submitCommandAsync(List{d}).wait();
+      const std::vector<uint16_t> want(out, out + n);
+      metal::ComputeDispatch other = d;
+      other.pipelineName = name;
+      std::memset(const_cast<uint16_t *>(out), 0, n * 2);
+      (void)backend.submitCommandAsync(List{other}).wait();
+      for (uint64_t i = 0; i < n; ++i) { different += out[i] != want[i]; zeros += want[i] == 0; if (out[i] != want[i]) { const uint32_t a = uint32_t(want[i]) << 16, b = uint32_t(out[i]) << 16; float x, y; std::memcpy(&x, &a, 4); std::memcpy(&y, &b, 4); if (moved++ < 3) std::printf("trellis:   %s call of K %u, value %llu: %g, then %g\n", name, p.input_size, (unsigned long long)i, x, y); } }
+      values += n;
+    }
+    std::printf("trellis: %s against the kernel: %llu of %llu values differ (%llu zeros, %llu)\n", name,
+                (unsigned long long)different, (unsigned long long)values, (unsigned long long)zeros, 0ull);
+  }
+  std::vector<std::vector<double>> times(variants.size());
+  for (uint32_t round = 0; round < 41; ++round)
+    for (size_t k = 0; k < variants.size(); ++k) {
+      const size_t v = round % 2 ? variants.size() - 1 - k : k;
+      times[v].push_back(backend.submitCommandAsync(variants[v].second).wait().gpuSeconds * 1e3);
+    }
+  for (size_t v = 0; v < variants.size(); ++v) {
+    std::vector<double> t, gain;
+    for (size_t r = 1; r < times[v].size(); ++r) { t.push_back(times[v][r]); gain.push_back(times[v][r] - times[0][r]); }
+    std::sort(t.begin(), t.end());
+    std::sort(gain.begin(), gain.end());
+    std::printf("trellis: %-46s %6.3f ms, %+6.3f (10th %+.3f, 90th %+.3f)\n", variants[v].first.c_str(), t[t.size() / 2],
+                gain[gain.size() / 2], gain[gain.size() / 10], gain[gain.size() * 9 / 10]);
+  }
+  // DRAM: every load in eighths of a cycle, one every 2 ms, so that all have one rhythm; pure reads of 3/4, 1 and 5/4
+  // of the weights place the kernel between known volumes.
+  if (!std::getenv("PLOUF_LAB_DRAM")) return;
+  DramMeter meter;
+  List less, more = reads;
+  for (size_t i = 0; i < reads.size(); ++i) if (i % 4 != 3) less.push_back(reads[i]);
+  for (size_t i = 0; i < reads.size(); i += 4) more.push_back(reads[(i + reads.size() / 2) % reads.size()]);
+  const auto volume = [](const List &l) { double b = 0; for (const auto &d : l) b += d.threadgroups.x * 65536.0; return b; };
+  const std::vector<std::tuple<std::string, List, double>> loads{
+      {"pure read, less", less, volume(less)}, {"pure read", reads, volume(reads)}, {"pure read, more", more, volume(more)},
+      {"the kernel", real, 0}, {"loads the words", renamed("trellis_lab_2"), 0}, {"the kernel, in cache", renamed("trellis_lab_cached_0"), 0}};
+  for (int pass = 0; pass < 2; ++pass)
+    for (const auto &[name, list, bytes] : loads) {
+      std::vector<List> parts(8);
+      double weight = 0, whole = 0;
+      const auto cost = [](const metal::ComputeDispatch &d) { double b = 0; for (const auto &x : d.buffers) b = std::max(b, double(x.index < 10 && x.index != 0 ? 1 : 0)); return b + double(d.threadgroups.x * d.threadgroups.y); };
+      for (const auto &d : list) whole += cost(d);
+      for (const auto &d : list) { parts[std::min<size_t>(7, size_t(weight / whole * 8))].push_back(d); weight += cost(d); }
+      CFDictionaryRef from = meter.sample();
+      auto next = std::chrono::steady_clock::now();
+      double busy = 0;
+      for (int i = 0; i < 1000; ++i) {
+        if (!parts[i % 8].empty()) busy += backend.submitCommandAsync(parts[i % 8]).wait().gpuSeconds;
+        next += std::chrono::microseconds(2000);
+        while (std::chrono::steady_clock::now() < next) {}
+      }
+      CFDictionaryRef to = meter.sample();
+      std::printf("dram: %-24s %6.1f MB a cycle known, meter %6.2f GB/s, GPU busy %4.1f %%\n", name.c_str(), bytes / 1e6,
+                  meter.mean(from, to), busy / 2.0 * 100);
+    }
+}
+
+// PLOUF_MIX_DUMP=FILE: a captured cycle run again up to each hyper-connection mix, whose rows and weights go to FILE.
+void mixDump(metal::MetalBackend &backend, const std::vector<metal::CapturedCommand> &commands, const char *path) {
+  using List = std::vector<metal::ComputeDispatch>;
+  std::FILE *file = std::fopen(path, "wb");
+  const auto bound = [](const metal::ComputeDispatch &d, uint32_t index) -> const uint8_t * {
+    for (const auto &b : d.buffers) if (b.index == index) return static_cast<const uint8_t *>(b.buffer.contents());
+    return nullptr;
+  };
+  uint32_t mixes = 0, unreadable = 0;
+  for (const auto &command : commands) {
+    const auto &all = command.dispatches;
+    List pending;
+    for (size_t i = 0; i < all.size(); ++i) {
+      pending.push_back(all[i]);
+      if (!all[i].pipelineName.starts_with("hyper_connection_") || all[i].pipelineName.find("norm") == std::string::npos ||
+          i + 2 >= all.size() || !all[i + 1].pipelineName.starts_with("gguf_matrix_l") ||
+          !all[i + 2].pipelineName.starts_with("gguf_matrix_u"))
+        continue;
+      (void)backend.submitCommandAsync(pending).wait();
+      pending.clear();
+      (void)backend.submitCommandAsync(List{all[i + 1], all[i + 2]}).wait();
+      HyperConnectionParams p;
+      std::memcpy(&p, all[i].bytes.begin()->data, sizeof(p));
+      const uint32_t head[3] = {p.rows, p.inject, mixes};
+      const uint64_t wide = uint64_t{p.hidden} * 4;
+      const std::vector<std::pair<const uint8_t *, uint64_t>> parts{
+          {bound(all[i], 0), p.rows * wide * 4}, {bound(all[i], 1), wide * 4}, {bound(all[i], 2), wide * 16},
+          {bound(all[i], 3), p.rows * wide * 2}, {bound(all[i], 4), p.rows * 16ull}, {bound(all[i + 1], 1), 2097152},
+          {bound(all[i + 1], 3), 131072}, {bound(all[i + 1], 4), p.rows * 512ull}, {bound(all[i + 2], 1), 2097152},
+          {bound(all[i + 2], 3), 131072}, {bound(all[i + 2], 4), p.rows * 4096ull}};
+      if (!p.inject || std::any_of(parts.begin(), parts.end(), [](const auto &x) { return !x.first; })) { ++unreadable; i += 2; continue; }
+      std::fwrite(head, 4, 3, file);
+      for (const auto &[data, bytes] : parts) std::fwrite(data, 1, bytes, file);
+      ++mixes;
+      i += 2;
+    }
+    if (!pending.empty()) (void)backend.submitCommandAsync(pending).wait();
+  }
+  std::fclose(file);
+  std::printf("dump: %u mixes, %u left out\n", mixes, unreadable);
 }
 
 std::vector<uint32_t> pageRange(uint32_t first, uint32_t count) {
@@ -1299,7 +1532,9 @@ int main(int argc, char **argv) {
             captured.push_back(BackendInstrumentation::takeCapturedCommands(backend));
             refill(active);
           }
-          if (std::getenv("PLOUF_HYPER_LAB")) hyperLab(backend, captured.front());
+          if (std::getenv("PLOUF_TRELLIS_LAB")) trellisLab(backend, captured.front());
+          else if (const char *path = std::getenv("PLOUF_MIX_DUMP")) mixDump(backend, captured.front(), path);
+          else if (std::getenv("PLOUF_HYPER_LAB")) hyperLab(backend, captured.front());
           else
           printCensus(backend, title, captured, routing, replayed, attribute ? cycles : 0, median.gpuSeconds);
         }
