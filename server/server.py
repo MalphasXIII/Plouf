@@ -30,6 +30,7 @@ from install.models import ModelError
 
 from . import dialects, json_codec, serve_options, serve_record, unix_socket
 from . import runtime as engine_runtime
+from . import tuned
 from .backend import (
     NativeBackend,
     NativeResult,
@@ -1698,6 +1699,16 @@ def main():
         # the 27B and the 35B, they take 1.2-1.3 s of a 12.2 s start. A
         # failure here closes the engine (finally, below); one of the
         # engine's is raised by wait_ready.
+        measured = args.loop_adapter is None and tuned.recognizes(model_root)
+        if measured and args.max_concurrent_requests == 1:
+            server.engine_options.tune(tuned.settings())
+            on = server.engine_options.value("fast") == "1"
+            print_status(f"Fastest measured settings · {'on' if on else 'off'}")
+        elif measured:
+            print_status(
+                "Fastest measured settings · off, they need "
+                "--max-concurrent-requests 1"
+            )
         runtime = engine_runtime.MultiplexedRuntime(
             _native_command(args, model_root, video_format=video_format),
             relaunch_command=lambda first: _native_command(

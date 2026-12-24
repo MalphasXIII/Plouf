@@ -79,6 +79,12 @@ SERVER_FILES = (
     "crash_trace.py",
     "supervision.py",
     "serve_record.py",
+    "engine_options.py",
+    "reread.py",
+    "tuned.py",
+    "french-tokens.bin",
+    "qwen4-35b-oq3h-energy.bin",
+    "qwen4-35b-oq3h-bounds.bin",
     "chat.html",
     "favicon.svg",
 )

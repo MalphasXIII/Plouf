@@ -28,6 +28,7 @@ class EngineOptionsTests(unittest.TestCase):
         self.assertEqual(
             options.environment(),
             {
+                "PLOUF_FAST": "1",
                 "PLOUF_MULTI": "1",
                 "PLOUF_CONCURRENT": "0",
                 "PLOUF_FUSE": "1",
@@ -45,7 +46,9 @@ class EngineOptionsTests(unittest.TestCase):
 
     def test_a_change_is_kept_for_the_next_server(self):
         self.assertTrue(
-            self.options().update({"lookup": "2", "fuse_route": "1", "calibration": "0"})
+            self.options().update(
+                {"lookup": "2", "fuse_route": "1", "calibration": "0"}
+            )
         )
         environment = self.options().environment()
         self.assertEqual(environment["PLOUF_MULTI"], "2")
@@ -71,10 +74,41 @@ class EngineOptionsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             options.update({"lookup": "0"})
 
+    def test_fast_sets_the_measured_variables_and_gives_them_back(self):
+        measured = {"PLOUF_MTP": "30", "PLOUF_MULTI": "0", "PLOUF_FLOOR": "0.10"}
+        options = self.options(PLOUF_FLOOR="0.2")
+        self.assertNotIn("PLOUF_MTP", options.environment())
+        options.tune(measured)
+        environment = options.environment()
+        self.assertEqual(
+            (environment["PLOUF_MTP"], environment["PLOUF_MULTI"]), ("30", "0")
+        )
+        # The variable the server was started with wins.
+        self.assertNotIn("PLOUF_FLOOR", environment)
+        shown = {option["name"]: option for option in options.describe()}
+        self.assertEqual(
+            (
+                shown["lookup"]["value"],
+                shown["lookup"]["locked"],
+                shown["lookup"]["chosen"],
+            ),
+            ("0", True, True),
+        )
+        self.assertFalse(shown["fast"]["locked"])
+        self.assertTrue(options.update({"fast": "0"}))
+        environment = options.environment()
+        self.assertNotIn("PLOUF_MTP", environment)
+        self.assertEqual(environment["PLOUF_MULTI"], "1")
+
+    def test_a_server_started_without_fast_keeps_it_off(self):
+        options = self.options(PLOUF_FAST="0")
+        options.tune({"PLOUF_MTP": "30"})
+        self.assertNotIn("PLOUF_MTP", options.environment())
+
     def test_a_bad_change_keeps_nothing(self):
         options = self.options()
         for changes in (
-            {"stats": "1", "lookup": "3"},
+            {"stats": "1", "lookup": "9"},
             {"stats": "1", "turbo": "1"},
             {"stats": 1},
             {"stats": True},
@@ -88,7 +122,7 @@ class EngineOptionsTests(unittest.TestCase):
         for text in ("", "[]", '{"lookup": 2, "turbo": "1"}'):
             with self.subTest(text=text):
                 self.path.write_text(text)
-                self.assertEqual(self.values(self.options())["lookup"], "0")
+                self.assertEqual(self.values(self.options())["lookup"], "1")
 
 
 class EngineOptionsRouteTests(HarnessTestCase):
@@ -114,15 +148,21 @@ class EngineOptionsRouteTests(HarnessTestCase):
         response = connection.getresponse()
         return response.status, json.loads(response.read())
 
+    @staticmethod
+    def lookup(answer):
+        return next(o["value"] for o in answer["options"] if o["name"] == "lookup")
+
     def test_a_change_restarts_the_engine_once(self):
         status, answer = self.request("POST", {"lookup": "2"})
         self.assertEqual((status, answer["restarting"]), (202, True))
         self.assertEqual(self.restarts, ["new engine options"])
         status, answer = self.request("POST", {"lookup": "2"})
-        self.assertEqual((status, answer["restarting"], answer["pending"]), (200, False, False))
+        self.assertEqual(
+            (status, answer["restarting"], answer["pending"]), (200, False, False)
+        )
         self.assertEqual(len(self.restarts), 1)
         status, answer = self.request("GET")
-        self.assertEqual((status, answer["options"][0]["value"]), (200, "2"))
+        self.assertEqual((status, self.lookup(answer)), (200, "2"))
 
     def test_a_busy_engine_changes_nothing(self):
         backend = self.server.app.backend
@@ -131,7 +171,7 @@ class EngineOptionsRouteTests(HarnessTestCase):
         status, answer = self.request("POST", {"lookup": "2"})
         self.assertEqual((status, answer["error"]["code"]), (409, "engine_busy"))
         backend.active.clear()
-        self.assertEqual(self.request("GET")[1]["options"][0]["value"], "0")
+        self.assertEqual(self.lookup(self.request("GET")[1]), "1")
         self.assertEqual(self.restarts, [])
 
     def test_a_value_that_is_no_choice_is_refused(self):

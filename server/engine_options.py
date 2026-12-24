@@ -30,6 +30,17 @@ class Option:
 
 OPTIONS = (
     Option(
+        "fast",
+        "PLOUF_FAST",
+        "Fastest measured settings",
+        "Turns on together the settings measured fastest on Qwen4-35B-A3B "
+        "oQ3h, one request at a time: the MTP layer, French draft words, "
+        "two-step vocabulary heads and fewer rows checked. They choose "
+        "Repeated text, Steadier choice of length and Finer proposal scores "
+        "themselves. No effect on another model. Uses about 1 GB more.",
+        "1",
+    ),
+    Option(
         "lookup",
         "PLOUF_MULTI",
         "Repeated text",
@@ -37,7 +48,12 @@ OPTIONS = (
         "what followed the latest time, what followed most often, two "
         "different continuations at once, or the most frequent and another.",
         "1",
-        (("0", "Latest"), ("1", "Vote"), ("2", "Two continuations"), ("3", "Vote and another")),
+        (
+            ("0", "Latest"),
+            ("1", "Vote"),
+            ("2", "Two continuations"),
+            ("3", "Vote and another"),
+        ),
     ),
     Option(
         "concurrent",
@@ -101,8 +117,7 @@ OPTIONS = (
         "calibration",
         "PLOUF_RECALIBRATE",
         "Timings at start",
-        "Check the kept timings, measure them all again, or use them "
-        "unchecked.",
+        "Check the kept timings, measure them all again, or use them unchecked.",
         "auto",
         (("auto", "Check"), ("1", "Measure again"), ("0", "Use as kept")),
     ),
@@ -132,6 +147,25 @@ class EngineOptions:
         self._environ = environ
         self._lock = threading.Lock()
         self._kept = self._read()
+        # The measured model's own variables (server/tuned.py), none until the
+        # server knows the model it serves.
+        self._tuned = {}
+
+    def tune(self, variables):
+        """Take `variables` while "fast" is on. A variable the server was
+        started with still wins over each."""
+        with self._lock:
+            self._tuned = dict(variables)
+
+    def _chosen(self):
+        """The variables "fast" sets now."""
+        if not self._tuned or self._value(BY_NAME["fast"]) != "1":
+            return {}
+        return {
+            name: value
+            for name, value in self._tuned.items()
+            if name not in self._environ
+        }
 
     def _read(self):
         """The kept choices; those this version does not know are left out."""
@@ -167,6 +201,7 @@ class EngineOptions:
 
     def describe(self):
         with self._lock:
+            chosen = self._chosen()
             return [
                 {
                     "name": option.name,
@@ -176,9 +211,12 @@ class EngineOptions:
                         {"value": value, "label": label}
                         for value, label in option.choices
                     ],
-                    "value": self._value(option),
+                    "value": chosen.get(option.variable, self._value(option)),
                     "default": option.default,
-                    "locked": option.variable in self._environ,
+                    "locked": option.variable in self._environ
+                    or option.variable in chosen,
+                    # "fast" sets it, not the way the server was started.
+                    "chosen": option.variable in chosen,
                     "gain": option.gain,
                 }
                 for option in OPTIONS
@@ -199,7 +237,7 @@ class EngineOptions:
                     )
                 elif value != "auto":
                     values[option.variable] = value
-            return values
+            return values | self._chosen()
 
     def update(self, changes):
         """Keep `changes`, values by option name, all or none; returns whether

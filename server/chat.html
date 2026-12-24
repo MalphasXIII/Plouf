@@ -427,7 +427,7 @@
       label.textContent = option.label;
       const about = [option.description];
       if (option.gain) about.push(option.gain);
-      if (option.locked) about.push('Set when the server was started.');
+      if (option.locked) about.push(option.chosen ? 'Set by “Fastest measured settings”.' : 'Set when the server was started.');
       const box = document.createElement('div');
       box.className = 'control';
       box.append(control);

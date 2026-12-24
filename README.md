@@ -48,6 +48,49 @@ modèles de 24 Go en parallèle sur une machine de 32 Go.
 
 ## Performance
 
+### Réglages rapides de la 0.5.4
+
+Avec `Jundot/Qwen4-35B-A3B-oQ3h-mtp`, le brouillon DFlash2 et `--max-concurrent-requests 1`,
+le serveur allume de lui-même les réglages mesurés les plus rapides et l'écrit au démarrage
+(`Fastest measured settings · on`). Rien à régler. Ils réunissent :
+
+- la couche MTP du modèle, mélangée au brouillon DFlash2 (`PLOUF_MTP=30`, `PLOUF_SHARP=1.75`,
+  `PLOUF_ROWS=8`) ;
+- les mots français ajoutés au vocabulaire du brouillon (`PLOUF_FRENCH=1`) ;
+- des têtes de vocabulaire en deux temps : un tri à 2 bits sur tous les mots, puis le calcul
+  complet sur les seuls candidats (`PLOUF_HEAD_SCREEN`, `PLOUF_DRAFT_SCREEN`, `PLOUF_HEAD_DRAW`) ;
+- les propositions estimées à moins de 10 % ne sont pas vérifiées (`PLOUF_FLOOR=0.10`).
+
+Mesures sur un M6 à 12 cœurs GPU et 32 Go, macOS 27.2, température 1, top_p 0,95, top_k 20,
+une requête à la fois, configurations entrelacées :
+
+| Comparaison | Vitesse d'écriture | Écart (IC à 95 %) | Paires |
+|---|---|---|---|
+| Splash 1.9.0 → Plouf 0.5.4 | 97,8 → 113,8 tok/s | **+15,2 %** [+12,5 ; +17,9] | 192 |
+| Plouf avec MTP et français, sans les têtes en deux temps ni le seuil | 105,0 → 114,1 tok/s | +8,0 % [+6,6 ; +9,5] | 192 |
+
+La vitesse dépend du texte : contre Splash 1.9.0, 89,7 tok/s contre 70,9 en français et
+147,5 contre 130,0 sur du code. Plouf a été plus rapide 166 fois sur 192.
+
+Limites :
+
+- le tri à 2 bits peut en principe écarter un mot. Aucun écart de loi n'a été vu sur 39 000 mots,
+  ce qui est une équivalence mesurée et non une preuve ;
+- le tri a été étalonné sur ce modèle précis. Le serveur le reconnaît par l'empreinte de sa
+  configuration et de sa tête de vocabulaire ; tout autre modèle garde les réglages ordinaires ;
+- à température 0, avec top_k au-delà de 20, min_p, des pénalités ou un format imposé, le moteur
+  revient à la tête complète ;
+- compter environ 1 Go de mémoire de plus, et 9 ms de plus avant le premier mot d'un prompt court ;
+- la qualité des textes est celle du modèle : à l'aveugle, un juge automatique a préféré Splash
+  9 fois et Plouf 7 fois sur 16.
+
+`PLOUF_FAST=0`, ou **Fastest measured settings** dans la page web, les éteint tous. Une
+variable `PLOUF_*` donnée au lancement l'emporte toujours sur la valeur correspondante.
+Les réglages décrits ensuite sont ceux des autres modèles, ou de `PLOUF_FAST=0` : les réglages
+rapides choisissent eux-mêmes `PLOUF_SMOOTH`, `PLOUF_SCORES` et `PLOUF_MULTI`.
+
+### Réglages ordinaires
+
 Contre Splash 1.9.1, Qwen4-35B-A3B oQ3h avec DFlash2 écrit 3,0 % ± 1,7 plus vite (96 paires de
 réponses à température 1, M6 à 12 cœurs, 109,8 contre 107,3 tok/s), avec la même vitesse de lecture.
 
