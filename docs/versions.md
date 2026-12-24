@@ -2,7 +2,7 @@
 
 [Retour à Plouf](../README.md)
 
-Les versions publiées ont chacune leur branche, `plouf/<version>`. Les gains sont mesurés sur un M6 à 12 cœurs avec
+La version officielle, 0.5.4, est sur `main`. Les versions précédentes publiées gardent leur branche, `plouf/<version>`. Les gains sont mesurés sur un M6 à 12 cœurs avec
 Qwen4-35B-A3B oQ3h ; voir [Mesures](performance.md).
 
 | Version | Date | Apport | Effet mesuré |

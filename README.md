@@ -17,7 +17,7 @@ Il faut macOS 27 ou ultérieur, Python 3.12 à 3.14, et Xcode 26 ou ultérieur a
 Metal 4 qui connaît `uint4b_format`. Plouf est distribué sous forme de sources.
 
 ```sh
-git clone -b plouf/0.5.4 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.4
+git clone https://github.com/MalphasXIII/Plouf.git Plouf-0.5.4
 cd Plouf-0.5.4
 make -j4
 ./plouf --version
@@ -27,7 +27,7 @@ Pour garder une ancienne version à côté, depuis son dépôt :
 
 ```sh
 git fetch origin
-git worktree add --detach ../Plouf-0.5.4 origin/plouf/0.5.4
+git worktree add --detach ../Plouf-0.5.4 origin/main
 ```
 
 ## Démarrage

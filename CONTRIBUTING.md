@@ -4,7 +4,7 @@ Pour signaler un problème, indiquer la version de Plouf (`./plouf --version`), 
 macOS, le modèle servi et la commande de lancement. Retirer d'abord les conversations, les clés et les
 chemins personnels.
 
-Une modification part de la branche de la version en cours, `plouf/<version>`. Dire ce qui change et
+Une modification part de `main`, la version officielle. Dire ce qui change et
 comment c'est testé. `make check` ne demande aucun modèle, mais lance les tests Metal : il faut un Mac
 pris en charge. Les contrôles avec un vrai modèle sont dans [Validate](docs/validate.md).
 
