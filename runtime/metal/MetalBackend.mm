@@ -330,6 +330,27 @@ id<MTLLibrary> loadLibrary(id<MTLDevice> device, const std::string &metallibPath
     return library;
 }
 
+// Le noyau de lecture prealable : un mot de 16 octets par ligne de 128.
+id<MTLComputePipelineState> preloadPipeline(id<MTLDevice> device) {
+    static id<MTLComputePipelineState> pipeline = [&] {
+        NSString *source = @"#include <metal_stdlib>\nusing namespace metal;\n"
+            "kernel void preload(device const uint4 *a [[buffer(0)]], device uint4 *o [[buffer(1)]], uint t [[thread_position_in_grid]]) {\n"
+            "  uint4 x = 0; for (uint i = 0; i < 16; ++i) x ^= a[(t * 16 + i) * 8];\n"
+            "  if (all(x == uint4(0x9E3779B9, 0x12345678, 0x0BADF00D, 0x55AA55AA))) o[0] = x; }";
+        NSError *error = nil;
+        id<MTLLibrary> library = [device newLibraryWithSource:source options:nil error:&error];
+        return [device newComputePipelineStateWithFunction:[library newFunctionWithName:@"preload"] error:&error];
+    }();
+    return pipeline;
+}
+// Les appels courts, limites par le calcul : bit = rang dans cette liste.
+int shortRank(std::string_view name) {
+    static constexpr std::string_view names[] = {"verify_gdn", "gguf_rotate", "hyper_connection_moe", "hyper_connection_combine",
+                                                 "gguf_float", "moe_route", "moe_group", "attention_", "moe_trellis_rotate"};
+    for (int i = 0; i < 9; ++i) if (name.starts_with(names[i])) return i;
+    return -1;
+}
+
 // Metal orders every dispatch; PLOUF_CONCURRENT=1 encodes with concurrent
 // dispatch, the backend placing the memory barriers itself (BarrierPlan).
 // Concurrent, the 35B oQ3h's decode cycles took 0.5% longer at 4, 8 and 16
@@ -462,6 +483,16 @@ id<MTLComputePipelineState> createPipeline(id<MTLDevice> device, id<MTLLibrary> 
 }
 
 }  // namespace
+
+Preload &preload() {
+    static Preload value = [] {
+        Preload set;
+        if (const char *text = std::getenv("PLOUF_PRELOAD")) std::sscanf(text, "%d:%u:%u", &set.mode, &set.bytes, &set.shorts);
+        return set;
+    }();
+    return value;
+}
+
 
 bool commandOutOfMemory(NSError *error) noexcept {
     return error && [error.domain isEqualToString:MTLCommandBufferErrorDomain] &&
@@ -2286,7 +2317,9 @@ struct MetalBackend::Impl {
                     __unsafe_unretained id<MTLBuffer> buffers[kBufferArgumentEntries];
                     NSUInteger offsets[kBufferArgumentEntries];
                     EncoderResidency encoderResidency(encoderStamps, tables);
-                    const bool concurrent = concurrentDispatch();
+                    const Preload ahead_ = preload();
+                    const bool concurrent = concurrentDispatch() || ahead_.mode;
+                    size_t aheadOf = 0; uint64_t aheadBytes = 0; bool aheadSecond = false;
                     BarrierPlan barriers;
                     std::vector<BarrierPlan::Range> ranges;
                     for (size_t index = 0; index < dispatches.size(); ++index) {
@@ -2321,7 +2354,23 @@ struct MetalBackend::Impl {
                                 ranges.push_back({grid.allocation.get(), grid.offsetBytes,
                                                   grid.offsetBytes + grid.lengthBytes, false});
                             }
-                            if (barriers.conflicts(ranges, opaque)) {
+                            // Mode 3, laboratoire seul (resultats faux) : le plafond d'un enchainement, sans les barrieres
+                            // de rang 0 rotation puis 1 passe du second temps des experts, 2 projections, 3 toutes.
+                            const auto skipped = [&] {
+                                if (ahead_.mode != 3) return false;
+                                const std::string_view name = dispatch.pipelineName;
+                                const auto was = [&](size_t back, std::string_view prefix) {
+                                    return index >= back && dispatches[index - back].source->pipelineName.starts_with(prefix);
+                                };
+                                if (ahead_.shorts >> 3 & 1U) return true;
+                                if (name.starts_with("moe_trellis_rotate") && was(1, "moe_trellis_pass")) return bool(ahead_.shorts & 1U);
+                                if (name.starts_with("moe_trellis_pass") && was(2, "moe_trellis_pass")) return bool(ahead_.shorts >> 1 & 1U);
+                                return name.starts_with("gguf_matrix") && bool(ahead_.shorts >> 2 & 1U);
+                            };
+                            if (skipped()) {
+                            } else if (ahead_.mode) {
+                                [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
+                            } else if (barriers.conflicts(ranges, opaque)) {
                                 [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
                                 barriers.clear();
                             }
@@ -2368,6 +2417,49 @@ struct MetalBackend::Impl {
                         } else {
                             [encoder dispatchThreadgroups:item.groups
                                      threadsPerThreadgroup:item.threads];
+                        }
+                        if (ahead_.mode == 2) {
+                            const int rank = shortRank(dispatch.pipelineName);
+                            if (rank < 0 || !(ahead_.shorts >> rank & 1U)) continue;
+                            size_t next = index + 1;
+                            while (next < dispatches.size() && next < index + 4 &&
+                                   shortRank(dispatches[next].source->pipelineName) >= 0) ++next;
+                            if (next >= dispatches.size()) continue;
+                            const bool experts = dispatches[next].source->pipelineName.starts_with("moe_trellis_pass");
+                            if (!experts && !dispatches[next].source->pipelineName.starts_with("gguf_matrix")) continue;
+                            const BufferBinding *weights = nullptr;
+                            // L'expert partage : sa premiere matrice, puis la seconde une fois la premiere lue.
+                            if (experts) {
+                                if (!(ahead_.shorts >> 9 & 1U)) continue;
+                                const auto bound = [&](uint32_t at) {
+                                    for (const BufferBinding &binding : dispatches[next].source->buffers)
+                                        if (binding.index == at) return &binding;
+                                    return static_cast<const BufferBinding *>(nullptr);
+                                };
+                                weights = bound(5);
+                                if (aheadOf == next && aheadBytes >= weights->buffer.impl_->lengthBytes) {
+                                    aheadBytes = 0; weights = bound(8); aheadSecond = true;
+                                } else if (aheadOf == next && aheadSecond) weights = bound(8);
+                                if (aheadOf != next) aheadSecond = false;
+                            } else for (const BufferBinding &binding : dispatches[next].source->buffers)
+                                if (!weights || binding.buffer.impl_->lengthBytes > weights->buffer.impl_->lengthBytes)
+                                    weights = &binding;
+                            if (aheadOf != next) aheadOf = next, aheadBytes = 0;
+                            const MetalBuffer::Impl &buffer = *weights->buffer.impl_;
+                            // Le temps habituel de l'appel court, en microsecondes pour 8 lignes.
+                            static constexpr uint32_t usual[] = {30, 8, 7, 6, 6, 4, 3, 12, 5};
+                            const uint64_t span = std::min<uint64_t>(uint64_t{ahead_.bytes} * usual[rank],
+                                                                     buffer.lengthBytes - std::min<uint64_t>(aheadBytes, buffer.lengthBytes)) &
+                                                  ~uint64_t{2047};
+                            if (!span) continue;
+                            id<MTLBuffer> source = buffer.allocation->buffer;
+                            encoderResidency.reach(*buffer.allocation, buffer.offsetBytes, buffer.lengthBytes);
+                            static id<MTLBuffer> sink = [source.device newBufferWithLength:64 options:MTLResourceStorageModeShared];
+                            [encoder setComputePipelineState:preloadPipeline(source.device)];
+                            [encoder setBuffer:source offset:(buffer.offsetBytes + aheadBytes) & ~NSUInteger{15} atIndex:0];
+                            [encoder setBuffer:sink offset:0 atIndex:1];
+                            [encoder dispatchThreads:MTLSizeMake(span / 2048, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
+                            aheadBytes += span;
                         }
                     }
                     encodeSteps(dispatches.size());

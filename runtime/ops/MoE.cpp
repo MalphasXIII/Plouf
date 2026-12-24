@@ -298,6 +298,11 @@ namespace {
 // pass's column tiles are its staged columns, on the int8 passes those of a
 // group of the down pass's inputs. A streamed block's grouping is that of a
 // step whose passes run around its load (MoE::add).
+// Essai de nuit (PLOUF_SHARED_AHEAD=1) : l'expert partage en tete des tuiles.
+uint32_t sharedAhead() {
+  static const bool on = [] { const char *flag = std::getenv("PLOUF_SHARED_AHEAD"); return flag && *flag != '0'; }();
+  return on;
+}
 MoeGroupParams groupParams(const MoePlan &plan, const BlockMoeWeights &weights, const MoeBuffers &buffers) {
   const MoeShape shape = plan.shape();
   const bool trellis = weights.gate.routed.isTrellis();
@@ -306,7 +311,8 @@ MoeGroupParams groupParams(const MoePlan &plan, const BlockMoeWeights &weights, 
                            (plan.configuration().int8Passes ? GGUF_PREFILL_INT8_GROUP : GGUF_STAGED_COLUMNS),
                        shape.hiddenSize / GGUF_TILE_COLUMNS / plan.configuration().downColumnTiles,
                        weights.stream != nullptr && !trellis, buffers.lanes,
-                       plan.configuration().chainedPasses && !weights.stream && !trellis};
+                       plan.configuration().chainedPasses && !weights.stream && !trellis,
+                       trellis && sharedAhead()};
   // The trellis passes' threadgroups each run an output block of a tile (moe_trellis_pass): the gate's and the
   // up's, then the down's.
   if (trellis) {

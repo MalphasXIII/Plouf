@@ -3762,6 +3762,11 @@ struct Runtime::Impl {
     decode.capturedTargetHidden = decodeArena->all(DecodeTensor::CapturedTargetHidden);
     decode.finalHidden = decodeArena->all(DecodeTensor::FinalHidden);
     decode.logits = decodeArena->all(DecodeTensor::Logits);
+    decode.screens = !record && std::ranges::all_of(entries, [](const Request *entry) {
+      const ops::SamplingPolicy policy = samplingPolicy(*entry);
+      return !policy.constrained && !policy.penalties.active() && policy.minP == 0.0F &&
+             (policy.temperature == 0.0F || (policy.topK > 0 && policy.topK <= 20));
+    });
     const QwenTargetPrefillChunk chunk{buffers, sequences, step.rows, &decode};
     static_cast<void>(
         targetModel->addPrefill(graph, std::span(&chunk, 1), kvPages, reads, {0, geometry.target.mainLayers()}, nullptr));
@@ -4079,6 +4084,26 @@ struct Runtime::Impl {
     }
     out << "]}";
     record->write(out.str());
+    // PLOUF_HIDDEN_DUMP: the cycle's rows of the layers the draft reads, rows x layers x width of bf16.
+    static std::FILE *hidden = [] { const char *path = std::getenv("PLOUF_HIDDEN_DUMP"); return path && *path ? std::fopen(path, "wb") : nullptr; }();
+    // PLOUF_FINAL_DUMP: les lignes finales de Qwen (entree de la tete), puis les logits des 30 premiers cycles a part.
+    static std::FILE *finals = [] { const char *path = std::getenv("PLOUF_FINAL_DUMP"); return path && *path ? std::fopen(path, "wb") : nullptr; }();
+    static std::FILE *truth = [] { const char *path = std::getenv("PLOUF_FINAL_DUMP"); return path && *path ? std::fopen((std::string(path) + ".logits").c_str(), "wb") : nullptr; }();
+    if (finals) {
+      const size_t width = geometry.target.hiddenSize, rows = lane.rows.rows, vocabulary = geometry.target.vocabularySize;
+      std::fwrite(contents<uint16_t>(decodeArena->all(DecodeTensor::FinalHidden), "final rows") + size_t{lane.rows.first} * width, 2, rows * width, finals);
+      std::fflush(finals);
+      static int seen = 0;
+      if (truth && seen++ < 30) std::fwrite(contents<float>(decodeArena->all(DecodeTensor::Logits), "logits") + size_t{lane.rows.first} * vocabulary, 4, vocabulary, truth), std::fflush(truth);
+    }
+    if (hidden) {
+      const size_t width = size_t{geometry.draft.targetHiddenSize()}, rows = lane.rows.rows;
+      const uint32_t head[2] = {uint32_t(rows), uint32_t(width)};
+      std::fwrite(head, sizeof head, 1, hidden);
+      std::fwrite(contents<uint16_t>(decodeArena->all(DecodeTensor::CapturedTargetHidden), "captured rows") + size_t{lane.rows.first} * width,
+                  sizeof(uint16_t), rows * width, hidden);
+      std::fflush(hidden);
+    }
   }
 
   // A cycle's results once its command completed, which ends the command's

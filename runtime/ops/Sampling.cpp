@@ -2,6 +2,7 @@
 
 #include "metal/abi/Sampling.h"
 #include "ops/BufferExtent.hpp"
+#include "ops/HeadScreen.hpp"
 
 #include <algorithm>
 #include <array>
@@ -344,7 +345,17 @@ void Sampling::addSelection(metal::CommandGraph &graph, const TargetSamplingPara
               {buffers.argmaxValues, buffers.argmaxIndices, buffers.outputTokens, buffers.laneRows}, params,
               {most, lanes, 1}, {32, 1, 1});
   }
-  if (sampledLanes) {
+  if (HeadScreen::Rows screen = HeadScreen::take(buffers.logits); sampledLanes && screen.rows) {
+    graph.add("decode_sample_candidates_end",
+              {buffers.logits, buffers.constraintMasks, screen.rows, screen.ids, buffers.vocabularyRows, screen.grid,
+               buffers.laneRows}, params, {most, lanes, 1}, {kVocabularyThreads, 1, 1});
+    graph.add("decode_sample_mass_sharded",
+              {buffers.logits, buffers.constraintMasks, buffers.partialMasses, buffers.laneRows}, params,
+              {most * kTargetShards, lanes, 1}, metal::IndirectGrid{screen.grid, 16}, {256, 1, 1});
+    graph.add("decode_sample_vocabulary_search",
+              {buffers.logits, buffers.constraintMasks, buffers.partialMasses, buffers.vocabularyRows, buffers.laneRows},
+              params, {most, lanes, 1}, metal::IndirectGrid{screen.grid, 32}, {kVocabularyThreads, 1, 1});
+  } else if (sampledLanes) {
     graph.add("decode_sample_mass_sharded",
               {buffers.logits, buffers.constraintMasks, buffers.partialMasses, buffers.laneRows}, params,
               {most * kTargetShards, lanes, 1});
@@ -352,6 +363,8 @@ void Sampling::addSelection(metal::CommandGraph &graph, const TargetSamplingPara
               {buffers.logits, buffers.constraintMasks, buffers.partialMasses, buffers.vocabularyRows,
                buffers.laneRows},
               params, {most, lanes, 1}, {kVocabularyThreads, 1, 1});
+  }
+  if (sampledLanes) {
     graph.add("decode_sample_vocabulary_draw",
               {buffers.logits, buffers.constraintMasks, buffers.vocabularyRows, buffers.uniforms,
                buffers.outputTokens, buffers.vocabularyRanges, buffers.vocabularyArrivals, buffers.laneRows,

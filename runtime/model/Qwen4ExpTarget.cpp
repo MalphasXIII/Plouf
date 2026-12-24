@@ -117,6 +117,7 @@ Qwen4ExpTarget::Qwen4ExpTarget(const Qwen4ExpWeights &weights, const QwenTargetG
                 })));
   requireSharedAttention();
   requireDraftRows(false, false);
+  screen_ = ops::HeadScreen::shared(backend, vocabularyProjection());
 }
 
 QwenTargetScratchBytes Qwen4ExpTarget::allocatedScratchBytes() const noexcept { return steps_.allocatedBytes(); }
@@ -456,6 +457,12 @@ metal::MetalBuffer Qwen4ExpTarget::addPrefillEnd(PrefillStep &step) const {
   const bool combines = defersCombine(step, geometry_.mainLayers() - 1);
   if (const QwenTargetDecodeBuffers *d = step.decode) {
     const ops::Linear &linear = this->linear(step);
+    if (screen_ && d->screens) {
+      static_cast<void>(addMix(step, weights_.finalHyper, d->finalHidden, combines, ops::LinearInput::Plain));
+      screen_->add(step.graph, backend_, linear, {.input = d->finalHidden, .output = d->logits, .scratch = step.buffers.linearScratch},
+                   vocabularyProjection(), step.rows, step.buffers.laneRows, d->step.lanes);
+      return d->finalHidden;
+    }
     addHead(step.graph, linear, d->finalHidden, d->logits, step.rows, step.buffers.linearScratch,
             addMix(step, weights_.finalHyper, d->finalHidden, combines,
                    linear.headInput(vocabularyProjection(), step.rows)));

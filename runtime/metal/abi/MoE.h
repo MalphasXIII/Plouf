@@ -107,10 +107,11 @@ struct MoeGroupParams {
   uint32_t streamed;
   uint32_t lanes;
   uint32_t chained;
+  uint32_t shared_ahead;  // essai de nuit : les tuiles partagees en tete
 };
 
-static_assert(sizeof(MoeGroupParams) == 36,
-              "MoE grouping parameters are 36 bytes on both sides");
+static_assert(sizeof(MoeGroupParams) == 40,
+              "MoE grouping parameters are 40 bytes on both sides");
 
 // A decode step's router projection, selection and grouping in one dispatch
 // (kernels/shared/moe_route_fused.metal), of at most MOE_ROUTE_FUSED_TOP_K
@@ -121,7 +122,7 @@ struct MoeRouteFusedParams {
   struct MoeRouteParams route;
   struct MoeGroupParams group;
 };
-static_assert(sizeof(MoeRouteFusedParams) == 88, "fused MoE routing parameters are 88 bytes on both sides");
+static_assert(sizeof(MoeRouteFusedParams) == 92, "fused MoE routing parameters are 88 bytes on both sides");
 
 // The most rows of a narrow step (ops::MoePlan::narrow), whose staged gate/up
 // pass reads its rows in place (MoeGgufGateUpParams), all of them in an 8-row
@@ -274,7 +275,7 @@ struct MoeInt8ExpertParams {
 };
 
 static_assert(sizeof(MoeInt8ExpertParams) == 36,
-              "MoE int8 expert parameters are 36 bytes on both sides");
+              "MoE int8 expert parameters are 40 bytes on both sides");
 
 // The gate and up passes in one (moe_expert_gguf_m<rows>_gate_up[_mixed]):
 // their sizes, expert count, floor and chunk slots, as MoeGgufExpertParams

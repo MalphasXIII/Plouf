@@ -381,6 +381,8 @@ struct QwenTargetDecodeBuffers final {
   metal::MetalBuffer capturedTargetHidden;
   metal::MetalBuffer finalHidden;
   metal::MetalBuffer logits;
+  // Les reglages des lignes ne lisent que les 20 premiers logits : la tete peut les cribler (ops::HeadScreen).
+  bool screens = false;
 };
 
 // A chunk of a prefill command: `rows` rows of its lanes' sequences, packed

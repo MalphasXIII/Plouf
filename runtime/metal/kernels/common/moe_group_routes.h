@@ -86,7 +86,9 @@ inline void moe_group_routes_phase(
   // The shared slices' rows follow the resident experts', and the absent
   // experts' theirs.
   const uint shared_first_row = total.z;
-  const uint tile_offset = absent ? resident + prefix.y : prefix.x;
+  // PLOUF essai de nuit : hors flux, les tuiles de l'expert partage passent en tete, ou un prechargement les trouve.
+  const bool shared_ahead = params.shared_ahead && !params.streamed;
+  const uint tile_offset = absent ? resident + prefix.y : prefix.x + (shared_ahead ? Shared * shared_tiles : 0);
   const uint first_row = absent ? shared_first_row + Shared * params.rows + prefix.w : prefix.z;
   first_rows[thread_index] = LastOnly && !count ? ~0u : first_row;
   for (uint tile = 0; tile < expert_tiles; ++tile) {
@@ -116,7 +118,7 @@ inline void moe_group_routes_phase(
   // Slice s's tiles and grouped rows follow slice s - 1's.
   for (uint tile = thread_index; tile < shared_tiles; tile += Slots) {
     for (uint slice = 0; slice < Shared; ++slice)
-      tiles[total.x + slice * shared_tiles + tile] = MoeTileDescriptor{
+      tiles[(shared_ahead ? 0 : total.x) + slice * shared_tiles + tile] = MoeTileDescriptor{
           params.experts + slice,
           min(params.tile_rows, params.rows - tile * params.tile_rows),
           shared_first_row + slice * params.rows + tile * params.tile_rows};

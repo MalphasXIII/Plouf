@@ -244,6 +244,40 @@ void printCensus(metal::MetalBackend &backend, const std::string &title,
     sums.push_back(sum);
     wholes.push_back(median(all));
   }
+  // PLOUF_PRELOAD_LAB : chaque cycle capture rejoue en entier, bras entrelaces dans un ordre tournant.
+  if (std::getenv("PLOUF_PRELOAD_LAB")) {
+    struct Arm { const char *name; metal::Preload set; };
+    std::vector<Arm> arms = {{"serie", {}}, {"serie bis", {}}, {"barrieres", {1}}};
+    // PLOUF_PRELOAD_ARMS="octets/us:masque,..."
+    static std::vector<std::string> names; names.reserve(64);
+    if (const char *text = std::getenv("PLOUF_PRELOAD_ARMS")) {
+      std::istringstream in(text); std::string one;
+      while (std::getline(in, one, ',')) { metal::Preload set{2}; std::sscanf(one.c_str(), "%u:%u", &set.bytes, &set.shorts); if (!set.bytes) set.mode = 3; names.push_back(one); arms.push_back({names.back().c_str(), set}); }
+    }
+    std::vector<std::vector<double>> times(arms.size());
+    const int rounds = 9;
+    for (const auto &commands : cycles) {
+      std::vector<metal::ComputeDispatch> all;
+      for (const auto &command : commands) all.insert(all.end(), command.dispatches.begin(), command.dispatches.end());
+      std::vector<std::vector<double>> own(arms.size());
+      for (int r = 0; r < rounds; ++r)
+        for (size_t k = 0; k < arms.size(); ++k) {
+          const size_t a = (k * (r % 2 ? arms.size() - 1 : 1) + size_t(r)) % arms.size();
+          metal::preload() = arms[a].set;
+          own[a].push_back(backend.submitCommandAsync(all).wait().gpuSeconds * 1e3);
+        }
+      metal::preload() = {};
+      for (size_t a = 0; a < arms.size(); ++a) { std::sort(own[a].begin(), own[a].end()); times[a].push_back(own[a][rounds / 2]); }
+    }
+    std::printf("\n== prechargement : %zu cycles, medianes de %d tours ==\n", cycles.size(), rounds);
+    for (size_t a = 0; a < arms.size(); ++a) {
+      double mean = 0, delta = 0, square = 0; const double n = double(cycles.size());
+      for (size_t c = 0; c < cycles.size(); ++c) { const double d = times[a][c] - times[0][c]; mean += times[a][c] / n; delta += d / n; square += d * d; }
+      std::printf("%-14s %8.3f ms  ecart %+7.3f +- %.3f ms\n", arms[a].name, mean, delta,
+                  1.96 * std::sqrt(std::max(0.0, square / n - delta * delta) / std::max(1.0, n - 1)));
+    }
+    return;
+  }
   const Spread whole = spread(wholes), sum = spread(sums);
   std::printf("\n== %s fused census: %zu cycles of %zu dispatches; the cycle %.2f ms fused, %.2f ms as a captured "
               "cycle (%.2f-%.2f), %.2f ms as each pipeline alone ==\n",

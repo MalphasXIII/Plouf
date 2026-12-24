@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ops/HeadScreen.hpp"
 #include "Model.hpp"
 #include "StateLayout.hpp"
 #include "WeightStore.hpp"
@@ -417,6 +418,8 @@ private:
     ops::Projection head;
     bool always = false;
   };
+  // Le crible de la premiere partie du vocabulaire et celui des mots francais (PLOUF_DRAFT_SCREEN=candidats).
+  std::unique_ptr<ops::HeadScreen> screenFirst_, screenListed_;
   std::optional<Listed> listed_;
 
   const DFlashDraftWeights &weights_;

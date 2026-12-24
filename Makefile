@@ -269,6 +269,7 @@ ENGINE_CPP_SOURCES := \
 	runtime/ops/Embedding.cpp \
 	runtime/ops/ExecutionPlans.cpp \
 	runtime/ops/GDN.cpp \
+	runtime/ops/HeadScreen.cpp \
 	runtime/ops/InklingVision.cpp \
 	runtime/ops/MuseGlimmerVision.cpp \
 	runtime/ops/Linear.cpp \

@@ -210,6 +210,16 @@ DFlashDraft::DFlashDraft(const DFlashDraftWeights &weights,
     vocabularies_.push_back(
         {tokens, added, head.rows(backend, {added[0], added[1]}).plannedAs(subset.columns(head.outputSize))});
   }
+  const char *screened = std::getenv("PLOUF_DRAFT_SCREEN");
+  const uint32_t capacity = screened ? uint32_t(std::strtoul(screened, nullptr, 10)) : 0;
+  const std::shared_ptr<ops::HeadScreen> whole_screen = capacity ? ops::HeadScreen::shared(backend, head) : nullptr;
+  if (whole_screen) {
+    std::vector<uint32_t> own;
+    for (const auto &range : vocabularies_.front().added)
+      for (uint32_t row = 0; row < range.count; ++row) own.push_back(range.first + row);
+    std::fprintf(stderr, "crible du brouillon : %zu mots, tete de %u colonnes\n", own.size(), vocabularies_.front().head.outputSize);
+    if (own.size() == vocabularies_.front().head.outputSize) screenFirst_ = whole_screen->rowsOf(backend, own, capacity);
+  }
   const char *mode = std::getenv("PLOUF_FRENCH"), *path = std::getenv("PLOUF_FRENCH_LIST");
   if (!mode || std::string_view(mode) == "0" || !path || narrowSubset == whole) return;
   std::ifstream file(path, std::ios::binary | std::ios::ate);
@@ -230,6 +240,7 @@ DFlashDraft::DFlashDraft(const DFlashDraftWeights &weights,
   std::memcpy(listed.map.contents(), tokens.data(), bytes);
   listed.head = gatheredRows(backend, head, tokens).plannedAs(subset.columns(head.outputSize));
   listed_ = std::move(listed);
+  if (whole_screen) screenListed_ = whole_screen->rowsOf(backend, tokens, capacity);
 }
 
 bool DFlashDraft::proposesFrom(ops::DraftVocabulary vocabulary, std::span<const uint32_t> tokens, uint32_t anchor) {
@@ -490,7 +501,13 @@ void DFlashDraft::addHead(metal::CommandGraph &graph, const DFlashDecodeBuffers 
   uint64_t first = 0;
   for (size_t index = 0; index < vocabularies_.size() && step.holding[index]; ++index) {
     const uint64_t floats = logitFloats(step, index);
-    prepared = target.addHead(graph, backend_,
+    if (!index && screenFirst_ && word) {
+      screenFirst_->add(graph, backend_, target,
+                        {.input = buffers.finalHidden,
+                         .output = backend_.view(buffers.logits, first * sizeof(float), floats * sizeof(float)),
+                         .scratch = scratch}, vocabularies_[index].head, step.holding[index] * proposals + word);
+      prepared = {};
+    } else prepared = target.addHead(graph, backend_,
                               {.input = buffers.finalHidden,
                                .output = backend_.view(buffers.logits, first * sizeof(float), floats * sizeof(float)),
                                .scratch = scratch, .prepared = prepared},
@@ -506,7 +523,12 @@ void DFlashDraft::addHead(metal::CommandGraph &graph, const DFlashDecodeBuffers 
                             weights_.selectorProjection, linear.plan(weights_.selectorProjection, rows));
     if (word) prepared = {};
   }
-  if (step.listed)
+  if (step.listed && screenListed_ && word)
+    screenListed_->add(graph, backend_, target,
+                       {.input = buffers.finalHidden,
+                        .output = backend_.view(buffers.logits, first * sizeof(float), listedFloats(step) * sizeof(float)),
+                        .scratch = scratch}, listed_->head, proposals + word);
+  else if (step.listed)
     target.addHead(graph, backend_,
                    {.input = buffers.finalHidden,
                     .output = backend_.view(buffers.logits, first * sizeof(float), listedFloats(step) * sizeof(float)),

@@ -8,6 +8,7 @@
 // selects; and the head reads the final mix without a norm. Its step scratch
 // and the inputs it makes of a step's tokens are Qwen4Steps'.
 
+#include "ops/HeadScreen.hpp"
 #include "model/Qwen4Steps.hpp"
 #include "model/QwenTarget.hpp"
 
@@ -67,6 +68,7 @@ public:
   [[nodiscard]] std::vector<uint32_t> verifyTableRows(const ops::LaneRows &rows) const override;
 
 private:
+  std::shared_ptr<ops::HeadScreen> screen_;
   // The shared prefill's layer loop runs the family's (QwenTarget::addPrefillLayers).
   friend class QwenTarget;
 

@@ -123,6 +123,12 @@ struct DispatchSize {
   uint64_t z = 1;
 };
 
+// Prechargement (essai de nuit) : `mode` 0 aucun, 1 temoin (encodeur simultane, une barriere avant chaque
+// appel), 2 avec lecture prealable des poids de la prochaine projection pendant les appels courts, au plus
+// `bytes` par microseconde estimee. PLOUF_PRELOAD=mode[:octets par appel court].
+struct Preload { int mode = 0; uint32_t bytes = 0; uint32_t shorts = 0xFFFFFFFF; };
+Preload &preload();
+
 struct BufferBinding {
   uint32_t index = 0;
   MetalBuffer buffer;

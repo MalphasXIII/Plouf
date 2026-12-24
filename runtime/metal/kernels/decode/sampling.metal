@@ -1,4 +1,6 @@
+#include "metal/abi/HeadScreen.h"
 #include "metal/abi/KernelABI.h"
+#include "metal/abi/HeadScreen.h"
 #include "metal/kernels/common/split_reduce.h"
 
 // The rows of the target policy. A greedy lane takes each row's argmax. A
@@ -928,6 +930,73 @@ kernel void decode_sample_vocabulary_search(
              partial_masses + ulong(s) * PLOUF_TARGET_SAMPLING_SHARDS,
              params.min_p[batch], params.top_k[batch], params.top_p[batch],
              vocabulary_rows[s], scratch, thread_index, lane, simd_group);
+}
+
+// La fin de la distribution d'une ligne dont la tete en deux temps (metal/abi/HeadScreen.h) a donne les candidats :
+// decode_sample_vocabulary_search sur eux seuls, dans le meme ordre. Une ligne recalculee en entier, ou dont moins de
+// top_k candidats restent admis, relance pour tout le pas les masses et la recherche ordinaires, par leurs grilles.
+kernel void decode_sample_candidates_end(
+    device const float *logits [[buffer(0)]], device const uint *token_mask [[buffer(1)]],
+    device const PloufScreenRow *screens [[buffer(2)]], device const uint *ids [[buffer(3)]],
+    device TargetVocabularyRow *vocabulary_rows [[buffer(4)]], device uint *grid [[buffer(5)]],
+    device const PloufLaneRows *lane_rows [[buffer(6)]], constant TargetSamplingParams &params [[buffer(7)]],
+    uint2 group [[threadgroup_position_in_grid]], uint2 groups [[threadgroups_per_grid]],
+    uint thread_index [[thread_index_in_threadgroup]]) {
+  threadgroup atomic_uint gathered;
+  threadgroup uint keys[kVocabularyThreads], tokens[kVocabularyThreads];
+  const uint batch = group.y, index = group.x;
+  if (!selects(params, lane_rows, batch, index, true)) return;
+  const uint s = selected_logits_row(lane_rows, batch, index);
+  TargetRow row = selected_row(logits, token_mask, params, lane_rows, batch, index);
+  const PloufScreenRow screen = screens[s];
+  const uint count = min(screen.count, uint(PLOUF_SCREEN_MOST)), top_k = params.top_k[batch];
+  if (thread_index == 0) atomic_store_explicit(&gathered, 0u, memory_order_relaxed);
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  if (!screen.failed)
+    for (uint at = thread_index; at < count; at += kVocabularyThreads) {
+      const uint token = ids[s * PLOUF_SCREEN_MOST + at];
+      const float value = row.logits[token];
+      if (value < screen.least || !row.admits(token)) continue;
+      const uint slot = atomic_fetch_add_explicit(&gathered, 1u, memory_order_relaxed);
+      if (slot < kVocabularyThreads) keys[slot] = logit_key(value), tokens[slot] = token;
+    }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  const uint n = atomic_load_explicit(&gathered, memory_order_relaxed);
+  if (n < top_k || n > kVocabularyThreads) {
+    if (thread_index == 0) {
+      device atomic_uint *relaunch = reinterpret_cast<device atomic_uint *>(grid);
+      atomic_store_explicit(relaunch + 5, groups.y, memory_order_relaxed);
+      atomic_store_explicit(relaunch + 9, groups.y, memory_order_relaxed);
+      atomic_store_explicit(relaunch + 4, groups.x * PLOUF_TARGET_SAMPLING_SHARDS, memory_order_relaxed);
+      atomic_store_explicit(relaunch + 8, groups.x, memory_order_relaxed);
+    }
+    return;
+  }
+  uint key = 0, id = 0, rank = 0;
+  if (thread_index < n) {
+    key = keys[thread_index], id = tokens[thread_index];
+    for (uint other = 0; other < n; ++other)
+      rank += keys[other] > key || (keys[other] == key && tokens[other] < id) ? 1u : 0u;
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  if (thread_index < n) keys[rank] = key, tokens[rank] = id;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  if (thread_index) return;
+  row.maximum = key_logit(keys[0]);
+  uint last = top_k - 1;
+  if (params.top_p[batch] < 1.0f) {
+    float mass = 0.0f, walked = 0.0f;
+    for (uint i = 0; i < top_k; ++i) mass += row.weight(key_logit(keys[i]));
+    const float nucleus = params.top_p[batch] * mass;
+    for (uint i = 0; i < top_k; ++i) {
+      walked += row.weight(key_logit(keys[i]));
+      if (walked > nucleus) {
+        last = i;
+        break;
+      }
+    }
+  }
+  vocabulary_rows[s] = {row.maximum, keys[last], tokens[last]};
 }
 
 // The selection of each selected row of the sampled lanes, kVocabularyGroups
