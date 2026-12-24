@@ -1,14 +1,17 @@
 # Package
 
+Plouf 0.5.4 is distributed as source: no archive, Homebrew formula, disk image or
+update feed has been published. This page describes the tools that would make them.
+
 Release archives contain no Hugging Face credentials.
 Users accessing private models supply their own `HF_TOKEN` or Hugging Face login.
 
-Release versions are three-part, `x.y.z`, with no `v` prefix: after `1.5.0`
-comes `1.5.1` for a fix or `1.6.0` for a feature. Use the same version in all
+Release versions are three-part, `x.y.z`, with no `v` prefix: after `0.5.4`
+comes `0.5.5` for a fix or `0.6.0` for a feature. Use the same version in all
 three commands:
 
 ```sh
-VERSION=1.6.0  # the release being built
+VERSION=0.5.4  # the release being built
 make package RELEASE_VERSION=$VERSION
 make package-bottle RELEASE_VERSION=$VERSION
 make package-check RELEASE_VERSION=$VERSION
@@ -305,8 +308,8 @@ ID and the release key, and published by hand, once `make package` and
 `make package-bottle` ([package](#package)) have left in `dist/` the command
 line's files of its version, made from a clean checkout of the tag's commit.
 Its notes are `docs/release-notes/<version>.md`, committed before the tag and
-the archive; [1.6.0's](release-notes/1.6.0.md) are the first kept there, and
-earlier releases' are only on their GitHub releases:
+the archive, as [0.5.4's](release-notes/0.5.4.md); [Versions](versions.md) lists
+the earlier ones:
 
 ```sh
 git tag -a $VERSION -m $VERSION    # on the release commit
@@ -391,59 +394,6 @@ The setup, once, on a personal Apple Developer account:
    Then dry-run a release on this Mac: with the key set, though not yet
    committed, a dry run also writes the appcast, signs it with the key from the
    login keychain and checks the signature, as a release does.
-
-### Moving to the organization account
-
-A release of the Inco AI organization's account differs from a personal one
-only in who signs it. `SIGN_IDENTITY` becomes the organization's Developer ID
-Application identity, as `security find-identity -v -p codesigning` lists it,
-under the legal name the organization enrolled with. Its Account Holder
-creates it from a certificate signing request made on the Mac that signs, not
-as a cloud-managed certificate, whose private key stays with Apple, and
-exports its `.p12`. The notary credentials are stored for the organization's
-team under a profile of their own, such as `plouf-notary-inco`, which keeps
-the personal one. The bundle ID, `io.github.malphasxiii.plouf`, the release key, which
-moves with its backup to the Mac that publishes, and `APPCAST_URL` must not
-change: the apps shipped know the app by them.
-
-The first organization release reaches the apps the personal account signed
-through Sparkle, which takes a disk image the release key signed whatever team
-signed it. Only key rotation needs the same team, so after the move the
-release key is all that links the two: a new key would strand every app still
-on a personal release. Sparkle installs that first update without its atomic
-swap and Gatekeeper pre-scan, as its installer is still the personal team's,
-so the first launch may show Verifying; later updates are the organization's
-alone. Some of what macOS grants the app is tied to its team and is asked for
-once more. Anyone who saved an API key is asked, at the first launch of the
-organization's app, to let Plouf read it: Always Allow ends it, Allow asks
-again at each launch, and Deny keeps models from starting until Try Again or
-until the Plouf item is removed in Keychain Access. So is access to model
-files in Desktop, Documents, Downloads or on other disks and, with the
-firewall on and Listen on All Networks, to accept connections. The first
-organization release's notes say so.
-
-Rehearse the move before it reaches anyone. Make the first organization
-release `x.y.z-rc.1`, a prerelease, which the apps don't check, and on a Mac
-with the last personal release, an API key saved and a model added from
-Downloads or another disk, point Sparkle at its appcast:
-
-```sh
-defaults write io.github.malphasxiii.plouf SUFeedURL \
-    https://github.com/MalphasXIII/Plouf/releases/download/x.y.z-rc.1/appcast.xml
-```
-
-Check for Updates… then installs it and relaunches; each prompt comes once, and
-the model serves. `defaults delete io.github.malphasxiii.plouf SUFeedURL` ends the
-rehearsal, and `x.y.z` follows once it passes.
-
-Before publishing, check that a release carries the intended team:
-`make release-app` prints it, and `codesign -dv dist/Plouf.app` shows it as
-`TeamIdentifier`. Do not revoke the personal certificate: every app it signed
-would stop opening; left to expire, its releases keep opening by their secure
-timestamp. Keep its `.p12` offline until then, as a disk image it signs is the
-only way to rotate the release key for apps still on a personal release, and
-remove its identity from the keychain of the Mac that publishes, so that
-`make release-app` refuses to sign with it.
 
 ## Private test releases
 

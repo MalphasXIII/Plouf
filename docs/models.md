@@ -248,10 +248,13 @@ Plouf reads Qwen4-35B-A3B checkpoints that declare `omlx_oqh` version 2.
 Use the Hugging Face repository directly, without converting the weights.
 
 ```sh
-plouf serve --model Jundot/Qwen4-35B-A3B-oQ3h-mtp
+plouf serve --model Jundot/Qwen4-35B-A3B-oQ3h-mtp --max-concurrent-requests 1
 ```
 
-Plouf uses its usual DFlash2 draft. Its Metal kernels read the packed
+This is the model Plouf is tuned on. Served one request at a time, it takes the
+[fastest measured settings](decodage.md) by itself: its MTP layer beside the
+DFlash2 draft, French draft words, two-step vocabulary heads and a floor under
+the estimates it verifies. With several lanes it uses the DFlash2 draft alone. Its Metal kernels read the packed
 trellis weights alongside ordinary MLX layers. Routed experts can
 [stream from disk](server.md#streamed-experts) under the usual
 `--expert-memory` settings. The shared expert stays in memory. PLE table
@@ -805,7 +808,7 @@ naming the selection the other tables' IDs and sizes. The app's scan of the
 Hub cache (`install/cached.py`) takes an installation by either ID as the
 model's. An installation keeps the table it links when a start installs a
 new commit or assembles it again, also where it no longer verifies (its
-record names the table): one Upstream 1.7.8 made, with the Q8_0 table,
+record names the table): one Splash 1.7.8 made, with the Q8_0 table,
 downloads no BF16 table until it is removed (`install/models.py --model
 MODEL remove`) and installed again.
 
@@ -1463,7 +1466,9 @@ nothing (`DFlashDraft::addHead`), and reads
 the head's rows of the tokens it may propose (`DFlashDraft`), a padded head's
 rows past its tokens too, which its logits leave out (Inkling 2's 966: its
 200,058 tokens end inside a 64-row tile of the head, and the last tile's 58
-tokens hold its chat format's message tags, which its drafts propose). The Qwen
+tokens hold its chat format's message tags, which its drafts propose). On
+Qwen4-35B-A3B oQ3h, [French words and a two-step head](decodage.md) change
+what follows. The Qwen
 families' vocabulary of 248,320 holds English and code first, Chinese from
 95,726 to 148,274, then its other scripts, and its chat, tool and thinking
 tokens from 248,044: a lane's draft proposes from its first 95,744 tokens and

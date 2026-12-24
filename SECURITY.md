@@ -1,13 +1,22 @@
-# Security
+# Sécurité
 
-Report vulnerabilities privately to the maintainer of this fork. Include the
-Plouf version (`plouf --version`), macOS version and reproduction steps.
-Remove secrets, prompts and personal paths before sharing diagnostics.
+Signaler une faille en privé au responsable de Plouf, avec la version (`./plouf --version`), celle de
+macOS et les étapes pour la reproduire. Retirer d'abord les secrets, les conversations et les chemins
+personnels.
 
-Plouf serves on `127.0.0.1`, and authentication is off by default. Before
-exposing the server beyond the local machine, set a key with `PLOUF_API_KEY`
-or `plouf serve --api-key`; API requests then need it as a bearer token or
-`x-api-key`. `--allowed-origin '*'` lets every web page open in a browser that
-reaches the server use it, so set a key with it. Crash traces, which Plouf
-records only with `PLOUF_CRASH_TRACE=1`, can contain private conversation
-data. Exposing the server without a key or a proxy is outside the threat model.
+## Ouvrir le serveur au réseau
+
+Par défaut, Plouf n'écoute que sur `127.0.0.1` et ne demande aucune clé. Avant de l'ouvrir avec `--host` :
+
+- donner une clé avec `PLOUF_API_KEY` ou `--api-key`. Les requêtes la présentent en jeton Bearer ou dans
+  `x-api-key` ;
+- se méfier de `--allowed-origin '*'`, qui laisse toute page web ouverte sur un appareil du réseau
+  utiliser le serveur.
+
+Un serveur ouvert sans clé ni proxy n'est pas protégé : toute personne du réseau peut l'utiliser.
+
+## Fichiers qui peuvent contenir des conversations
+
+- les traces de plantage, écrites seulement avec `PLOUF_CRASH_TRACE=1` ;
+- les enregistrements de `PLOUF_RECORD`, `PLOUF_FINAL_DUMP` et `PLOUF_HIDDEN_DUMP`, éteints par défaut ;
+- le cache sur disque, décrit dans [Server](docs/server.md#ssd-cache).

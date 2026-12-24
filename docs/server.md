@@ -3,10 +3,10 @@
 ## Build and run
 
 ```sh
-git clone -b plouf/0.5.1 https://github.com/MalphasXIII/Plouf.git plouf
-cd plouf
+git clone -b plouf/0.5.4 https://github.com/MalphasXIII/Plouf.git Plouf-0.5.4
+cd Plouf-0.5.4
 make -j4
-./plouf serve --model mlx-community/Qwen3.8-27B-4bit
+./plouf serve --model Jundot/Qwen4-35B-A3B-oQ3h-mtp --max-concurrent-requests 1
 ```
 
 `--model` names an upstream Hugging Face model: an MLX repository
@@ -266,7 +266,14 @@ paths for `--model-dir`, `--draft-model`, `--mmproj`, `--lora` and
 `GET /v1/engine-options` lists the engine's options with their choices, and
 `POST /v1/engine-options` changes those it names (`{"lookup": "2"}`), keeps them for
 later starts and restarts the engine: 202 while it starts, 409 while it serves a
-request. An option whose `PLOUF_*` variable the server was started with is `locked`.
+request. An option whose `PLOUF_*` variable the server was started with is `locked`, as is one that
+`fast` sets, which is also `chosen`.
+
+`fast` (`PLOUF_FAST`, on by default) turns on together the settings measured fastest on
+`Jundot/Qwen4-35B-A3B-oQ3h-mtp`. It acts when the server recognizes that model by the bytes of its
+configuration and vocabulary head, runs one request at a time (`--max-concurrent-requests 1`) and has no
+loop adapter. The start says so: `Fastest measured settings · on`. [Décodage rapide](decodage.md)
+describes each setting, every other `PLOUF_*` variable of the engine and what they gained.
 
 Sizes (`--max-memory`, `--max-cache-disk`, `--max-cache-disk-writes`,
 `--max-request-size`, `--ple-memory`, `--expert-memory`, `--sparse-kv-memory`) are a whole number of bytes, or one with a `K`, `M` or
@@ -2049,22 +2056,11 @@ through a symbolic link they rewrite the file the link names.
 
 ## Upgrading from earlier versions
 
-Before 1.2.0, Plouf gave Hermes a home of its own: `hermes` in
-`~/Library/Application Support/Plouf/runtime` in a release, or in a checkout's
-`install/agents` (earlier `install/profiles` or `build/runtime`), and
-`ports/<port>/hermes` there for a server on another port. Hermes took each home
-for its root, except `install/profiles/hermes`, whose root was the checkout's
-`install/`: a Hermes that manages its own runtime installed its tools in its
-root and pointed the `hermes` command at them. An upgrade leaves these homes and
-their sessions in place, and Plouf no longer uses them. While one still exists,
-run `hermes pm install` once in a normal shell; it installs Hermes's tools under
-`~/.hermes/tools` and points the `hermes` and `hermes-acp` launchers in
-`~/.hermes/hermes-agent/.hermes/bin` at them. Once those launchers name no old
-root, or do not exist, as with Hermes before its managed runtime, delete the old
-homes with the sessions Plouf started there, and the files Hermes added to a
-checkout's `install/`, which `git status` lists as untracked.
+Each version lives in its own checkout and shares the models, the Hugging Face cache and
+`engine-options.json`. Stop the running server, then start the new version on the same port. A choice kept
+by a version that knows more options is left out by one that does not. The first start of a build prepares
+its GPU programs and measures its step costs again.
 
-Upstream 1.1 kept prepared copies of the weights in
-`~/Library/Caches/Plouf/weights` (or the directory `PLOUF_WEIGHT_CACHE`
-named), which nothing reads now and which can be deleted. While the default
-directory remains, the native runtime says so when it starts, with its size.
+A `~/Library/Caches/Plouf/weights` directory, or the one `PLOUF_WEIGHT_CACHE` named, holds copies of weights
+that nothing reads now: it can be deleted. While the default directory remains, the native runtime says so
+when it starts, with its size.

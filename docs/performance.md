@@ -1,171 +1,134 @@
-> [Upstream archive](https://github.com/MalphasXIII/Plouf/blob/4250b8664936b2cfb21d556bea517c9dfe1961a8/docs/performance.md). Versions and performance figures here refer to the original project. Names and commands have been adapted for Plouf.
+# Mesures
 
-# Performance
+[Retour à Plouf](../README.md)
 
-[Back to Plouf](../README.md#performance)
+Sauf mention contraire : Mac mini M6, 12 cœurs GPU, 32 Go, macOS 27.2, Qwen4-35B-A3B oQ3h avec le
+brouillon DFlash2, une requête à la fois, température 1, top_p 0,95, top_k 20. Mesures du 22 au
+24 décembre 2026.
 
-## Upstream 1.0 launch benchmarks
+## Comment c'est mesuré
 
-Measured for the Upstream 1.0 release (September 2026) on an M5 Pro (16-core
-GPU, 48 GB), serving the Qwen3.8-27B and Qwen3.6-35B-A3B Plouf packages:
-selected SPEED-Bench coding prompts over HTTP, a 1,024-token output limit,
-reasoning on (medium for the 27B). The ratio in each cell is against the
-next-fastest engine we measured. At the time, the MLX 4-bit models prepared to
-the packages' target weights, byte for byte but for the 27B's 48 per-layer GDN
-decay vectors, each within a float ULP, and decoded within 0.5% of them on this
-M5 Pro ([upstream loading](../dev/benchmarks/upstream-loading.md)). MLX targets
-now load into the weight layout of GGUF targets and run on the same kernels,
-which [GGUF against llama.cpp](#gguf-against-llamacpp) measures.
+- **La référence est remesurée à côté de chaque version**, en alternance. Un ancien chiffre ne sert
+  jamais de référence : la machine dérive d'une heure à l'autre.
+- **Mêmes textes, mêmes graines** des deux côtés. Une paire est un texte et une graine.
+- **La température est 1**, comme à l'usage. La température 0 ne sert qu'à contrôler l'exactitude.
+- **La vitesse est celle de l'écriture**, lecture du prompt exclue.
+- **L'écart est donné avec son intervalle de confiance à 95 %** (IC) et la répartition des paires. Un
+  intervalle qui contient zéro veut dire « incertain », pas « rejeté ».
+- **Les textes de confirmation n'ont pas servi à choisir** les réglages.
 
-| Metric | Qwen3.6-35B-A3B | Qwen3.8-27B |
-| --- | ---: | ---: |
-| Decode · short prompt | 210 tok/s (1.7×) | 74 tok/s (2.0×) |
-| Prefill · 32K prompt | 2,011 tok/s (1.3×) | 363 tok/s (1.2×) |
-| Cached time to first token · 32K replay | 123 ms (6.6×) | 282 ms (7.3×) |
-| Aggregate decode · 4 concurrent short prompts | 357 tok/s (2.0×) | 170 tok/s (3.9×) |
+## La 0.5.4
 
-Upstream 1.0 led on every measure at every prompt length we tested, and the lead
-grew with load: 3.8× at four concurrent 32K requests on the 35B. The
-[launch post](https://github.com/MalphasXIII/Plouf/blob/4250b8664936b2cfb21d556bea517c9dfe1961a8/docs/performance.md#L27) has the method and the full
-comparison against oMLX, Lily, uzu, and Ollama.
+### Contre Splash 1.9.0
 
-For repeatable measurements on your Mac, see [local benchmarks](validate.md#local-benchmarks);
-to time other engines on it the same way, see
-[speed against other engines](validate.md#speed-against-other-engines).
+192 paires : 48 textes, 4 graines, 300 jetons. Splash 1.9.0 avec ses réglages par défaut, compilé sur la
+même machine depuis sa source.
 
-## GGUF against llama.cpp
+| tok/s, plus = mieux | Plouf 0.5.4 | Splash 1.9.0 | Écart |
+|---|---:|---:|---:|
+| **Ensemble** | **113,8** | 97,8 | **+15,2 %** [+12,5 ; +17,9] |
+| Français | 89,7 | 70,9 | +18,8 tok/s |
+| Anglais | 98,9 | 87,4 | +11,5 tok/s |
+| Code | 147,5 | 130,0 | +17,4 tok/s |
+| Réflexion | 140,6 | 130,2 | +10,4 tok/s |
 
-We compared Plouf with llama.cpp (e6ab7c1, Metal) on the same Unsloth
-UD-Q4_K_M files. For accuracy, both read the same text, 16,384 positions of
-prose, code and chat, and at each position we compared the tokens they rank
-first:
+Une paire sur dix perd plus de 1,4 %, la médiane gagne 16,5 %, une sur dix gagne plus de 31,6 %.
+Plouf est plus rapide 166 fois sur 192.
 
-| Same token ranked first | Qwen3.8-27B | Qwen3.6-35B-A3B |
-| --- | ---: | ---: |
-| Plouf and llama.cpp | 99.30–99.45% | 97.83–98.14% |
-| llama.cpp on the CPU and on Metal | 97.8% | 96.5–96.9% |
-| llama.cpp one token at a time and batched | 99.65–99.75% | 97.95% |
+### Étape par étape
 
-The positions where they differ are near-ties: there, llama.cpp's two best
-tokens are a median 0.03–0.10 nats apart, against 2.6–2.7 nats over all
-positions. Plouf's perplexity is 0.1–0.4% (27B) and 0.1–0.9% (35B) above
-llama.cpp's; llama.cpp's CPU backend is 1.7–1.8% above its Metal on the 27B.
-Plouf's figures cover an M5 Pro and an M3 Max with `--kv-format bf16` and
-`--disable-ane`; the INT8 cache with bf16 queries (`--activations bf16`)
-gives 99.23–99.25% and 97.92–97.94% on the M5 Pro.
+192 paires sur 48 textes neufs. MF est la référence.
 
-Speed uses the selected SPEED-Bench coding prompts described above, with
-greedy sampling. llama-server runs with its default settings, which do not
-speculate, and for the 27B also
-with the MTP draft Unsloth ships:
+| Version | tok/s | Mots par cycle | ms par cycle | Contre MF (IC à 95 %) |
+|---|---:|---:|---:|---|
+| AF : français seul | 101,41 | 3,041 | 29,98 | −3,52 % [−4,82 ; −2,20] |
+| **MF : MTP et français (référence)** | 104,97 | 3,298 | 31,42 | |
+| C4 : MF et têtes en deux temps | 113,07 | 3,298 | 29,17 | +7,61 % [+7,29 ; +7,92] |
+| **S10 : C4 et seuil de 10 %, soit la 0.5.4** | **114,05** | 3,075 | 26,96 | **+8,03 %** [+6,59 ; +9,49] |
 
-| Decode tok/s | M5 Pro, 20-core GPU | M3 Max, 40-core GPU |
-| --- | ---: | ---: |
-| Qwen3.6-35B-A3B · Plouf | 175 | 209 |
-| Qwen3.6-35B-A3B · llama.cpp | 69 | 66 |
-| Qwen3.8-27B · Plouf | 74 | 92 |
-| Qwen3.8-27B · llama.cpp | 16 | 17 |
-| Qwen3.8-27B · llama.cpp with MTP | 27 | 20 |
+Une première confirmation de C4, sur d'autres textes, donnait +7,84 % [+7,59 ; +8,10]. Le seuil de 10 %
+seul reste incertain : +0,54 % [−0,62 ; +1,70] sur 288 paires qui n'ont pas servi à le choisir.
 
-Plouf decodes 2.5–3.2× as fast as llama.cpp on the 35B and 4.5–5.3× on
-the 27B (2.7–4.6× against its MTP); the ratios are of the unrounded rates.
-Prefilling a 2,048-token chunk, it runs at 559 tok/s against 374 on the 27B
-and 3,662 against 1,968 on the 35B on the M5 Pro, and at 245 against 193 and
-1,814 against 1,575 on the M3 Max.
+Sur les 16 textes de départ, plus lents, la 0.5.4 fait 108,80 tok/s. L'objectif de 110 y est donc manqué de peu.
 
-## Smaller GGUFs on 24 GB Macs
+### Où passe le temps
 
-Measured on a 24 GB M6 (12-core GPU), with each model's DFlash2 draft:
+Durées GPU de la version C4 avec 8 places, en ms par cycle. Moins = mieux.
 
-| Unsloth GGUF | Code decode | Advertised context limit |
-| --- | ---: | ---: |
-| `Qwen3.8-27B-GGUF:UD-IQ3_XXS` | 43.5 tok/s | 53,241 tokens (81,913 with `--language-only`) |
-| `Qwen3.6-35B-A3B-GGUF:UD-Q2_K_XL` | 145 tok/s | 256K tokens |
-| `Inkling-2-Mini-GGUF:UD-IQ3_XXS` | 68–79 tok/s | 160,785 tokens (197,649 with `--language-only`) |
+| Poste | Mesuré | Minimum pour lire les poids (déduit) |
+|---|---:|---:|
+| Experts | 12,2 | 10,1 |
+| Projections | 6,9 | 6,4 |
+| Hyper-connexions | 2,7 | 2,2 |
+| Têtes de vocabulaire | 1,4 à 1,8 | 1,4 |
+| Le reste | environ 5 | environ 1,4 |
 
-Inkling-2-Mini's row is four 256-token answers to a code prompt over two
-starts, with its vision tower loaded and its experts, 10.2 GiB, all in memory;
-prose answers decoded at 53 to 59 tokens a second, and a 2,890-token prompt
-prefilled in 2.6 s.
+L'essentiel du cycle est de la lecture de mémoire. Aller beaucoup plus vite demande de lire moins, ou de
+deviner mieux.
 
-`Qwen4-35B-A3B-GGUF:UD-Q4_K_M`, the desktop app's recommended model from 24 GB
-Macs up, serves on them too: its routed experts and its 11.5 GB PLE table
-stream from the SSD (`--expert-memory` and `--ple-memory` auto), so it decodes
-more slowly than on a Mac of 36 GB or more.
-It has no row above, as it has not been measured on a 24 GB Mac; measured under
-a 24 GB Mac's memory budget on an M5 Max, it loaded and passed every check.
+## Exactitude
 
-The context column reports capacity, not the prompt length of the decode
-measurement. The SSD cache, on by default, sets its state staging aside within
-this memory: on the M6 it costs the 27B 4,096 tokens of advertised context,
-which `--max-cache-disk 0` gives back (57,337 tokens, 86,009 with
-`--language-only`). Coding agents need about 100K tokens (Claude Code's own
-prompt is about 33K, and at 64K it compacted repeatedly and stopped), so serve
-the 27B with `--language-only` for them; with `--disable-ane` and
-`--max-cache-disk 0` as well it advertises 102,393 tokens.
+| Contrôle | Résultat |
+|---|---|
+| Têtes en deux temps, 48 011 positions | écart de loi moyen 1,7 × 10⁻⁷, pire cas 2,3 × 10⁻⁶ |
+| Seuil de 10 %, 39 000 mots | écarts de −0,075 et +0,045 point, à ±1 |
+| C4 contre MF | textes identiques 472 fois sur 480 |
+| 0.5.4 contre elle-même, température 0 | identique 16 fois sur 16 |
+| Splash 1.9.0 contre lui-même, température 0 | identique 3 fois sur 16 |
 
-Plouf grows into free memory only while macOS reports no memory pressure and
-its spare memory, the free, file-backed and purgeable pages and half of what
-compressing other applications would free, keeps a reserve of 7% of the Mac's
-memory (2 to 7 GiB) and a 1 GiB margin, 3 GiB on these Macs. It gives cached
-memory back when that spare memory runs short of the margin, not for macOS's
-warning alone, but a request in service still takes the memory it needs within
-`--max-memory`, so these models leave other applications little room. A request that cannot get memory waits for it,
-and so do the requests of its priority or below that the scheduler would start
-after it. While an earlier request is at work, as one prefilling a prompt near
-the context limit can be for many minutes, they wait with no time limit; without
-one, the request refused memory fails after 30 s with `resource_timeout`: close
-memory-heavy applications, or serve with `--language-only`. To bound the wait,
-give requests a `timeout`, or serve with `--request-timeout`, which bounds the
-long request too. A streaming request receives a keepalive every 2 s while it
-waits; a non-streaming one receives nothing until its answer, so a client's
-read timeout may end it first.
-Critical memory pressure can suspend a long request; the
-[SSD cache](server.md#ssd-cache), on by default, keeps its progress and
-cached prefixes, and writes whenever memory runs short: serving
-Ternary-Bonsai-2-27B PQ2_0 to six clients' mixed traffic for 30 minutes, a
-16 GiB SSD cache on the M6 wrote 26 GB, about 50 GB an hour, and read 36 GB.
-`--max-cache-disk-writes` sets a write budget to spare the drive, such as
-`25G` a day on a 256 GB Mac: once it is spent, the cache writes nothing and
-keeps to memory until the budget refills.
+Les 8 textes différents de C4 viennent d'une autre proposition du brouillon. La règle qui choisit les
+mots est inchangée.
 
-See [the low-bit GGUF measurements](https://github.com/MalphasXIII/Plouf/blob/4250b8664936b2cfb21d556bea517c9dfe1961a8/docs/performance.md#L130)
-for the workloads, memory pressure, SSD settings and limitations, and
-[the Bonsai measurements](https://github.com/MalphasXIII/Plouf/blob/4250b8664936b2cfb21d556bea517c9dfe1961a8/docs/performance.md#L132) for PQ2_0.
+## Qualité des textes
 
-## Smaller GGUFs on 16 GB Macs
+Aucune différence visible avec Splash 1.9.0 : les deux font tourner le même modèle.
 
-Measured on a 16 GB M4 Mac mini (10-core GPU), each model started as the
-desktop app starts it, with four requests, its vision projector and its
-DFlash2 draft, and with the desktop app and other apps closed. Its Metal
-budget is 10.84 GiB, so the routed experts a model does not hold stream from
-the SSD:
+| Moins = mieux | Plouf 0.5.4 | Splash 1.9.0 |
+|---|---:|---:|
+| Mots inconnus pour 1 000, contes, température 1 | 3,8 | 4,0 |
+| Mots inconnus pour 1 000, contes, température 0,6 | 1,4 | 1,7 |
 
-| Unsloth GGUF | Experts held | Chat first token | Decode | Advertised context limit |
-| --- | ---: | ---: | ---: | ---: |
-| `Qwen4-35B-A3B-GGUF:UD-Q2_K_XL` | 14% | 1.8 s | 17–18 tok/s | 1,048,576 tokens |
-| `Qwen3.6-35B-A3B-GGUF:UD-Q2_K_XL` | 45% | 0.9 s | 47–48 tok/s | 73,713 tokens |
-| `Inkling-2-Mini-GGUF:UD-Q2_K_XL` | 52% | 1.5–2.0 s | 24–32 tok/s | 66,385 tokens |
+Un juge automatique a lu 16 paires de contes sans savoir qui les avait écrits : 7 victoires pour Plouf,
+9 pour Splash. Rien ne les départage, mais 16 paires ne suffisent pas à exclure un petit écart.
+Passer de 1 à 0,6 fait monter la note de langue de 5,7 à 7,4 sur 10, les deux moteurs réunis.
 
-Inkling-2-Mini's expert store grows from there toward its cap, 61% of the
-experts, as memory allows: to 55% during a first start's requests, and to 60%
-within a second of the next starts, which decoded at 28 to 32 tokens a second
-against the first start's 24. A prompt of about 4,000 tokens had its first
-token after 6.8 s on Qwen3.6-35B-A3B and 13 to 14 s on Inkling-2-Mini. Of two
-requests at once, Qwen3.6-35B-A3B's second waited 11 s for memory macOS had to
-spare and ran after the first, while Inkling-2-Mini's ran together at about 15
-tokens a second each. Inkling-2-Mini's UD-IQ3_XXS holds 37% of its experts
-there and decoded at 16 tokens a second, so the desktop app suggests
-UD-Q2_K_XL on 16 GB Macs and UD-IQ3_XXS from 24 GB, below the 36 GB from which
-it suggests UD-Q4_K_M.
+## Coûts
 
-Qwen4-35B-A3B also streams its per-layer embedding table, of which 10.7 GiB
-stays on the SSD, and serves its whole window, a request's KV past 253,937
-tokens spilling to the SSD. A prompt of about 4,000 tokens had its first token
-after 8.4 s and then decoded at 15 tokens a second, and two requests at once
-ran together at 8 to 10 tokens a second each. Planning its expert store beside
-the whole window's floors rather than 64K tokens' costs it about 30% of its
-decode on 16 GB Macs: on an earlier build that sized the store for 64K tokens
-it held 23% of its experts and decoded at 25 tokens a second. On that build
-UD-Q4_K_M held 12% and decoded at 11 to 12 tokens a second, so the desktop app
-suggests UD-Q2_K_XL on 16 GB Macs and UD-Q4_K_M from 24 GB.
+- Environ 20 Go de mémoire pour le moteur, contre 19 sans les têtes en deux temps.
+- Premier mot d'un prompt court en 84 ms au lieu de 75.
+
+## Essais sans gain
+
+Ils sont gardés ici pour ne pas être refaits par erreur. Les IC sont à 95 %.
+
+| Essai | Résultat |
+|---|---|
+| 17 couplages MTP et brouillon à largeur commune | aucun au-dessus de DFlash2 seul |
+| Second mot proposé par la couche MTP | −0,31 % [−2,47 ; +1,90] |
+| Le même, ajouté à la 0.5.4 | −0,69 % [−1,92 ; +0,55] |
+| Brouillon à 3 bits | −0,79 % [−5,38 ; +4,03] |
+| `PLOUF_SHARP` à 2,25 | −0,64 % [−1,72 ; +0,46] |
+| Seuil à 13 % au lieu de 10 | +0,04 % [−1,09 ; +1,18] |
+| Préchargement des poids | 0,000 ± 0,039 ms |
+| Calculs GPU en parallèle | cycle 0,5 % plus long |
+| Coûts affinés pendant l'écriture | −1,0 % ± 0,7 |
+| Tri à 1 bit, ou après rotation | trop de candidats (simulé) |
+
+## Versions précédentes
+
+| Comparaison | Écart | Paires |
+|---|---|---:|
+| 0.5.4 à ses débuts, sans MTP ni français, contre Splash 1.9.1 | +3,0 % ± 1,7 | 96 |
+| 0.5 contre Splash 1.9.1 | 0,0 % ± 0,9 | 48 |
+| 0.4 contre Splash 1.9.1, deux essais | −0,7 % ± 1,6 et +1,4 % ± 1,7 | 32 au dernier |
+
+Les premières versions n'écrivaient donc pas plus vite : elles ont surtout apporté les outils de mesure.
+
+## Ce que ces mesures ne disent pas
+
+- Un seul modèle et une seule machine.
+- La consommation d'énergie n'a pas été mesurée.
+- La qualité n'a pas encore été jugée par des lecteurs humains.
+- Les résultats à plusieurs requêtes simultanées ne sont pas mesurés.
+
+Pour mesurer sur un autre Mac, voir [les bancs](../benchmarks/README.md).

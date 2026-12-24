@@ -1,25 +1,30 @@
-# Plouf documentation
+# Documentation de Plouf
 
-These documents run from using Plouf to working on it:
+[Retour à Plouf](../README.md)
 
-- [Server](server.md): building and running Plouf, its server's options, where
-  models are kept, API model aliases, reasoning and thinking settings, agent
-  launchers, and upgrading.
-- [API](api.md): the endpoints, request fields and limits, sampling, streaming,
-  tool calls, structured output, images and PDFs, status and errors.
-- [Models](models.md): the model formats Plouf loads, drafts, vision, chat
-  templates, local model files and Plouf packages.
-- [Internals](internals.md): the code's boundaries, installation, weight
-  loading, kernels, sparse attention, Neural Engine prefill, host steps,
-  residency, admission and eviction, sliding windows, the disk tier, the native
-  protocol, and failures.
-- [Validate](validate.md): the checks, the release check and local benchmarks.
-- [Package](package.md): the release archive and bottle, the desktop app, its
-  updates and releases, and private test releases.
-- [Performance](performance.md): measurements and how they were made.
+**Propre à Plouf, en français**
 
-Building from source needs Apple Silicon with macOS 26.4+, Xcode 26 or newer,
-Python 3.12–3.14, and a Metal 4 compiler with `uint4b_format` tensor support.
-The macOS 26.2 SDK can compile the host code, but Xcode 26.2's default Metal
-component cannot compile the kernels; select a newer Metal toolchain when
-using that SDK. Packaged users need none of these development tools.
+- [Décodage rapide](decodage.md) : les optimisations de Plouf et toutes ses variables.
+- [Mesures](performance.md) : vitesse, exactitude, qualité, essais sans gain.
+- [Versions](versions.md) : l'historique depuis la 0.1.0.
+- [Bancs de mesure](../benchmarks/README.md) : comparer des réglages ou des versions.
+
+**Référence du moteur, en anglais**
+
+- [Server](server.md) : options, mémoire, stockage des modèles, agents.
+- [API](api.md) : points d'accès, champs, outils, images, erreurs.
+- [Models](models.md) : formats lus, brouillons, vision, gabarits, fichiers locaux.
+- [Internals](internals.md) : architecture, noyaux Metal, mémoire, cache.
+- [Validate](validate.md) : tests et contrôles.
+- [Package](package.md) : archives et application de bureau.
+
+Ces six pages décrivent le code que Plouf a hérité et garde. Leurs chiffres sur M3, M4, M5 et sur
+d'autres modèles viennent du projet d'origine et n'ont pas été refaits avec Plouf. Un numéro de version entre
+1.0 et 1.9.1 y désigne une version de ce projet, Splash. Il en va de même des
+notes de [dev/benchmarks](../dev/benchmarks/). Les mesures de Plouf sont dans [Mesures](performance.md).
+
+## Compiler
+
+Il faut un Mac Apple Silicon sous macOS 27 ou ultérieur, Xcode 26 ou ultérieur, Python 3.12 à 3.14 et un
+compilateur Metal 4 qui connaît `uint4b_format`. Le composant Metal livré avec Xcode 26.2 ne suffit pas :
+en choisir un plus récent.

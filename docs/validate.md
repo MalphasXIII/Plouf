@@ -490,7 +490,7 @@ python3 dev/benchmarks/speed.py --engine plouf http://127.0.0.1:8050/v1 --out pl
 It takes the first model `/v1/models` lists (give another after the URL),
 sends two short warm-up requests, then measures two cases:
 
-- `short`: the 16 coding prompts the Upstream 1.0 launch measured decode with
+- `short`: the 16 coding prompts the Splash 1.0 launch measured decode with
   (HumanEvalPack prompts, the first 16 single-turn ones of SPEED-Bench's
   qualitative coding category that it publishes whole), one at a time, each
   to at most 1,024 tokens; `--concurrency 1,4`

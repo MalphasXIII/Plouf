@@ -22,9 +22,9 @@ def suggested_rows():
 
 
 def readme_table():
-    """The rows of the table under README.md's ## Models, header and rule
+    """The rows of the table under README.md's ## Modèles, header and rule
     left out, each split into its cells."""
-    section = (REPO / "README.md").read_text().split("\n## Models\n", 1)[1]
+    section = (REPO / "README.md").read_text().split("\n## Modèles\n", 1)[1]
     lines = [
         line
         for line in section.split("\n## ", 1)[0].splitlines()
@@ -34,7 +34,7 @@ def readme_table():
 
 
 def readme_models():
-    """The backticked model IDs of the table under README.md's ## Models."""
+    """The backticked model IDs of the table under README.md's ## Modèles."""
     return [
         model
         for row in readme_table()

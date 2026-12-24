@@ -630,6 +630,15 @@ the source container, and represent different operator contracts. Arena
 sizing collects each projection's shape and reserves the vocabulary head, and
 the draft's view of its rows ([Drafts](models.md#drafts)), only for decode.
 
+## Fast single-lane decoding
+
+Plouf's own work is in how one lane decodes: the model's MTP layer mixed with the DFlash2 draft, a fixed
+number of rows, vocabulary heads that screen at 2 bits before they compute in full, and a floor under the
+estimates worth verifying. [Décodage rapide](decodage.md) gives the rules, the variables, the measurements
+and the files. The sections below describe the engine these settings run on; where they describe the choice
+of a step's rows by measured costs, that is the behaviour with `PLOUF_FAST=0`, with several lanes or on
+another model.
+
 ## Kernels
 
 Every tensor keeps its stored format: the F32 norm multipliers, GDN decay,
