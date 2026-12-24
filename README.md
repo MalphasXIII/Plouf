@@ -22,7 +22,9 @@ On a Mac mini running quantized Qwen4-35B-A3B, the eight-slot hybrid delivered *
 
 [DMTP](https://arxiv.org/abs/2611.37561) conditions subsequent drafting on a token chosen by MTP. [MetaSD](https://arxiv.org/abs/2604.05417) selects a drafter using alignment feedback. This study evaluates same-position fusion in Plouf. It includes no head-to-head performance test against those systems.
 
-## Benchmark results
+## Decoding throughput within Plouf
+
+Each pair uses the same engine. The timings include the cost of generating and combining predictions. The pooled comparison changes both the predictor and the tree policy. The matched Plouf 0.5.4 comparison changes only whether MTP is enabled.
 
 | Comparison | Paired runs | Decode throughput change | 95% interval |
 |---|---:|---:|---:|
@@ -30,6 +32,8 @@ On a Mac mini running quantized Qwen4-35B-A3B, the eight-slot hybrid delivered *
 | Hybrid vs. unsharpened DFlash2 at fixed width | 64 | +2.46% | +0.87% to +3.99% |
 | Hybrid vs. dynamic DFlash2, confirmation seeds | 80 | +5.16% | +2.95% to +7.32% |
 | Hybrid vs. dynamic DFlash2, pooled | 160 | +3.80% | +1.90% to +5.60% |
+| Plouf 0.5.4, MTP on vs. off at matched settings | 48 | +5.93% | +2.92% to +9.48% |
+| Plouf 0.5.4, hybrid vs. native DFlash2 policy | 48 | +4.29% | +2.94% to +5.57% |
 
 The pooled result includes the 80 confirmation pairs. The hybrid retained 5.47% more tokens per cycle while each cycle took 1.61% longer. The benchmark measures decoding after warm-up on one machine, one model and 16 prompts. It excludes time to first token. New seeds reuse the same prompts.
 

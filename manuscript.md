@@ -8,7 +8,7 @@ First-Token Fusion of DFlash2 and Native MTP for Speculative Decoding
 
 We developed Plouf to maximize decoding throughput with the models as supplied, keeping all weights fixed. We study an algorithmic optimization of speculative decoding called Mixture of Heterogeneous Predictors (MoHP). At the first position after each anchor, we pool scores from the DFlash2 block drafter and Qwen’s native multi-token prediction (MTP) layer before sampling. DFlash2 alone proposes later tokens.
 
-On Apple Silicon with quantized Qwen4-35B-A3B, the eight-slot hybrid improved throughput by 3.80% over dynamic DFlash2 across 160 paired runs (95% interval 1.90% to 5.60%). An early fixed-width ablation was inconclusive. In a later Plouf 0.5.4 ablation holding the tree and sampling settings fixed, enabling MTP improved throughput by 5.93% (95% interval 2.92% to 9.48%) across 48 pairs. This estimate comes from 16 familiar development prompts. Confirmation on unseen prompts remains pending.
+Each pair uses the same Plouf engine on Apple Silicon with quantized Qwen4-35B-A3B. The eight-slot hybrid increased decoding throughput by 3.80% over dynamic DFlash2 (160 pairs, 95% interval 1.90% to 5.60%). An early fixed-width ablation was inconclusive. In Plouf 0.5.4, switching on MTP alone increased throughput by 5.93% (48 pairs, 95% interval 2.92% to 9.48%). This exploratory result awaits confirmation beyond the 16 development prompts.
 
 > **Contribution.** To the best of our knowledge, Plouf is the first reported system worldwide to fuse DFlash2 and native MTP scores for the same first token using a bounded log-linear pool and a shared, batched vocabulary projection without retraining either predictor.
 
@@ -116,7 +116,7 @@ The first ablation (eq1) could not resolve the effect of MTP. On 24 December we 
 
 The matched control disables MTP but retains eight slots, the 0.10 threshold and the 1.75 sharpening exponent. The native control lets DFlash2 choose its tree dynamically. The former isolates the net effect of enabling MTP, including its computational cost and any resulting changes in tree shape. The latter measures the complete configuration against the native policy.
 
-**Table 2.** Plouf 0.5.4 versus two DFlash2 controls. Rates in tokens/s.
+**Table 2.** MoHP and two DFlash2 controls within Plouf 0.5.4. Rates in tokens/s.
 
 |Control|Control rate|Hybrid rate|Paired gain|95% interval|
 |---|---:|---:|---:|---:|
@@ -143,11 +143,11 @@ Exact enumeration of the recorded rejection process yielded a maximum total vari
 
 The later S10 system reproduced all 16 repeated outputs at temperature zero. In 16 blinded story pairs, a single automated judge preferred S10 seven times and Splash nine times. The 95% interval for the language-score difference spanned −1.6 to +0.9 points out of ten. Neither repeatability nor this small evaluation establishes equal quality across tasks.
 
-## 10   Separating the hybrid from the full engine
+## 10   What the paired comparisons measure
 
-Later experiments introduced two-stage vocabulary screening and a 10% branch threshold. Against the MF configuration, which already included fusion and a French vocabulary optimization, screening alone gained 7.61%. Adding the threshold gave 8.03% versus MF. Its incremental estimate on held-out pairs was +0.54% [−0.62, +1.70]. These changes have separate baselines.
+We hold the engine fixed within each pair and measure generated tokens per second of decoding. The timing includes the cost of computing and combining predictions. Tokens per cycle and time per cycle explain the observed throughput ratio.
 
-On 48 prompts and four seeds, S10 reached 113.8 tokens/s versus 97.8 for a source build of Splash 1.9.0. The project report gives a paired gain of 15.2%, whereas the ratio of aggregate rates gives 16.4%. This comparison includes all engine optimizations and cannot isolate the contribution of MoHP. The original 16-prompt, 250-token benchmark reached 108.8 tokens/s with S10. Workload and response length matter.
+The pooled comparison in Table 1 changes both the predictor and the tree policy. The matched comparison in Table 2 changes only whether MTP contributes to the first proposal. Neither estimate uses Splash as a baseline. The measured effect may vary across engines.
 
 ## 11   Conclusion
 
