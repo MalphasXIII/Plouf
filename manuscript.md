@@ -8,7 +8,7 @@ Combining DFlash2 and native multi-token prediction in Plouf
 
 A parallel drafter and a model’s native multi-token prediction (MTP) layer can both propose the token immediately after the current anchor. We combine their scores at that position, batch their vocabulary projections, and leave later positions to DFlash2. This design uses existing weights and requires no additional training. Its value depends on whether the extra tokens retained per verification cycle pay for the added computation.
 
-On one Apple Silicon system running a quantized Qwen4-35B-A3B model, the hybrid with eight verification slots increased decoding throughput by 3.80% relative to dynamically sized DFlash2 trees across 160 paired runs on 16 prompts. A prompt-level bootstrap gives a 95% interval of 1.90% to 5.60%. In a separate fixed-width comparison against an already sharpened drafter, adding MTP increased tokens per cycle by 5.17% but also increased cycle time by 4.50%. The resulting 0.64% throughput gain was inconclusive. The evidence supports the combined configuration on this workload. The independent speed contribution of MTP remains unresolved.
+On Apple Silicon with quantized Qwen4-35B-A3B, the eight-slot hybrid improved throughput by 3.80% over dynamic DFlash2 across 160 paired runs (95% interval 1.90% to 5.60%). An early fixed-width ablation was inconclusive. In a later Plouf 0.5.4 ablation holding the tree and sampling settings fixed, enabling MTP improved throughput by 5.93% (95% interval 2.92% to 9.48%) across 48 pairs. This estimate comes from 16 familiar development prompts. Confirmation on unseen prompts remains pending.
 
 > **Contribution.** To the best of our knowledge, Plouf is the first reported system worldwide to fuse DFlash2 and native MTP scores for the same first token using a bounded log-linear pool and a shared, batched vocabulary projection without retraining either predictor.
 
@@ -16,7 +16,7 @@ On one Apple Silicon system running a quantized Qwen4-35B-A3B model, the hybrid 
 
 Speculative decoding lets a target model verify several proposed tokens in one pass [1]. A mistake near the root of a proposal tree can make an entire continuation unusable. Improving the first proposal can therefore be more valuable than adding another speculative position. The cost of evaluating a second predictor can erase that advantage.
 
-DFlash uses block diffusion to draft positions in parallel [2]. Multi-token prediction provides another way to predict beyond the current token [3]. We use DFlash2 as the name of the drafter in the tested runtime. Our contribution is an inference-time implementation that aligns its first position with a native MTP prediction, combines two short candidate lists, and measures the resulting trade-off under a fixed verification budget.
+DFlash uses block diffusion to draft positions in parallel [2]. Inco AI’s DFlash2 adds dependencies between draft positions [6]. Native multi-token prediction (MTP) provides a second estimate for the first position [3]. We combine both estimates using existing weights and a shared vocabulary projection.
 
 > Research question   Can the extra predictive information available at the first position amortize the cost of a second predictor on a bandwidth-constrained device?
 
@@ -50,7 +50,7 @@ The proposal is the softmax of s over the merged list. Equal exponents reward ag
 
 ![One anchor, two predictions. DMTP passes a chosen token to DFlash. Plouf combines two scores before drawing that token.](figures/1.png)
 
-DMTP [4] uses native MTP to choose the first token and conditions DFlash on that choice and an MTP hidden state. MetaSD [5] uses alignment feedback to select a drafter. Plouf instead asks both predictors to score the same position before sampling. It pools scores over a bounded candidate list and batches the two predictors’ vocabulary projections without retraining. Our experiments evaluate this specific implementation. They do not compare it directly with DMTP or MetaSD.
+DMTP [4] delegates the first token to MTP. MetaSD [5] selects a drafter using alignment feedback. Arbora [7] ranks paths and learns to rerank draft candidates. Plouf pools two predictors’ scores at the same position before sampling. We discuss the scope of these comparisons in the development study.
 
 
 
@@ -70,7 +70,7 @@ The equality holds pointwise. It also covers tokens outside the draft shortlist,
 
 The experiment log identifies a Mac mini with an Apple M6 GPU (12 cores), 32 GB unified memory and macOS 27.2.1. Plouf used C++ and Metal, a 24 GB memory limit and Qwen4-35B-A3B with oQ3h quantization. The existing MTP layer contained 76 tensors totaling about 469 MiB. No model weights were trained. The December 23 experiments used a development snapshot, with local edits beyond commit 9963e669. The later release is not a byte-identical provenance record.
 
-The core suite used 16 prompts, 350 generated tokens per response, temperature 1, top-p 0.95 and top-k 20. Reasoning was enabled in half the cases. A fresh server ran an unscored warm-up before each pass. Configurations shared prompts and seeds within a repetition. The order was randomized. The outcome is decode throughput, excluding time to first token.
+The original eq1–eq5 suite used 16 prompts, 350 generated tokens per response, temperature 1, top-p 0.95 and top-k 20. Reasoning was enabled in half the cases. A fresh server ran an unscored warm-up before each pass. Configurations shared prompts and seeds within a repetition. The order was randomized. The outcome is decode throughput, excluding time to first token.
 
 ## 6   Paired reanalysis
 
@@ -94,7 +94,7 @@ The fixed-width experiment separates proposal quality from runtime cost. A denot
 |eq5|M vs D|80|+6.70%|+1.46%|+5.16%|2.95 to 7.32|
 |eq3–5|M vs D|160|+5.47%|+1.61%|+3.80%|1.90 to 5.60|
 
-The only direct M versus S comparison retained a slow second pass. Its hybrid cycle took 35.2 ms, versus 32.5 and 32.3 ms in the other passes. Concurrent offline work may have contributed. Removing that pass after observing it would bias the estimate. The quieter replication, eq2, compared M with A, so it cannot isolate MTP from sharpening.
+The initial M versus S comparison retained a slow second pass. Its hybrid cycle took 35.2 ms, versus 32.5 and 32.3 ms in the other passes. Concurrent offline work may have contributed. Removing that pass after observing it would bias the estimate. The quieter replication, eq2, compared M with A, so it cannot isolate MTP from sharpening.
 
 ![Which gains survive uncertainty?. 95% bootstrap intervals over 16 prompts. The pooled result includes eq5. The first interval crosses zero.](figures/6.png)
 
@@ -109,6 +109,33 @@ The pooled comparison covers ten seeds on the same 16 prompts. Fourteen prompt m
     throughput ratio = (1 + 0.0547) / (1 + 0.0161) ≈ 1.0380
 
 
+
+# Development study and comparison scope
+
+## Matched settings in Plouf 0.5.4
+
+The first ablation (eq1) could not resolve the effect of MTP. On 24 December we repeated the question in the released 0.5.4 configuration, which includes two-stage vocabulary screening and a 10% branch threshold. We interleaved three configurations on 16 development prompts across French, English, code and reasoning, with three seeds and 250 generated tokens per response. Each comparison comprises 48 pairs. Both comparisons reuse the same hybrid runs.
+
+The matched control disables MTP but retains eight slots, the 0.10 threshold and the 1.75 sharpening exponent. The native control lets DFlash2 choose its tree dynamically. The former isolates the net effect of enabling MTP, including its computational cost and any resulting changes in tree shape. The latter measures the complete configuration against the native policy.
+
+**Table 2.** Plouf 0.5.4 versus two DFlash2 controls. Rates in tokens/s.
+
+|Control|Control rate|Hybrid rate|Paired gain|95% interval|
+|---|---:|---:|---:|---:|
+|Matched settings|109.3|115.9|+5.93%|+2.92% to +9.48%|
+|Native policy|110.5|115.9|+4.29%|+2.94% to +5.57%|
+
+The matched control starts from a lower throughput than native DFlash2. This explains why the matched gain is larger. Neither contrast can be added to the earlier 3.80% estimate. Table 2 reports aggregate token rates alongside geometric means of paired speed ratios. For each of 50,000 bootstrap replicates, we resampled four prompts with replacement within each genre, keeping all three seeds together (seed 42).
+
+## Why this result is exploratory
+
+Two 16-pair DFlash2 self-comparisons gave −1.17% and −1.45%, exceeding the prespecified 1% tolerance in magnitude. The runner continued into development after the first failure. A subsequent 128-pair diagnostic found a smaller difference in cycle duration at equal active row counts (−0.13%, 95% interval −0.32% to +0.06%). This check does not undo the protocol deviation. The planned 48-prompt confirmation set was not used in this study.
+
+## Comparison with DMTP and Arbora
+
+Shen et al. [4] compare DMTP with DFlash2 on targets including Qwen3.6-35B-A3B. DMTP conditions the continuation on a token selected by MTP and its hidden state. Plouf combines scores before that token is drawn. The similar model size makes DMTP a relevant baseline, but the reported checkpoint differs from our quantized Qwen4 target. We did not run a matched DMTP implementation. The relative performance of the two approaches remains unknown.
+
+Wang et al. [7] report a 21.6% average throughput gain over DFlash2 for Arbora. Their method scores entire paths, verifies a tree and trains small expert networks on a frozen drafter. Plouf uses a native MTP layer without training additional networks. A direct test would hold target weights, quantization, hardware, serving load, prompts and sampling fixed and report both decoding throughput and accepted length. Published gains across different workloads cannot rank these methods.
 
 # Validity, scope and implications
 
@@ -126,7 +153,7 @@ On 48 prompts and four seeds, S10 reached 113.8 tokens/s versus 97.8 for a sourc
 
 ## 11   Conclusion
 
-First-position fusion increased tokens retained per cycle and improved throughput as part of an eight-slot configuration on the tested machine. The most informative next experiment is a randomized comparison of M and S with identical width, projection path and cost tables on previously unseen prompts. Blocking by session and reporting per-prompt effects would help distinguish predictor gains from changes in device load.
+The 0.5.4 ablation provides positive evidence for a throughput benefit from MTP at matched settings on familiar prompts. Its magnitude may depend on the verification policy. The next test is a preregistered comparison on 48 unseen prompts, with matched and native DFlash2 controls. Direct comparisons with DMTP and Arbora require implementations evaluated under the same conditions.
 
 ## References and data availability
 
@@ -140,5 +167,9 @@ First-position fusion increased tokens retained per cycle and improved throughpu
 
 [5] T. Kim, H. Jung and S.-Y. Yun. Multi-Drafter Speculative Decoding with Alignment Feedback. 2026. https://arxiv.org/abs/2604.05417
 
-Internal sources   Plouf MTP log, mtp-banc.jsonl (eq1–eq5), overnight report and S10–Splash evaluation, 23–24 December 2026. Private traces. The accompanying script reproduces Table 1 from the original log.
+[6] Inco AI. DFlash 2: Keep drafting parallel. 2026. https://inco.ai/blog/dflash2/
+
+[7] Y. Wang et al. Arbora: Candidate-Aware Mixture of Speculators for Block Diffusion Drafters. 2026. https://arxiv.org/abs/2611.38735
+
+Internal sources   Plouf MTP log, mtp-banc.jsonl (eq1–eq5), overnight report and S10–Splash evaluation, 23–24 December 2026. Private traces. The accompanying script reproduces Tables 1 and 2 from the two timing extracts.
 

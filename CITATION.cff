@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "Please cite the accompanying technical preprint when using these data or this analysis."
+title: "First-Token Fusion for Speculative Decoding: Combining DFlash2 and Native Multi-Token Prediction in Plouf"
+authors:
+  - family-names: Biesse
+    given-names: G.
+keywords:
+  - speculative decoding
+  - DFlash2
+  - multi-token prediction
+  - Apple Silicon
+  - LLM inference
+preferred-citation:
+  type: unpublished
+  title: "First-Token Fusion for Speculative Decoding: Combining DFlash2 and Native Multi-Token Prediction in Plouf"
+  authors:
+    - family-names: Biesse
+      given-names: G.
+  year: 2026
+  notes: "Technical preprint, 24 December 2026"

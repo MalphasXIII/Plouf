@@ -1,9 +1,54 @@
-# First-token fusion for speculative decoding
+# DFlash2 + MTP for speculative decoding on Apple Silicon
 
-[Read the editable manuscript](manuscript.md) · [PDF](Plouf-DFlash2-MTP.pdf)
+**First-Token Fusion for Speculative Decoding** · G.Biesse · Technical preprint · 24 December 2026
 
-The Markdown manuscript is the working copy. [LaTeX source](Plouf-DFlash2-MTP.tex) produces the five-page monochrome PDF with six vector figures. Compile with `tectonic Plouf-DFlash2-MTP.tex`. Edits to Markdown and LaTeX must be kept in sync manually.
+[Read the paper (PDF)](Plouf-DFlash2-MTP.pdf) · [Full text](manuscript.md) · [LaTeX](Plouf-DFlash2-MTP.tex) · [Timing data](timings.csv) · [Python analysis](reproduce.py) · [Citation](CITATION.cff)
 
-## Reproduce Table 1
+Can a second predictor speed up local LLM inference enough to pay for its own computation? In Plouf, DFlash2 and native multi-token prediction (MTP) score the same first speculative token. The engine combines their scores before sampling and uses DFlash2 for the remaining positions. Both predictors retain their original weights.
 
-Run python3 reproduce.py from this folder with NumPy installed. A is fixed in eq1/2 and dynamic in eq3–5. M8 is the eight-slot hybrid. Prompt IDs are pseudonymous. Timings are in milliseconds. One additional eq1 contrast is printed. The pooled result includes eq5. Only selected arms are included. No model or prompt content is required.
+On a Mac mini running quantized Qwen4-35B-A3B, the eight-slot hybrid delivered **3.80% higher decoding throughput** than dynamic-width DFlash2 across 160 paired runs. The 95% prompt bootstrap interval was +1.90% to +5.60%. In a separate 0.5.4 development study, enabling MTP under matched settings increased throughput by **5.93%** (95% interval +2.92% to +9.48%). The 48 pairs use 16 familiar prompts. Confirmation on new prompts remains pending.
+
+## How first-token fusion works
+
+![DMTP uses MTP to choose the first token before DFlash continues. Plouf pools native MTP and DFlash2 scores for the same position before sampling.](figures/1.png)
+
+1. **Share the vocabulary projection.** The engine batches seven DFlash2 vectors and one native MTP vector in one pass.
+2. **Combine the candidate lists.** Up to two MTP-only candidates enter a shortlist of 16. A weighted sum of log probabilities rewards agreement between the predictors.
+3. **Verify the proposal.** The rejection sampler uses the distribution that generated the draw, including shortlist changes and sharpening. Section 3 of the PDF gives the probability identity and its assumptions.
+
+[DMTP](https://arxiv.org/abs/2611.37561) conditions subsequent drafting on a token chosen by MTP. [MetaSD](https://arxiv.org/abs/2604.05417) selects a drafter using alignment feedback. This study evaluates same-position fusion in Plouf. It includes no head-to-head performance test against those systems.
+
+## Benchmark results
+
+| Comparison | Paired runs | Decode throughput change | 95% interval |
+|---|---:|---:|---:|
+| Add MTP to sharpened DFlash2 at fixed width | 48 | +0.64% | −2.52% to +3.92% |
+| Hybrid vs. unsharpened DFlash2 at fixed width | 64 | +2.46% | +0.87% to +3.99% |
+| Hybrid vs. dynamic DFlash2, confirmation seeds | 80 | +5.16% | +2.95% to +7.32% |
+| Hybrid vs. dynamic DFlash2, pooled | 160 | +3.80% | +1.90% to +5.60% |
+
+The pooled result includes the 80 confirmation pairs. The hybrid retained 5.47% more tokens per cycle while each cycle took 1.61% longer. The benchmark measures decoding after warm-up on one machine, one model and 16 prompts. It excludes time to first token. New seeds reuse the same prompts.
+
+## Reproduce Tables 1 and 2 with Python
+
+From the repository root, run these commands with Python 3.11 or later.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install numpy==2.3.5
+.venv/bin/python reproduce.py
+```
+
+The script reads 592 measurements from [timings.csv](timings.csv). Each row records a trial, configuration, pseudonymous prompt ID, random seed, generated token count, elapsed milliseconds and cycle count. For each comparison, it pairs runs by trial, prompt and seed, then resamples the 16 prompt means 50,000 times with seed 42. The pooled eq3–5 row should report a 3.80% speed gain and interval [1.90%, 5.60%].
+
+In trials eq1–2, A means fixed-width DFlash2. In eq3–5, A means dynamic-width DFlash2. S is the sharpened baseline. M and M8 denote the eight-slot hybrid. The script prints one additional eq1 comparison.
+
+The data reproduce the statistical analysis. Rerunning inference requires the engine, weights and original prompts, which are outside this repository.
+
+Table 2 uses 144 measurements in [development.csv](development.csv). C is the 0.5.4 hybrid, B the matched DFlash2 control and A native DFlash2. The two comparisons share the same 48 hybrid observations. The script resamples prompts within genre. Section 5 describes the failed noise controls and discusses [Inco AI’s DFlash2](https://inco.ai/blog/dflash2/), [DMTP](https://arxiv.org/abs/2611.37561) and [Arbora](https://arxiv.org/abs/2611.38735).
+
+## Build and cite the paper
+
+Compile the [LaTeX source](Plouf-DFlash2-MTP.tex) with `tectonic Plouf-DFlash2-MTP.tex`. The [figures](figures/) directory contains vector PDFs for print and PNGs for online reading.
+
+G.Biesse (2026). *First-Token Fusion for Speculative Decoding: Combining DFlash2 and Native Multi-Token Prediction in Plouf*. Technical preprint. [Machine-readable citation](CITATION.cff).
