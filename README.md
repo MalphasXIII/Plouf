@@ -2,7 +2,7 @@
 
 [Read the editable manuscript](manuscript.md) · [PDF](Plouf-DFlash2-MTP.pdf)
 
-The Markdown manuscript is the working copy. The PDF includes six vector diagrams on pages 6 and 7.
+The Markdown manuscript is the working copy. [LaTeX source](Plouf-DFlash2-MTP.tex) produces the five-page monochrome PDF with six vector figures. Compile with `tectonic Plouf-DFlash2-MTP.tex`. Edits to Markdown and LaTeX must be kept in sync manually.
 
 ## Reproduce Table 1
 
