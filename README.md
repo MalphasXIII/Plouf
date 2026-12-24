@@ -4,9 +4,13 @@
 
 [Read the paper (PDF)](Plouf-DFlash2-MTP.pdf) · [Full text](manuscript.md) · [LaTeX](Plouf-DFlash2-MTP.tex) · [Timing data](timings.csv) · [Python analysis](reproduce.py) · [Citation](CITATION.cff)
 
-Can a second predictor speed up local LLM inference enough to pay for its own computation? In Plouf, DFlash2 and native multi-token prediction (MTP) score the same first speculative token. The engine combines their scores before sampling and uses DFlash2 for the remaining positions. Both predictors retain their original weights.
+We developed Plouf to maximize decoding throughput with the models as supplied, keeping all weights fixed. This paper studies an **algorithmic optimization** of speculative decoding. Can we get more tokens through verification per second by combining predictions that the existing models can already make?
+
+Mixture of Heterogeneous Predictors (MoHP) combines DFlash2 and native multi-token prediction (MTP) scores before sampling the first speculative token of each cycle. DFlash2 proposes the remaining tokens. Qwen verifies the proposals. No additional training or learned reranker is required.
 
 On a Mac mini running quantized Qwen4-35B-A3B, the eight-slot hybrid delivered **3.80% higher decoding throughput** than dynamic-width DFlash2 across 160 paired runs. The 95% prompt bootstrap interval was +1.90% to +5.60%. In a separate 0.5.4 development study, enabling MTP under matched settings increased throughput by **5.93%** (95% interval +2.92% to +9.48%). The 48 pairs use 16 familiar prompts. Confirmation on new prompts remains pending.
+
+**Scope of the research.** This study asks which tokens to propose for verification. A companion paper will examine the computational cost of decoding cycles in Splash, with a focus on expert prediction and dynamic branch pruning.
 
 ## How first-token fusion works
 

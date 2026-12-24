@@ -6,7 +6,7 @@ First-Token Fusion of DFlash2 and Native MTP for Speculative Decoding
 
 ## Abstract
 
-We introduce a Mixture of Heterogeneous Predictors (MoHP) for speculative decoding in Plouf. A parallel block drafter (DFlash2) and a native multi-token prediction (MTP) layer score the same first token after the anchor in each cycle. We batch their vocabulary projections and pool their scores before sampling. DFlash2 alone proposes later positions. Neither predictor requires additional training.
+We developed Plouf to maximize decoding throughput with the models as supplied, keeping all weights fixed. We study an algorithmic optimization of speculative decoding called Mixture of Heterogeneous Predictors (MoHP). At the first position after each anchor, we pool scores from the DFlash2 block drafter and Qwen’s native multi-token prediction (MTP) layer before sampling. DFlash2 alone proposes later tokens.
 
 On Apple Silicon with quantized Qwen4-35B-A3B, the eight-slot hybrid improved throughput by 3.80% over dynamic DFlash2 across 160 paired runs (95% interval 1.90% to 5.60%). An early fixed-width ablation was inconclusive. In a later Plouf 0.5.4 ablation holding the tree and sampling settings fixed, enabling MTP improved throughput by 5.93% (95% interval 2.92% to 9.48%) across 48 pairs. This estimate comes from 16 familiar development prompts. Confirmation on unseen prompts remains pending.
 
@@ -16,11 +16,9 @@ On Apple Silicon with quantized Qwen4-35B-A3B, the eight-slot hybrid improved th
 
 Speculative decoding lets a target model verify several proposed tokens in one pass [1]. A mistake near the root of a proposal tree can make an entire continuation unusable. Improving the first proposal can therefore be more valuable than adding another speculative position. The cost of evaluating a second predictor can erase that advantage.
 
-DFlash uses block diffusion to draft positions in parallel [2]. Inco AI’s DFlash2 adds dependencies between draft positions [6]. Native multi-token prediction (MTP) provides a second estimate for the first position [3]. We combine both estimates using existing weights and a shared vocabulary projection.
+DFlash drafts tokens in parallel [2]. DFlash2 adds dependencies between positions [6]. Qwen’s native MTP layer [3] also scores the first position. Can we use both estimates to increase the number of tokens Qwen accepts per second without training a new predictor?
 
-> Research question   Can the extra predictive information available at the first position amortize the cost of a second predictor on a bandwidth-constrained device?
-
-Keywords     speculative decoding · multi-token prediction · proposal fusion · Apple Silicon
+Keywords     algorithmic optimization · speculative decoding · multi-token prediction · proposal fusion
 
 
 
@@ -149,11 +147,13 @@ The later S10 system reproduced all 16 repeated outputs at temperature zero. In 
 
 Later experiments introduced two-stage vocabulary screening and a 10% branch threshold. Against the MF configuration, which already included fusion and a French vocabulary optimization, screening alone gained 7.61%. Adding the threshold gave 8.03% versus MF. Its incremental estimate on held-out pairs was +0.54% [−0.62, +1.70]. These changes have separate baselines.
 
-On 48 prompts and four seeds, S10 reached 113.8 tokens/s versus 97.8 for a source build of Splash 1.9.0. The project report gives a paired gain of 15.2%, whereas the ratio of aggregate rates gives 16.4%. This comparison measures the complete stack. The original 16-prompt, 250-token benchmark reached 108.8 tokens/s with S10. Workload and response length matter.
+On 48 prompts and four seeds, S10 reached 113.8 tokens/s versus 97.8 for a source build of Splash 1.9.0. The project report gives a paired gain of 15.2%, whereas the ratio of aggregate rates gives 16.4%. This comparison includes all engine optimizations and cannot isolate the contribution of MoHP. The original 16-prompt, 250-token benchmark reached 108.8 tokens/s with S10. Workload and response length matter.
 
 ## 11   Conclusion
 
-The 0.5.4 ablation provides positive evidence for a throughput benefit from MTP at matched settings on familiar prompts. Its magnitude may depend on the verification policy. The next test is a preregistered comparison on 48 unseen prompts, with matched and native DFlash2 controls. Direct comparisons with DMTP and Arbora require implementations evaluated under the same conditions.
+MoHP improves proposals by combining existing predictions at fixed weights. In Plouf 0.5.4, enabling MTP increased throughput on familiar prompts under matched settings. We plan to test 48 unseen prompts against matched and native DFlash2 controls. Comparisons with DMTP and Arbora require matched conditions.
+
+A companion paper will examine the computational cost of decoding cycles in Splash, with a focus on expert prediction and dynamic branch pruning.
 
 ## References and data availability
 
