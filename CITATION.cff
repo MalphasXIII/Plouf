@@ -1,10 +1,11 @@
 cff-version: 1.2.0
 message: "Please cite the accompanying technical preprint when using these data or this analysis."
-title: "First-Token Fusion for Speculative Decoding: Combining DFlash2 and Native Multi-Token Prediction in Plouf"
+title: "Mixture of Heterogeneous Predictors (MoHP): First-Token Fusion of DFlash2 and Native MTP for Speculative Decoding"
 authors:
   - family-names: Biesse
     given-names: G.
 keywords:
+  - MoHP
   - speculative decoding
   - DFlash2
   - multi-token prediction
@@ -12,7 +13,7 @@ keywords:
   - LLM inference
 preferred-citation:
   type: unpublished
-  title: "First-Token Fusion for Speculative Decoding: Combining DFlash2 and Native Multi-Token Prediction in Plouf"
+  title: "Mixture of Heterogeneous Predictors (MoHP): First-Token Fusion of DFlash2 and Native MTP for Speculative Decoding"
   authors:
     - family-names: Biesse
       given-names: G.

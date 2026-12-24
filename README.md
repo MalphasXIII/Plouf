@@ -1,6 +1,6 @@
-# DFlash2 + MTP for speculative decoding on Apple Silicon
+# Mixture of Heterogeneous Predictors (MoHP)
 
-**First-Token Fusion for Speculative Decoding** · G.Biesse · Technical preprint · 24 December 2026
+**First-Token Fusion of DFlash2 and Native MTP for Speculative Decoding** · G.Biesse · Technical preprint · 24 December 2026
 
 [Read the paper (PDF)](Plouf-DFlash2-MTP.pdf) · [Full text](manuscript.md) · [LaTeX](Plouf-DFlash2-MTP.tex) · [Timing data](timings.csv) · [Python analysis](reproduce.py) · [Citation](CITATION.cff)
 
@@ -51,4 +51,4 @@ Table 2 uses 144 measurements in [development.csv](development.csv). C is the 0.
 
 Compile the [LaTeX source](Plouf-DFlash2-MTP.tex) with `tectonic Plouf-DFlash2-MTP.tex`. The [figures](figures/) directory contains vector PDFs for print and PNGs for online reading.
 
-G.Biesse (2026). *First-Token Fusion for Speculative Decoding: Combining DFlash2 and Native Multi-Token Prediction in Plouf*. Technical preprint. [Machine-readable citation](CITATION.cff).
+G.Biesse (2026). *Mixture of Heterogeneous Predictors (MoHP): First-Token Fusion of DFlash2 and Native MTP for Speculative Decoding*. Technical preprint. [Machine-readable citation](CITATION.cff).

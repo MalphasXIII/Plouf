@@ -2,9 +2,9 @@
 \usepackage[margin=26mm,top=24mm,bottom=25mm,headheight=14pt]{geometry}
 \usepackage{amsmath,graphicx,booktabs}
 \usepackage[hidelinks]{hyperref}
-\hypersetup{pdfauthor={G.Biesse},pdftitle={First-Token Fusion for Speculative Decoding}}
+\hypersetup{pdfauthor={G.Biesse},pdftitle={Mixture of Heterogeneous Predictors (MoHP): First-Token Fusion of DFlash2 and Native MTP for Speculative Decoding}}
 \pagestyle{myheadings}
-\markboth{}{\small\scshape Plouf research project \hfill First-token fusion \hspace{12pt}}
+\markboth{}{\small\scshape Plouf research project \hfill MoHP \hspace{12pt}}
 \setlength{\parindent}{1.2em}
 \setlength{\parskip}{2pt}
 \setlength{\emergencystretch}{2em}
@@ -14,14 +14,14 @@
 \begin{center}
 \small\scshape Technical preprint \quad $\cdot$ \quad 24 December 2026\par
 \vspace{9pt}\hrule height .9pt\vspace{13pt}
-{\LARGE\bfseries First-Token Fusion for Speculative Decoding\par}
-\vspace{6pt}{\large\itshape Combining DFlash2 and Native Multi-Token Prediction in Plouf\par}
+{\LARGE\bfseries Mixture of Heterogeneous Predictors (MoHP)\par}
+\vspace{6pt}{\normalsize\itshape First-Token Fusion of DFlash2 and Native MTP for Speculative Decoding\par}
 \vspace{12pt}\hrule\vspace{10pt}
 {\large\normalfont\textbf{G.Biesse}}
 \end{center}
 \begin{abstract}
 
-A parallel drafter and a model’s native multi-token prediction (MTP) layer can both propose the token immediately after the current anchor. We combine their scores at that position, batch their vocabulary projections, and leave later positions to DFlash2. This design uses existing weights and requires no additional training. Its value depends on whether the extra tokens retained per verification cycle pay for the added computation.
+We introduce a Mixture of Heterogeneous Predictors (MoHP) for speculative decoding in Plouf. A parallel block drafter (DFlash2) and a native multi-token prediction (MTP) layer score the same first token after the anchor in each cycle. We batch their vocabulary projections and pool their scores before sampling. DFlash2 alone proposes later positions. Neither predictor requires additional training.
 
 On Apple Silicon with quantized Qwen4-35B-A3B, the eight-slot hybrid improved throughput by 3.80\% over dynamic DFlash2 across 160 paired runs (95\% interval 1.90\% to 5.60\%). An early fixed-width ablation was inconclusive. In a later Plouf 0.5.4 ablation holding the tree and sampling settings fixed, enabling MTP improved throughput by 5.93\% (95\% interval 2.92\% to 9.48\%) across 48 pairs. This estimate comes from 16 familiar development prompts. Confirmation on unseen prompts remains pending.
 
@@ -35,7 +35,7 @@ Speculative decoding lets a target model verify several proposed tokens in one p
 
 DFlash uses block diffusion to draft positions in parallel [2]. Inco AI’s DFlash2 adds dependencies between draft positions [6]. Native multi-token prediction (MTP) provides a second estimate for the first position [3]. We combine both estimates using existing weights and a shared vocabulary projection.
 
-\noindent\textbf{Related work.} DMTP [4] delegates the first token to MTP. MetaSD [5] selects a drafter using alignment feedback. Arbora [7] ranks paths and learns to rerank draft candidates. Plouf pools two predictors’ scores at the same position before sampling. We discuss the scope of these comparisons in the development study.
+\noindent\textbf{Related work.} DMTP [4] delegates the first token to MTP. MetaSD [5] selects a drafter using alignment feedback. Arbora [7] ranks paths and learns to rerank draft candidates. Sun et al. [8] route positions between decoders. MoHP pools both predictors’ scores before sampling the first speculative token of each cycle.
 
 \begin{center}\includegraphics[width=.82\linewidth]{figures/1.pdf}\par\smallskip\small\textbf{Figure 1.} DMTP delegates the first token to MTP. Plouf pools both predictions before sampling.\end{center}
 
@@ -183,5 +183,7 @@ Plouf MTP log, mtp-banc.jsonl (eq1–eq5), overnight report and S10–Splash eva
 \bibitem{more6} Inco AI. DFlash 2: Keep drafting parallel. 2026. \url{https://inco.ai/blog/dflash2/}
 
 \bibitem{more7} Y. Wang et al. Arbora: Candidate-Aware Mixture of Speculators for Block Diffusion Drafters. 2026. \url{https://arxiv.org/abs/2611.38735}
+
+\bibitem{more8} B. Sun et al. MoP: Mixture of Predictors. 2026. \url{https://arxiv.org/abs/2611.39820}
 
 \end{thebibliography}\endgroup\end{document}

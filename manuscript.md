@@ -1,12 +1,12 @@
-# First-token fusion for speculative decoding
+# Mixture of Heterogeneous Predictors (MoHP)
 
-Combining DFlash2 and native multi-token prediction in Plouf
+First-Token Fusion of DFlash2 and Native MTP for Speculative Decoding
 
 **G.Biesse**     /     Plouf research project     /     Technical preprint     /     24 December 2026
 
 ## Abstract
 
-A parallel drafter and a model’s native multi-token prediction (MTP) layer can both propose the token immediately after the current anchor. We combine their scores at that position, batch their vocabulary projections, and leave later positions to DFlash2. This design uses existing weights and requires no additional training. Its value depends on whether the extra tokens retained per verification cycle pay for the added computation.
+We introduce a Mixture of Heterogeneous Predictors (MoHP) for speculative decoding in Plouf. A parallel block drafter (DFlash2) and a native multi-token prediction (MTP) layer score the same first token after the anchor in each cycle. We batch their vocabulary projections and pool their scores before sampling. DFlash2 alone proposes later positions. Neither predictor requires additional training.
 
 On Apple Silicon with quantized Qwen4-35B-A3B, the eight-slot hybrid improved throughput by 3.80% over dynamic DFlash2 across 160 paired runs (95% interval 1.90% to 5.60%). An early fixed-width ablation was inconclusive. In a later Plouf 0.5.4 ablation holding the tree and sampling settings fixed, enabling MTP improved throughput by 5.93% (95% interval 2.92% to 9.48%) across 48 pairs. This estimate comes from 16 familiar development prompts. Confirmation on unseen prompts remains pending.
 
@@ -50,7 +50,7 @@ The proposal is the softmax of s over the merged list. Equal exponents reward ag
 
 ![One anchor, two predictions. DMTP passes a chosen token to DFlash. Plouf combines two scores before drawing that token.](figures/1.png)
 
-DMTP [4] delegates the first token to MTP. MetaSD [5] selects a drafter using alignment feedback. Arbora [7] ranks paths and learns to rerank draft candidates. Plouf pools two predictors’ scores at the same position before sampling. We discuss the scope of these comparisons in the development study.
+DMTP [4] delegates the first token to MTP. MetaSD [5] selects a drafter using alignment feedback. Arbora [7] ranks paths and learns to rerank draft candidates. Sun et al. [8] route positions between decoders. MoHP pools both predictors’ scores before sampling the first speculative token of each cycle.
 
 
 
@@ -170,6 +170,8 @@ The 0.5.4 ablation provides positive evidence for a throughput benefit from MTP 
 [6] Inco AI. DFlash 2: Keep drafting parallel. 2026. https://inco.ai/blog/dflash2/
 
 [7] Y. Wang et al. Arbora: Candidate-Aware Mixture of Speculators for Block Diffusion Drafters. 2026. https://arxiv.org/abs/2611.38735
+
+[8] B. Sun et al. MoP: Mixture of Predictors. 2026. https://arxiv.org/abs/2611.39820
 
 Internal sources   Plouf MTP log, mtp-banc.jsonl (eq1–eq5), overnight report and S10–Splash evaluation, 23–24 December 2026. Private traces. The accompanying script reproduces Tables 1 and 2 from the two timing extracts.
 
