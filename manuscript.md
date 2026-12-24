@@ -1,0 +1,126 @@
+# First-token fusion for speculative decoding
+
+Combining DFlash2 and native multi-token prediction in Plouf
+
+Plouf research project     /     Technical preprint     /     24 December 2026
+
+## Abstract
+
+A parallel drafter and a model’s native multi-token prediction (MTP) layer can both propose the token immediately after the current anchor. We combine their scores at that position, batch their vocabulary projections, and leave later positions to DFlash2. This design uses existing weights and requires no additional training. Its value depends on whether the extra tokens retained per verification cycle pay for the added computation.
+
+On one Apple Silicon system running a quantized Qwen4-35B-A3B model, the hybrid with eight verification slots increased decoding throughput by 3.80% relative to dynamically sized DFlash2 trees across 160 paired runs on 16 prompts. A prompt-level bootstrap gives a 95% interval of 1.90% to 5.60%. In a separate fixed-width comparison against an already sharpened drafter, adding MTP increased tokens per cycle by 5.17% but also increased cycle time by 4.50%. The resulting 0.64% throughput gain was inconclusive. The evidence supports the combined configuration on this workload. The independent speed contribution of MTP remains unresolved.
+
+## 1   Research question
+
+Speculative decoding lets a target model verify several proposed tokens in one pass [1]. A mistake near the root of a proposal tree can make an entire continuation unusable. Improving the first proposal can therefore be more valuable than adding another speculative position. The cost of evaluating a second predictor can erase that advantage.
+
+DFlash uses block diffusion to draft positions in parallel [2]. Multi-token prediction provides another way to predict beyond the current token [3]. We use DFlash2 as the name of the drafter in the tested runtime. Our contribution is an inference-time implementation that aligns its first position with a native MTP prediction, combines two short candidate lists, and measures the resulting trade-off under a fixed verification budget.
+
+> Research question   Can the extra predictive information available at the first position amortize the cost of a second predictor on a bandwidth-constrained device?
+
+Keywords     speculative decoding · multi-token prediction · proposal fusion · Apple Silicon
+
+
+
+# Architecture and sampling
+
+## 2   Two predictors for one position
+
+Let xᵢ be the last token processed by the target and xᵢ₊₁ the accepted anchor awaiting verification. The MTP layer combines normalized target states at i with the embedding of the anchor to predict xᵢ₊₂. DFlash2 predicts that same token and six later positions. The shared index is essential. Combining predictions for adjacent positions would score different events.
+
+DFlash2 (7 rows) + native MTP (1 row) → shared projection → first-position fusion.
+
+The native layer maintains its own key–value state. During prefill it consumes target states from the prompt. During decoding it advances over retained states from the previous cycle. The implementation skips MTP on a discontinuity. A shared projection batches its output vector with the seven draft vectors. These eight projection rows serve a different purpose from the eight verification slots, which include the anchor.
+
+## 3   A truncated product of experts
+
+For the first position, let q and m denote shortlist probabilities from DFlash2 and MTP. The merged list holds 16 candidates. Up to two MTP-only candidates replace low-ranked draft entries. For a candidate absent from the MTP list, use half its smallest listed probability. Define Q = max(log q, −14) and M = max(log m, −16). The effective mode-30 scores are
+
+    s(c) = 0.75 Q(c) + 0.75 M(c)       for retained draft candidates
+
+    s(c) = −3.60 + 0.75 M(c)              for MTP-only candidates
+
+The proposal is the softmax of s over the merged list. Equal exponents reward agreement. The finite outside penalty still admits a candidate that only MTP proposed. The runtime divides these coefficients by the sharpening exponent 1.75 before applying the common sharpening step. Applying 1.75 again to the displayed scores would change the experiment. Later positions use the sharpened DFlash2 proposal without MTP fusion.
+
+
+
+# Verification and experimental design
+
+## 4   Which distribution is preserved?
+
+Let p be the target distribution after the requested sampling controls and r the actual normalized proposal for a draw. Accept candidate c with probability min(1, p(c)/r(c)) for r(c) > 0. On rejection, sample from the normalized positive residual or repeat the procedure with that residual as the new target and the appropriate conditional proposal [1].
+
+    accepted mass + residual mass = min(p, r) + max(p − r, 0) = p
+
+The equality holds pointwise. It also covers tokens outside the draft shortlist, where r is zero. With multiple attempts the same identity applies conditionally at each step. The argument requires the verifier to use the law that generated each draw, including candidate injection and sharpening. It cannot certify finite-precision kernels or an approximate target head.
+
+## 5   Platform and controls
+
+The experiment log identifies a Mac mini with an Apple M6 GPU (12 cores), 32 GB unified memory and macOS 27.2.1. Plouf used C++ and Metal, a 24 GB memory limit and Qwen4-35B-A3B with oQ3h quantization. The existing MTP layer contained 76 tensors totaling about 469 MiB. No model weights were trained. The December 23 experiments used a development snapshot, with local edits beyond commit 9963e669. The later release is not a byte-identical provenance record.
+
+The core suite used 16 prompts, 350 generated tokens per response, temperature 1, top-p 0.95 and top-k 20. Reasoning was enabled in half the cases. A fresh server ran an unscored warm-up before each pass. Configurations shared prompts and seeds within a repetition. The order was randomized. The outcome is decode throughput, excluding time to first token.
+
+## 6   Paired reanalysis
+
+For each prompt and seed, we compute the log ratio of hybrid to reference throughput. We average over seeds within prompt and then over prompts, exponentiate and subtract one. The reported intervals use 50,000 percentile bootstrap resamples of the 16 prompt means with NumPy seed 42. Each prompt receives equal weight. These are new estimates from the archived runs, distinct from the original run-level margins.
+
+The bootstrap captures variation across these prompts conditional on the observed runs. It cannot account for shared timing disturbances, selection of hyperparameters or other hardware. The confirmation used new seeds on familiar prompts. The pooled result includes that confirmation and must not be counted as independent evidence.
+
+
+
+# Results and ablations
+
+## 7   Where the gain comes from
+
+The fixed-width experiment separates proposal quality from runtime cost. A denotes unsharpened DFlash2, S adds sharpening, and M adds first-position fusion to S. All three use eight slots. D denotes the original dynamic-width baseline. Each row compares the first configuration with the second.
+
+|Trial|Contrast|Pairs|Tokens/cycle|Time/cycle|Speed|95% interval|
+|---|---|---|---|---|---|---|
+|eq1|S vs A|48|+0.39%|0.00%|+0.39%|−2.62 to 3.32|
+|eq1|M vs S|48|+5.17%|+4.50%|+0.64%|−2.52 to 3.92|
+|eq2|M vs A|64|+4.87%|+2.36%|+2.46%|0.87 to 3.99|
+|eq5|M vs D|80|+6.70%|+1.46%|+5.16%|2.95 to 7.32|
+|eq3–5|M vs D|160|+5.47%|+1.61%|+3.80%|1.90 to 5.60|
+
+The only direct M versus S comparison retained a slow second pass. Its hybrid cycle took 35.2 ms, versus 32.5 and 32.3 ms in the other passes. Concurrent offline work may have contributed. Removing that pass after observing it would bias the estimate. The quieter replication, eq2, compared M with A, so it cannot isolate MTP from sharpening.
+
+## 8   Confirmation against dynamic width
+
+On seeds 9001–9005, the hybrid generated 28,000 tokens in 8,822 cycles. Dynamic DFlash2 required 9,412 cycles for the same token count. The hybrid improved aggregate throughput from 93.3 to 98.0 tokens/s and won 54 of 80 pairs. The 10th and 90th percentiles of paired gains were −7.2% and +17.1%. Some requests slowed down despite the positive average.
+
+Pooled: +5.47% tokens/cycle, +1.61% time/cycle, +3.80% speed.
+
+The pooled comparison covers ten seeds on the same 16 prompts. Fourteen prompt means favored the hybrid. The measured ratios obey the accounting identity below, up to rounding. A larger tree or a stronger predictor helps only when its relative increase in retained tokens exceeds its relative time cost.
+
+    throughput ratio = (1 + 0.0547) / (1 + 0.0161) ≈ 1.0380
+
+
+
+# Validity, scope and implications
+
+## 9   Correctness and quality
+
+Exact enumeration of the recorded rejection process yielded a maximum total variation distance of 3 × 10⁻¹⁴ percent over 5,791 first-position cases with two attempts. This checks the replay arithmetic. In a separate runtime test, a first-token discrepancy did not replicate (p = 0.12). Its estimated shift of +0.39 ± 0.62 percentage points still extends beyond the prespecified ±1 point margin. Equivalence at that margin remains open.
+
+The later S10 system reproduced all 16 repeated outputs at temperature zero. In 16 blinded story pairs, a single automated judge preferred S10 seven times and Splash nine times. The 95% interval for the language-score difference spanned −1.6 to +0.9 points out of ten. Neither repeatability nor this small evaluation establishes equal quality across tasks.
+
+## 10   Separating the hybrid from the full engine
+
+Later experiments introduced two-stage vocabulary screening and a 10% branch threshold. Against the MF configuration, which already included fusion and a French vocabulary optimization, screening alone gained 7.61%. Adding the threshold gave 8.03% versus MF. Its incremental estimate on held-out pairs was +0.54% [−0.62, +1.70]. These changes have separate baselines.
+
+On 48 prompts and four seeds, S10 reached 113.8 tokens/s versus 97.8 for a source build of Splash 1.9.0. The project report gives a paired gain of 15.2%, whereas the ratio of aggregate rates gives 16.4%. This comparison measures the complete stack. The original 16-prompt, 250-token benchmark reached 108.8 tokens/s with S10. Workload and response length matter.
+
+## 11   Conclusion
+
+First-position fusion increased tokens retained per cycle and improved throughput as part of an eight-slot configuration on the tested machine. The most informative next experiment is a randomized comparison of M and S with identical width, projection path and cost tables on previously unseen prompts. Blocking by session and reporting per-prompt effects would help distinguish predictor gains from changes in device load.
+
+## References and data availability
+
+[1] Y. Leviathan, M. Kalman and Y. Matias. Fast Inference from Transformers via Speculative Decoding. ICML, 2023. https://proceedings.mlr.press/v202/leviathan23a.html
+
+[2] J. Chen, Y. Liang and Z. Liu. DFlash: Block Diffusion for Flash Speculative Decoding. 2026. https://arxiv.org/abs/2602.06036
+
+[3] F. Gloeckle et al. Better & Faster Large Language Models via Multi-token Prediction. 2024. https://arxiv.org/abs/2404.19737
+
+Internal sources   Plouf MTP log, mtp-banc.jsonl (eq1–eq5), overnight report and S10–Splash evaluation, 23–24 December 2026. Private traces. The accompanying script reproduces Table 1 from the original log.
+
