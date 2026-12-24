@@ -2,7 +2,7 @@
 
 Combining DFlash2 and native multi-token prediction in Plouf
 
-Plouf research project     /     Technical preprint     /     24 December 2026
+**G.Biesse**     /     Plouf research project     /     Technical preprint     /     24 December 2026
 
 ## Abstract
 
