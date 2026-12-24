@@ -42,6 +42,10 @@ For the first position, let q and m denote shortlist probabilities from DFlash2 
 
 The proposal is the softmax of s over the merged list. Equal exponents reward agreement. The finite outside penalty still admits a candidate that only MTP proposed. The runtime divides these coefficients by the sharpening exponent 1.75 before applying the common sharpening step. Applying 1.75 again to the displayed scores would change the experiment. Later positions use the sharpened DFlash2 proposal without MTP fusion.
 
+## Related work and contribution
+
+DMTP [4] uses native MTP to choose the first token and conditions DFlash on that choice and an MTP hidden state. MetaSD [5] uses alignment feedback to select a drafter. Plouf instead asks both predictors to score the same position before sampling. It pools scores over a bounded candidate list and batches the two predictors’ vocabulary projections without retraining. Our experiments evaluate this specific implementation. They do not compare it directly with DMTP or MetaSD.
+
 
 
 # Verification and experimental design
@@ -121,6 +125,10 @@ First-position fusion increased tokens retained per cycle and improved throughpu
 [2] J. Chen, Y. Liang and Z. Liu. DFlash: Block Diffusion for Flash Speculative Decoding. 2026. https://arxiv.org/abs/2602.06036
 
 [3] F. Gloeckle et al. Better & Faster Large Language Models via Multi-token Prediction. 2024. https://arxiv.org/abs/2404.19737
+
+[4] Y. Shen et al. DMTP: A Better First Token for Block Drafting via MTP. 2026. https://arxiv.org/abs/2611.37561
+
+[5] T. Kim, H. Jung and S.-Y. Yun. Multi-Drafter Speculative Decoding with Alignment Feedback. 2026. https://arxiv.org/abs/2604.05417
 
 Internal sources   Plouf MTP log, mtp-banc.jsonl (eq1–eq5), overnight report and S10–Splash evaluation, 23–24 December 2026. Private traces. The accompanying script reproduces Table 1 from the original log.
 

@@ -1,8 +1,8 @@
 # First-token fusion for speculative decoding
 
-[Read the editable manuscript](manuscript.md) · [Original PDF](Plouf-DFlash2-MTP.pdf)
+[Read the editable manuscript](manuscript.md) · [PDF](Plouf-DFlash2-MTP.pdf)
 
-The Markdown manuscript is the working copy. The PDF preserves the first draft.
+The Markdown manuscript is the working copy. The PDF includes the related work revision.
 
 ## Reproduce Table 1
 
