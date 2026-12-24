@@ -10,6 +10,8 @@ A parallel drafter and a model’s native multi-token prediction (MTP) layer can
 
 On one Apple Silicon system running a quantized Qwen4-35B-A3B model, the hybrid with eight verification slots increased decoding throughput by 3.80% relative to dynamically sized DFlash2 trees across 160 paired runs on 16 prompts. A prompt-level bootstrap gives a 95% interval of 1.90% to 5.60%. In a separate fixed-width comparison against an already sharpened drafter, adding MTP increased tokens per cycle by 5.17% but also increased cycle time by 4.50%. The resulting 0.64% throughput gain was inconclusive. The evidence supports the combined configuration on this workload. The independent speed contribution of MTP remains unresolved.
 
+> **Contribution.** To the best of our knowledge, Plouf is the first reported system worldwide to fuse DFlash2 and native MTP scores for the same first token using a bounded log-linear pool and a shared, batched vocabulary projection without retraining either predictor.
+
 ## 1   Research question
 
 Speculative decoding lets a target model verify several proposed tokens in one pass [1]. A mistake near the root of a proposal tree can make an entire continuation unusable. Improving the first proposal can therefore be more valuable than adding another speculative position. The cost of evaluating a second predictor can erase that advantage.
@@ -28,11 +30,13 @@ Keywords     speculative decoding · multi-token prediction · proposal fusion �
 
 Let xᵢ be the last token processed by the target and xᵢ₊₁ the accepted anchor awaiting verification. The MTP layer combines normalized target states at i with the embedding of the anchor to predict xᵢ₊₂. DFlash2 predicts that same token and six later positions. The shared index is essential. Combining predictions for adjacent positions would score different events.
 
-DFlash2 (7 rows) + native MTP (1 row) → shared projection → first-position fusion.
+![How seven plus one becomes eight. Seven DFlash2 vectors and one MTP vector share one projection. Only the first position is fused.](figures/2.png)
 
 The native layer maintains its own key–value state. During prefill it consumes target states from the prompt. During decoding it advances over retained states from the previous cycle. The implementation skips MTP on a discontinuity. A shared projection batches its output vector with the seven draft vectors. These eight projection rows serve a different purpose from the eight verification slots, which include the anchor.
 
 ## 3   A truncated product of experts
+
+![A bounded candidate list. Illustrative list. Up to two new MTP entries displace draft entries. The list stays at 16 candidates.](figures/3.png)
 
 For the first position, let q and m denote shortlist probabilities from DFlash2 and MTP. The merged list holds 16 candidates. Up to two MTP-only candidates replace low-ranked draft entries. For a candidate absent from the MTP list, use half its smallest listed probability. Define Q = max(log q, −14) and M = max(log m, −16). The effective mode-30 scores are
 
@@ -43,6 +47,8 @@ For the first position, let q and m denote shortlist probabilities from DFlash2 
 The proposal is the softmax of s over the merged list. Equal exponents reward agreement. The finite outside penalty still admits a candidate that only MTP proposed. The runtime divides these coefficients by the sharpening exponent 1.75 before applying the common sharpening step. Applying 1.75 again to the displayed scores would change the experiment. Later positions use the sharpened DFlash2 proposal without MTP fusion.
 
 ## Related work and contribution
+
+![One anchor, two predictions. DMTP passes a chosen token to DFlash. Plouf combines two scores before drawing that token.](figures/1.png)
 
 DMTP [4] uses native MTP to choose the first token and conditions DFlash on that choice and an MTP hidden state. MetaSD [5] uses alignment feedback to select a drafter. Plouf instead asks both predictors to score the same position before sampling. It pools scores over a bounded candidate list and batches the two predictors’ vocabulary projections without retraining. Our experiments evaluate this specific implementation. They do not compare it directly with DMTP or MetaSD.
 
@@ -57,6 +63,8 @@ Let p be the target distribution after the requested sampling controls and r the
     accepted mass + residual mass = min(p, r) + max(p − r, 0) = p
 
 The equality holds pointwise. It also covers tokens outside the draft shortlist, where r is zero. With multiple attempts the same identity applies conditionally at each step. The argument requires the verifier to use the law that generated each draw, including candidate injection and sharpening. It cannot certify finite-precision kernels or an approximate target head.
+
+![What happens after rejection. Illustrative probabilities. The accepted mass plus the residual recovers the target for each token.](figures/4.png)
 
 ## 5   Platform and controls
 
@@ -88,11 +96,13 @@ The fixed-width experiment separates proposal quality from runtime cost. A denot
 
 The only direct M versus S comparison retained a slow second pass. Its hybrid cycle took 35.2 ms, versus 32.5 and 32.3 ms in the other passes. Concurrent offline work may have contributed. Removing that pass after observing it would bias the estimate. The quieter replication, eq2, compared M with A, so it cannot isolate MTP from sharpening.
 
+![Which gains survive uncertainty?. 95% bootstrap intervals over 16 prompts. The pooled result includes eq5. The first interval crosses zero.](figures/6.png)
+
 ## 8   Confirmation against dynamic width
 
 On seeds 9001–9005, the hybrid generated 28,000 tokens in 8,822 cycles. Dynamic DFlash2 required 9,412 cycles for the same token count. The hybrid improved aggregate throughput from 93.3 to 98.0 tokens/s and won 54 of 80 pairs. The 10th and 90th percentiles of paired gains were −7.2% and +17.1%. Some requests slowed down despite the positive average.
 
-Pooled: +5.47% tokens/cycle, +1.61% time/cycle, +3.80% speed.
+![The cost of a stronger proposal. The gain in tokens per cycle must outweigh the longer cycle. Ratios combine by division.](figures/5.png)
 
 The pooled comparison covers ten seeds on the same 16 prompts. Fourteen prompt means favored the hybrid. The measured ratios obey the accounting identity below, up to rounding. A larger tree or a stronger predictor helps only when its relative increase in retained tokens exceeds its relative time cost.
 

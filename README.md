@@ -2,7 +2,7 @@
 
 [Read the editable manuscript](manuscript.md) · [PDF](Plouf-DFlash2-MTP.pdf)
 
-The Markdown manuscript is the working copy. The PDF includes the related work revision.
+The Markdown manuscript is the working copy. The PDF includes six vector diagrams on pages 6 and 7.
 
 ## Reproduce Table 1
 
