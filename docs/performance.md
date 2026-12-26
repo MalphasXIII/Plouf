@@ -4,7 +4,7 @@
 
 Sauf mention contraire : Mac mini M6, 12 cœurs GPU, 32 Go, macOS 27.2, Qwen4-35B-A3B oQ3h avec le
 brouillon DFlash2, une requête à la fois, température 1, top_p 0,95, top_k 20. Mesures du 22 au
-24 décembre 2026.
+26 décembre 2026.
 
 ## Comment c'est mesuré
 
@@ -16,6 +16,34 @@ brouillon DFlash2, une requête à la fois, température 1, top_p 0,95, top_k 20
 - **L'écart est donné avec son intervalle de confiance à 95 %** (IC) et la répartition des paires. Un
   intervalle qui contient zéro veut dire « incertain », pas « rejeté ».
 - **Les textes de confirmation n'ont pas servi à choisir** les réglages.
+
+## La 0.5.5
+
+### Contre Splash 1.9.1
+
+200 duels par paire : 50 sujets neufs, 4 graines, 300 jetons au plus. Splash 1.9.1 avec ses réglages par défaut,
+compilé sur la même machine. L'IC vient d'un rééchantillonnage des sujets. Le protocole a été figé avant la
+première mesure ; la prévision était d'environ +15 %.
+
+| tok/s, plus = mieux | Ensemble | Français | Anglais | Avec réflexion | Sans réflexion | Contre Splash 1.9.1 (IC à 95 %) |
+|---|---:|---:|---:|---:|---:|---|
+| **Splash 1.9.1 (référence)** | **81,8** | 79,6 | 84,2 | 87,1 | 75,9 | |
+| Plouf, MTP d'origine | 94,9 | 92,8 | 97,1 | 98,8 | 90,4 | +15,6 % [+13,8 ; +17,4] |
+| Plouf 0.5.5, MTP rang 8 | 94,7 | 93,0 | 96,5 | 97,7 | 91,1 | +15,2 % [+13,3 ; +17,1] |
+| **Plouf 0.5.5, MTP rang 32 (par défaut)** | **95,1** | 93,0 | 97,3 | 98,3 | 91,3 | **+15,8 %** [+13,9 ; +17,7] |
+
+Avec le rang 32, un duel sur vingt perd plus de 3,1 %, la médiane gagne 16,0 %, un sur vingt gagne plus de 37,5 %.
+Plouf est plus rapide 183 fois sur 200. La relecture anticipée était éteinte.
+
+### Entre les couches MTP
+
+| Contre le MTP d'origine | Écart dans ce match, 50 sujets | Écart du duel précédent, 388 questions |
+|---|---|---|
+| Rang 8 | −0,3 % [−1,6 ; +0,9] | +0,9 % [−0,1 ; +1,9] |
+| Rang 32 | +0,2 % [−0,9 ; +1,3] | +1,1 % [+0,2 ; +2,0] |
+
+Le match ne départage pas les trois couches. Les deux mesures s'accordent avec un gain d'environ 1 % ou moins.
+Ce match n'a pas de témoin d'une version contre elle-même.
 
 ## La 0.5.4
 
