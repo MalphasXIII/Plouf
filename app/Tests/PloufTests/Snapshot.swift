@@ -54,10 +54,13 @@ enum Snapshot {
     }
 
     /// `window` drawn whole, title bar and toolbar included, its top row first.
-    static func picture(of window: NSWindow) async -> NSBitmapImageRep? {
+    static func picture(of window: NSWindow, scale: CGFloat = 1) async -> NSBitmapImageRep? {
         guard let frame = window.contentView?.superview,
-              let bitmap = frame.bitmapImageRepForCachingDisplay(in: frame.bounds)
+              let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(frame.bounds.width * scale), pixelsHigh: Int(frame.bounds.height * scale),
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
         else { return nil }
+        bitmap.size = frame.bounds.size
         // Each web view's own picture, laid over the window drawn without them, which some
         // systems draw into it and some don't, as faint as the window shows it once pictured: a
         // transcript going, gone from the window at once, faded in under the composer moving
@@ -66,7 +69,9 @@ enum Snapshot {
         var pictures: [(NSImage, NSRect, CGFloat)] = []
         let webViews = webViews(in: frame)
         for webView in webViews {
-            guard let picture = try? await webView.takeSnapshot(configuration: nil) else { continue }
+            let whole = WKSnapshotConfiguration()
+            whole.snapshotWidth = NSNumber(value: Double(webView.bounds.width * scale))
+            guard let picture = try? await webView.takeSnapshot(configuration: scale == 1 ? nil : whole) else { continue }
             let shown = shown(webView, in: frame)
             guard shown > 0 else { continue }
             var rect = webView.convert(webView.bounds, to: frame)

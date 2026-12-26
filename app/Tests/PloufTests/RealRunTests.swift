@@ -111,6 +111,70 @@ struct RealRunTests {
         }
     }
 
+    /// The pictures of the README, at twice the size, and the frames of its moving one.
+    @Test(.enabled(if: environment["PLOUF_README"] != nil)) func theReadmePictures() async throws {
+        UserDefaults.standard.setVolatileDomain(["AppleLocale": "en_US", "AppleLanguages": ["en-US"]], forName: UserDefaults.argumentDomain)
+        let (state, folder) = try await Self.started()
+        defer { state.quit(); try? FileManager.default.removeItem(at: folder) }
+        let kept = UserDefaults.standard.string(forKey: "liveTab")
+        defer { UserDefaults.standard.set(kept, forKey: "liveTab") }
+        UserDefaults.standard.set("Overview", forKey: "liveTab")
+        state.section = .live
+        state.live.reach = 60
+        let directory = try #require(Snapshot.directory)
+        try FileManager.default.createDirectory(at: directory.appending(path: "frames"), withIntermediateDirectories: true)
+        let window = await Snapshot.window(MainView().environment(state), size: CGSize(width: 1400, height: 1000), appearance: .darkAqua)
+        defer { window.orderOut(nil) }
+        func save(_ name: String, scale: CGFloat = 2) async {
+            try? await Snapshot.picture(of: window, scale: scale)?.representation(using: .png, properties: [:])?.write(to: directory.appending(path: "\(name).png"))
+        }
+        let asking = Task {
+            for text in ["Explain why the sky is blue, then why sunsets are red.", "Tell the story of a fox and a lighthouse.",
+                         "Write a Python quicksort with tests.", "Explain the life of a star, from its birth to its end.",
+                         "Write a SQL schema for a small library, with comments.", "Write a Swift binary search tree with insert, find and remove."] {
+                _ = try await Self.ask(state, text, tokens: 900)
+                try await Task.sleep(for: .seconds(1.5))
+            }
+        }
+        try await Task.sleep(for: .seconds(38))
+        for _ in 0..<40 where (state.live.shown?.writing ?? 0) < 90 || (state.live.shown?.machine.gpuLoad ?? 0) < 0.9 {
+            try await Task.sleep(for: .seconds(0.25))
+        }
+        await save("live")
+        for frame in 0..<40 {
+            await save(String(format: "frames/%03d", frame), scale: 1)
+            try await Task.sleep(for: .seconds(0.4))
+        }
+        _ = try await asking.value
+        let long = try #require(state.live.visibleCycles.filter { $0.tree.count > 6 }.max { ($0.accepted, $0.wall) < ($1.accepted, $1.wall) })
+        state.live.pick(long)
+        for tab in ["Cycles", "Requests", "Memory and caches", "All metrics"] {
+            UserDefaults.standard.set(tab, forKey: "liveTab")
+            try await Task.sleep(for: .seconds(1.5))
+            await save("live-\(tab.split(separator: " ")[0].lowercased())")
+        }
+        state.live.goLive()
+        state.showsPeek = true
+        state.section = .chat
+        state.draft.text = "Explain in a few lines, with a small table, how a refracting telescope differs from a reflecting one."
+        state.sendDraft()
+        try await Task.sleep(for: .seconds(13))
+        await save("chat")
+        try await Task.sleep(for: .seconds(12))
+        await save("chat-end")
+        for section in [AppState.Section.models, .server, .settings] {
+            state.section = section
+            try await Task.sleep(for: .seconds(1.5))
+            await save(section.rawValue)
+        }
+        window.appearance = NSAppearance(named: .aqua)
+        for section in [AppState.Section.live, .chat, .server] {
+            state.section = section
+            try await Task.sleep(for: .seconds(2))
+            await save("\(section.rawValue)-light")
+        }
+    }
+
     /// What Live costs the engine: the same words asked with its window shown and without, in turn.
     @Test(.enabled(if: environment["PLOUF_REAL_COST"] != nil)) func whatLiveCosts() async throws {
         let (state, folder) = try await Self.started()
