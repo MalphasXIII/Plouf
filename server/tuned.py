@@ -24,6 +24,12 @@ HEAD_TENSORS = tuple(
 ENERGY = HERE / "qwen4-35b-oq3h-energy.bin"
 BOUNDS = HERE / "qwen4-35b-oq3h-bounds.bin"
 FRENCH = HERE / "french-tokens.bin"
+# The MTP layer's retrained tensors, by the rank of the LoRA merged into them
+# (engine_options, "mtp_layer").
+MTP_LAYERS = {
+    "8": HERE / "qwen4-35b-oq3h-mtp-r8.safetensors",
+    "32": HERE / "qwen4-35b-oq3h-mtp-r32.safetensors",
+}
 
 
 def _tensors(path):

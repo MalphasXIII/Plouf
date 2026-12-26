@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -181,6 +182,24 @@ struct SafetensorsCheckpoint::Impl {
   SourceContents contents = SourceContents::Files;
 };
 
+// PLOUF_MTP_WEIGHTS names a safetensors file of retrained MTP tensors, which
+// take the place of the target's own of the same name, type and shape. The
+// target's other tensors are its own.
+static void replaceMtpTensors(const char *path, TensorIndex &tensors, std::vector<std::unique_ptr<WeightSource>> &files,
+                              uint64_t &metadataBytes) {
+  auto file = std::make_unique<WeightSource>(std::filesystem::path(path));
+  TensorIndex retrained;
+  indexShard(*file, retrained, metadataBytes, SourceContents::Files);
+  for (auto &[name, tensor] : retrained) {
+    const auto own = tensors.find(name);
+    if (name.find("mtp.") == name.npos || own == tensors.end() || own->second.dtype != tensor.dtype ||
+        own->second.shape != tensor.shape)
+      throw WeightStoreError("PLOUF_MTP_WEIGHTS holds a tensor that is not the model's: " + name);
+    own->second = std::move(tensor);
+  }
+  files.push_back(std::move(file));
+}
+
 SafetensorsCheckpoint::SafetensorsCheckpoint(const std::filesystem::path &directory, SourceContents contents,
                                              const OqhManifest *manifest)
     : impl_(std::make_unique<Impl>()) {
@@ -194,6 +213,8 @@ SafetensorsCheckpoint::SafetensorsCheckpoint(const std::filesystem::path &direct
         impl_->files.push_back(std::move(file));
       }
     }
+    if (const char *path = std::getenv("PLOUF_MTP_WEIGHTS"); manifest && path && *path)
+      replaceMtpTensors(path, impl_->tensors, impl_->files, metadataBytes);
   }
   if (!manifest) return;
   // A projection must have one source. Reject a second spelling that

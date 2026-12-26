@@ -3,8 +3,8 @@
 ## Build and run
 
 ```sh
-git clone https://github.com/MalphasXIII/Plouf.git Plouf-0.5.4
-cd Plouf-0.5.4
+git clone https://github.com/MalphasXIII/Plouf.git Plouf-0.5.5
+cd Plouf-0.5.5
 make -j4
 ./plouf serve --model Jundot/Qwen4-35B-A3B-oQ3h-mtp --max-concurrent-requests 1
 ```

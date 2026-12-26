@@ -41,6 +41,21 @@ OPTIONS = (
         "1",
     ),
     Option(
+        "mtp_layer",
+        "PLOUF_MTP_LAYER",
+        "MTP layer",
+        "Which version of the model's MTP layer helps guess the next word: "
+        "the model's own, or one retrained with a rank 8 or a rank 32 LoRA, "
+        "merged into it. It changes the speed: the model itself still chooses "
+        "every word. Needs Fastest measured settings.",
+        "32",
+        (
+            ("0", "Original"),
+            ("8", "Retrained, rank 8"),
+            ("32", "Retrained, rank 32"),
+        ),
+    ),
+    Option(
         "lookup",
         "PLOUF_MULTI",
         "Repeated text",
@@ -150,20 +165,27 @@ class EngineOptions:
         # The measured model's own variables (server/tuned.py), none until the
         # server knows the model it serves.
         self._tuned = {}
+        self._layers = {}
 
-    def tune(self, variables):
-        """Take `variables` while "fast" is on. A variable the server was
-        started with still wins over each."""
+    def tune(self, variables, layers=None):
+        """Take `variables` while "fast" is on, and of `layers`, files of
+        retrained MTP tensors, the one "mtp_layer" names. A variable the
+        server was started with still wins over each."""
         with self._lock:
             self._tuned = dict(variables)
+            self._layers = dict(layers or {})
 
     def _chosen(self):
         """The variables "fast" sets now."""
         if not self._tuned or self._value(BY_NAME["fast"]) != "1":
             return {}
+        variables = dict(self._tuned)
+        layer = self._layers.get(self._value(BY_NAME["mtp_layer"]))
+        if layer is not None:
+            variables["PLOUF_MTP_WEIGHTS"] = str(layer)
         return {
             name: value
-            for name, value in self._tuned.items()
+            for name, value in variables.items()
             if name not in self._environ
         }
 

@@ -1701,7 +1701,7 @@ def main():
         # engine's is raised by wait_ready.
         measured = args.loop_adapter is None and tuned.recognizes(model_root)
         if measured and args.max_concurrent_requests == 1:
-            server.engine_options.tune(tuned.settings())
+            server.engine_options.tune(tuned.settings(), tuned.MTP_LAYERS)
             on = server.engine_options.value("fast") == "1"
             print_status(f"Fastest measured settings · {'on' if on else 'off'}")
         elif measured:

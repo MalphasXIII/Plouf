@@ -1,4 +1,4 @@
-Plouf 0.5.4
+Plouf 0.5.5
 
 This is an independently modified fork of IncoAI's Apple silicon inference
 engine, version 1.9.1, under Apache License 2.0. The original source,
@@ -7,4 +7,8 @@ https://github.com/MalphasXIII/Plouf/tree/4250b8664936b2cfb21d556bea517c9dfe1961
 
 Modifications include application and command identity, deployment paths,
 server settings, speculative decoding, telemetry and local benchmarks.
+server/qwen4-35b-oq3h-mtp-r8.safetensors and -r32.safetensors hold tensors of
+the MTP layer of Jundot/Qwen4-35B-A3B-oQ3h-mtp (Apache License 2.0, from
+Qwen/Qwen4-35B-A3B), modified here by training.
+
 See LICENSE and THIRD_PARTY_NOTICES for license terms and other credits.

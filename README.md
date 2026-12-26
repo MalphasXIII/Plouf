@@ -1,4 +1,4 @@
-# Plouf 0.5.4
+# Plouf 0.5.5
 
 Plouf fait tourner de grands modèles de langage sur un Mac Apple Silicon, en local.
 Il est réglé pour une chose : écrire vite, une conversation à la fois.
@@ -17,8 +17,8 @@ Il faut macOS 27 ou ultérieur, Python 3.12 à 3.14, et Xcode 26 ou ultérieur a
 Metal 4 qui connaît `uint4b_format`. Plouf est distribué sous forme de sources.
 
 ```sh
-git clone https://github.com/MalphasXIII/Plouf.git Plouf-0.5.4
-cd Plouf-0.5.4
+git clone https://github.com/MalphasXIII/Plouf.git Plouf-0.5.5
+cd Plouf-0.5.5
 make -j4
 ./plouf --version
 ```
@@ -27,7 +27,7 @@ Pour garder une ancienne version à côté, depuis son dépôt :
 
 ```sh
 git fetch origin
-git worktree add --detach ../Plouf-0.5.4 origin/main
+git worktree add --detach ../Plouf-0.5.5 origin/main
 ```
 
 ## Démarrage
@@ -81,7 +81,7 @@ La vitesse dépend surtout du texte. Contre Splash 1.9.0 :
 
 Quatre idées font ce résultat :
 
-1. la couche MTP du modèle aide le brouillon DFlash2 à deviner les mots suivants ;
+1. la couche MTP du modèle, réentraînée pour ce travail, aide le brouillon DFlash2 à deviner les mots suivants ;
 2. le brouillon connaît davantage de mots français ;
 3. le choix d'un mot se fait en deux temps, un tri rapide puis un calcul complet ;
 4. les propositions presque sûres d'échouer ne sont plus vérifiées.
@@ -109,6 +109,19 @@ PLOUF_STATS=1 ./plouf serve …   # statistiques détaillées dans /status
 ```
 
 `./plouf serve --help` liste les options du serveur, décrites dans [Serveur](docs/server.md).
+
+### Choisir la couche MTP
+
+Le menu **MTP layer** d'**Engine options** propose trois versions de la couche qui aide à deviner les mots :
+
+| Choix | Contenu |
+|---|---|
+| Original | la couche du modèle, comme dans la 0.5.4 |
+| Retrained, rank 8 | réentraînée avec un petit LoRA, fusionné |
+| **Retrained, rank 32** (par défaut) | réentraînée avec un gros LoRA, fusionné |
+
+Seules les propositions changent : le grand modèle vérifie toujours chaque mot. Voir
+[Décodage rapide](docs/decodage.md#la-couche-mtp-réentraînée).
 
 ## Modèles
 

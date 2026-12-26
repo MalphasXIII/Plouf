@@ -43,6 +43,27 @@ estimations. `PLOUF_ROWS` fixe à 8 les places d'un cycle, mot déjà connu comp
 Un arbre plus large contient davantage de bons mots, mais coûte plus qu'il ne rapporte : les 17 premières
 façons de coupler MTP et brouillon n'ont rien gagné tant que la largeur n'était pas réglée à part.
 
+#### La couche MTP réentraînée
+
+`PLOUF_MTP_LAYER=32` (par défaut), `8` ou `0` ; menu **MTP layer** de la page web
+
+La couche d'origine a appris à deviner le mot suivant en général. Dans Plouf, elle ne sert qu'à une chose :
+corriger le premier mot du brouillon DFlash2. Elle a donc été réentraînée pour cela, sur 1 009 917 cycles
+d'écriture de ce même modèle. Deux tailles de correction (LoRA, rang 8 et rang 32) ont été apprises à part,
+puis fusionnées dans la couche.
+
+- `server/qwen4-35b-oq3h-mtp-r8.safetensors` et `server/qwen4-35b-oq3h-mtp-r32.safetensors`, 38 Mo chacun,
+  contiennent les 52 tenseurs modifiés. Ils prennent la place de ceux du modèle en mémoire ; les fichiers
+  du modèle ne changent pas.
+- `0` garde la couche d'origine, comme dans la 0.5.4.
+- `PLOUF_MTP_WEIGHTS=/chemin/fichier.safetensors` charge un autre fichier. Le moteur refuse un tenseur qui
+  n'est pas une partie du MTP du modèle, ou dont le type ou la forme diffère.
+- Le grand modèle, le brouillon, le vocabulaire et la vérification sont inchangés.
+
+Contrôle : pour chaque rang, le fichier donne le même texte que le modèle complet où la fusion a été écrite,
+16 fois sur 16 (températures 0 et 1). D'une couche à l'autre, les textes diffèrent, car les cycles ne sont
+plus découpés aux mêmes endroits.
+
 ### 2. Des mots français dans le brouillon
 
 `PLOUF_FRENCH=1`, `PLOUF_FRENCH_LIST=server/french-tokens.bin`

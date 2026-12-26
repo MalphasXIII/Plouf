@@ -85,6 +85,8 @@ SERVER_FILES = (
     "french-tokens.bin",
     "qwen4-35b-oq3h-energy.bin",
     "qwen4-35b-oq3h-bounds.bin",
+    "qwen4-35b-oq3h-mtp-r8.safetensors",
+    "qwen4-35b-oq3h-mtp-r32.safetensors",
     "chat.html",
     "favicon.svg",
 )

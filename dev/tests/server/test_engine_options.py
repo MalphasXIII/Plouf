@@ -29,6 +29,7 @@ class EngineOptionsTests(unittest.TestCase):
             options.environment(),
             {
                 "PLOUF_FAST": "1",
+                "PLOUF_MTP_LAYER": "32",
                 "PLOUF_MULTI": "1",
                 "PLOUF_CONCURRENT": "0",
                 "PLOUF_FUSE": "1",
@@ -99,6 +100,22 @@ class EngineOptionsTests(unittest.TestCase):
         environment = options.environment()
         self.assertNotIn("PLOUF_MTP", environment)
         self.assertEqual(environment["PLOUF_MULTI"], "1")
+
+    def test_the_mtp_layer_chosen_is_the_file_the_engine_reads(self):
+        layers = {"8": Path("/r8"), "32": Path("/r32")}
+        options = self.options()
+        self.assertNotIn("PLOUF_MTP_WEIGHTS", options.environment())
+        options.tune({"PLOUF_MTP": "30"}, layers)
+        self.assertEqual(options.environment()["PLOUF_MTP_WEIGHTS"], "/r32")
+        options.update({"mtp_layer": "8"})
+        self.assertEqual(options.environment()["PLOUF_MTP_WEIGHTS"], "/r8")
+        options.update({"mtp_layer": "0"})
+        self.assertNotIn("PLOUF_MTP_WEIGHTS", options.environment())
+        options.update({"mtp_layer": "32", "fast": "0"})
+        self.assertNotIn("PLOUF_MTP_WEIGHTS", options.environment())
+        own = self.options(PLOUF_MTP_WEIGHTS="/mine")
+        own.tune({"PLOUF_MTP": "30"}, layers)
+        self.assertNotIn("PLOUF_MTP_WEIGHTS", own.environment())
 
     def test_a_server_started_without_fast_keeps_it_off(self):
         options = self.options(PLOUF_FAST="0")
