@@ -347,6 +347,27 @@ final class AppState {
         installCached()
     }
 
+    /// Takes over a Plouf server that already runs on this Mac, as one a terminal or an earlier
+    /// version started, whenever this app runs none: at its launch, and every 2 s after it.
+    func followBackground() async {
+        while !quitting {
+            adoptBackground()
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    func adoptBackground() {
+        guard ready, !server.running, let found = runtime.runningServer(preferring: options.port) else { return }
+        let model = (localModels + installed.map(\.id)).first { $0 == found.model || $0.hasPrefix("/") && ServeSettings.localID($0) == found.model }
+            ?? found.model
+        var settings = model.hasPrefix("/") ? requestedSettings(for: model) : settings(for: model)
+        // Where it listens is its own, whatever the options say: a restart then applies them.
+        if settings.port != found.port { settings["--port"] = String(found.port) }
+        if let host = found.host { settings["--host"] = host == "127.0.0.1" ? nil : host }
+        server.adopt(found, as: model, settings: settings)
+        if server.running, installed.contains(where: { $0.id == model }) { selection = model }
+    }
+
     /// Installs, without downloading, the models other tools or a source checkout of Plouf left
     /// in the Hugging Face cache that Plouf serves (`install/cached.py`), then lists them.
     private func installCached() {
@@ -499,7 +520,9 @@ final class AppState {
         // The status is asked as seldom as every 10 s; the requests the server's log has started
         // and not ended count at once.
         let live = server.requests.count(where: \.running)
-        let requests = server.phase == .ready ? max(server.activity.running, live, chats.streaming == nil ? 0 : 1) : 0
+        // A server that already ran goes on without the app, which cuts off its own chat alone.
+        let served = server.inBackground ? 0 : max(server.activity.running, live)
+        let requests = server.phase == .ready ? max(served, chats.streaming == nil ? 0 : 1) : 0
         // A download, or a check's update, stops, its finished files kept in the Hub cache for the
         // next ask to go on from; a check that has found nothing loses nothing,
         // and a deletion, quick, ends first.
@@ -517,7 +540,7 @@ final class AppState {
         drawer.endAll()
         // A deletion cut short would leave files no one uses: the quit waits for it.
         if installer.work != .removal { installer.cancel() }
-        server.stop()
+        if server.inBackground, server.phase != .stopping { server.leaveBackground() } else { server.stop() }
         cachedInstaller?.stop(SIGINT, killAfter: .seconds(5))
     }
 

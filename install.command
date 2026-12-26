@@ -111,6 +111,7 @@ if [[ -e $target ]]; then
   ok "Previous version" "in the Trash"
 fi
 mv "$new" "$target" || stop "The last step failed." "The built app is in $SOURCE/dist."
+rm -rf dist/Plouf.app  # Spotlight would show this copy as a second Plouf
 
 print "\n${O}${B}  Plouf $VERSION is installed.${N}"
 print "  Models page: download or pick a model. Then Server: Start.\n"

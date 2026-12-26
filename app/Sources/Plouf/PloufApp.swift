@@ -187,7 +187,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updates.start()
         state.applyLook()
         if Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil { state.checkForPlouf = { [updates] in updates.check() } }
-        Task { await state.launch() }
+        Task {
+            await state.launch()
+            await state.followBackground()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

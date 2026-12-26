@@ -239,7 +239,12 @@ drawer, ⌘J or the toolbar's terminal button,
 holds terminals, each the user's login shell in the home folder, or for a coding
 agent in its folder, through
 SwiftTerm, and the server's and the downloads' logs as they are written.
-Quitting stops what runs. A quit from ⌘Q, the menus or the Dock asks first
+A Plouf server that already runs on this Mac, as one a terminal started, is taken
+over: the app looks for one as it opens and every 2 s while it runs none, by the
+lock each server holds on its port, and shows it as its own. Stop and a switch of
+model stop it; quitting the app leaves it running. Starting a model on a port
+another program holds still says so.
+Quitting stops what the app started. A quit from ⌘Q, the menus or the Dock asks first
 where it would cut off requests the model is answering, a download or a program
 a terminal runs; one from a script, the system as it logs out, a signal or an
 update quits at once. Its icon is `app/AppIcon.icon`, an Icon Composer document

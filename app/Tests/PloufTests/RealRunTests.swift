@@ -62,6 +62,113 @@ struct RealRunTests {
         return (after.tokens - before.tokens) / (after.ms - before.ms) * 1000
     }
 
+    /// How long the main thread kept work waiting, asked every 20 ms from another one, and the
+    /// processor time the app took meanwhile, in cores.
+    private final class Stalls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var waits: [Double] = [], over = false, since = ContinuousClock.now, before = clock()
+
+        init() {
+            Thread.detachNewThread { [self] in
+                while !lock.withLock({ over }) {
+                    let asked = ContinuousClock.now, done = DispatchSemaphore(value: 0)
+                    DispatchQueue.main.async { done.signal() }
+                    done.wait()
+                    let wait = (ContinuousClock.now - asked) / .milliseconds(1)
+                    lock.withLock { waits.append(wait) }
+                    Thread.sleep(forTimeInterval: 0.02)
+                }
+            }
+        }
+
+        /// The median, the 99th percentile and the longest wait since the last call, in ms, and the cores used.
+        func take() -> (median: Double, p99: Double, longest: Double, cores: Double) {
+            let now = ContinuousClock.now, used = clock()
+            defer { since = now; before = used }
+            let sorted = lock.withLock { defer { waits = [] }; return waits.sorted() }
+            guard !sorted.isEmpty else { return (0, 0, 0, 0) }
+            return (sorted[sorted.count / 2], sorted[min(sorted.count - 1, sorted.count * 99 / 100)], sorted[sorted.count - 1],
+                    Double(used - before) / Double(CLOCKS_PER_SEC) / ((now - since) / .seconds(1)))
+        }
+
+        func end() { lock.withLock { over = true } }
+    }
+
+    /// A server that already serves the real model is taken over, left running by a quit, taken
+    /// over again, stopped, and started by the app; the window never holds its user up meanwhile.
+    @Test(.enabled(if: environment["PLOUF_TAKEOVER"] != nil)) func theServerAlreadyRunningIsTakenOver() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "plouf-real-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = Self.environment["PLOUF_REAL_MODEL"] ?? "", defaults = UserDefaults.kept(in: folder)
+        defaults.set([model], forKey: Preference.localModels)
+        let runtime = Runtime(root: URL(filePath: Self.environment["PLOUF_REAL_RUNTIME"] ?? ""))
+        func launched() async -> AppState {
+            let state = AppState.forTests(in: folder, runtime: runtime, defaults: defaults)
+            for (flag, value) in [("--port", "8000"), ("--max-memory", "24G"), ("--max-context", "262144"), ("--max-concurrent-requests", "1")] {
+                state.options[flag] = value
+            }
+            await state.launch()
+            state.adoptBackground()
+            return state
+        }
+        let found = try #require(runtime.runningServer(preferring: 8000))
+        let first = await launched()
+        try await waitFor(first.server.phase == .ready, "the take-over")
+        #expect(first.server.model == model && first.server.inBackground)
+        let window = await Snapshot.window(MainView().environment(first), size: CGSize(width: 1200, height: 800), appearance: .darkAqua)
+        defer { window.orderOut(nil) }
+        let stalls = Stalls()
+        defer { stalls.end() }
+        func measure(_ name: String, most: Double = 250) {
+            let (median, p99, longest, cores) = stalls.take()
+            print(String(format: "MESURE %@ : mediane %.1f ms, p99 %.1f ms, max %.0f ms, %.2f coeur", name, median, p99, longest, cores))
+            #expect(longest < most, "\(name)")
+        }
+        first.section = .live
+        try await Task.sleep(for: .seconds(2))
+        _ = stalls.take()
+        try await Task.sleep(for: .seconds(8))
+        measure("Live au repos")
+        for (index, question) in ["Écris une longue histoire de renard, avec un tableau et une liste.", "Explique le quicksort, avec le code Python complet et des tests.",
+                                  "Compare en détail trois types de télescopes."].enumerated() {
+            first.section = .chat
+            first.showsPeek = index > 0
+            first.draft.text = question
+            first.sendDraft()
+            try await Task.sleep(for: .seconds(6))
+            measure("Chat \(index + 1), \(index > 0 ? "avec" : "sans") Live a cote")
+            first.section = .live
+            try await Task.sleep(for: .seconds(6))
+            measure("Live \(index + 1) pendant l'ecriture")
+            try await waitFor(first.chats.streaming == nil, "the answer", seconds: 180)
+            #expect(first.chats.current?.messages.last?.text.count ?? 0 > 200)
+        }
+        for section in [AppState.Section.models, .server, .settings, .chat, .live] {
+            first.section = section
+            try await Task.sleep(for: .seconds(1))
+        }
+        measure("Changements de page")
+        window.orderOut(nil)
+        first.quit()
+        try await waitFor(!first.busy, "the quit", seconds: 60)
+        #expect(kill(found.pid, 0) == 0)
+        let second = await launched()
+        try await waitFor(second.server.phase == .ready, "the second take-over")
+        second.stop()
+        try await waitFor(second.server.phase == .stopped, "the stop", seconds: 60)
+        #expect(kill(found.pid, 0) != 0 && !portInUse(8000))
+        for _ in 0..<2 {
+            second.start(model)
+            try await waitFor(second.server.phase == .ready, "the app's own start", seconds: 180)
+            #expect(!second.server.inBackground)
+            _ = try await Self.ask(second, "Dis bonjour.", tokens: 60)
+            second.stop()
+            try await waitFor(second.server.phase == .stopped, "its stop", seconds: 60)
+        }
+        second.quit()
+        try await waitFor(!second.busy, "the last quit", seconds: 60)
+    }
+
     @Test func theScreensWithARealModel() async throws {
         let (state, folder) = try await Self.started()
         defer { state.quit(); try? FileManager.default.removeItem(at: folder) }

@@ -286,6 +286,52 @@ struct ChildRecord {
     }
 }
 
+/// A program this app did not start, followed to its end: a server that already runs
+/// (`Server.adopt`). It may share its process group with the shell that started it, so signals
+/// go to it alone.
+@MainActor
+final class BackgroundProcess {
+    let pid: pid_t
+    let started: Int?
+    private let source: DispatchSourceProcess
+    private var over = false
+    private var stopping = false
+
+    /// Follows process `pid`; nil where it runs no more.
+    init?(_ pid: pid_t, exited: @escaping @MainActor () -> Void) {
+        guard let started = processStart(pid) else { return nil }
+        self.pid = pid
+        self.started = started
+        source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.over else { return }
+                self.leave()
+                exited()
+            }
+        }
+        source.resume()
+    }
+
+    /// Follows it no more, whether it runs or not.
+    func leave() {
+        over = true
+        source.cancel()
+    }
+
+    /// Stops it with SIGTERM, as a shell's background job ignores Ctrl+C's SIGINT, and with
+    /// SIGKILL if it still runs `killAfter` later.
+    func stop(killAfter: Duration) {
+        guard !stopping, !over else { return }
+        stopping = true
+        kill(pid, SIGTERM)
+        Task { [self] in
+            try? await Task.sleep(for: killAfter, clock: .suspending)
+            if !over, processStart(pid) == started { kill(pid, SIGKILL) }
+        }
+    }
+}
+
 /// When process `pid` started, in microseconds since 1970, or nil where no such process runs.
 func processStart(_ pid: pid_t) -> Int? {
     var info = proc_bsdinfo()

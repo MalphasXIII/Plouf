@@ -526,7 +526,7 @@ extension LaunchOption {
             help: "An idle model frees its memory and loads again with the next message.",
             section: .main,
             kind: .choice(standard: "After 10 Minutes",
-                          choices: [("30m", "After 30 Minutes"), ("1h", "After 1 Hour"), ("off", "Never")],
+                          choices: [("2m", "After 2 Minutes"), ("30m", "After 30 Minutes"), ("1h", "After 1 Hour"), ("off", "Never")],
                           custom: duration(message: "Seconds, or with s, m or h, such as 45m."))),
         LaunchOption(
             flag: "--language-only", title: "Text only",

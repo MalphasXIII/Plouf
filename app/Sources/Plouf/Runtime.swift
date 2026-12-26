@@ -421,6 +421,33 @@ struct Runtime: Sendable {
         return (try? JSONDecoder().decode(Owner.self, from: data))?.pid
     }
 
+    /// A `plouf serve` that runs on this Mac, whoever started it, as its port's lock names it.
+    struct RunningServer: Equatable {
+        let pid: pid_t
+        let port: Int
+        /// The model as `--model` names it.
+        let model: String
+        let host: String?
+    }
+
+    /// The server running on `port`, or else on any other port: one that holds its port's lock and
+    /// whose serve record says it starts or serves. A lock is probed only where the process it
+    /// names still runs, so that the probe never meets a launcher taking a free one.
+    func runningServer(preferring port: Int) -> RunningServer? {
+        struct Owner: Decodable { let pid: Int32, model: String, port: Int, host: String? }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: locks.path)) ?? []
+        let ports = names.compactMap { $0.wholeMatch(of: /serve-(\d+)\.lock/).flatMap { Int($0.1) } }
+        for candidate in ports.sorted(by: { ($0 != port ? 1 : 0, $0) < ($1 != port ? 1 : 0, $1) }) {
+            guard let data = try? Data(contentsOf: locks.appending(path: "serve-\(candidate).lock")),
+                  let owner = try? JSONDecoder().decode(Owner.self, from: data), kill(owner.pid, 0) == 0,
+                  let record = serveRecord(port: candidate), record.pid == owner.pid, record.phase != .failed,
+                  serveLockHolder(port: candidate) == owner.pid
+            else { continue }
+            return RunningServer(pid: owner.pid, port: candidate, model: owner.model, host: owner.host)
+        }
+        return nil
+    }
+
     /// What the launcher serving `port`, or the server it runs as, last wrote of its start, its
     /// engine's relaunch or its stop (`server/serve_record.py`), beside the port's lock; nil before
     /// one has.

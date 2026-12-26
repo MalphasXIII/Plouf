@@ -3,7 +3,8 @@ import Foundation
 import Observation
 
 /// The one `plouf serve` this app runs. It starts an installed model, follows it to Ready, stops
-/// it as Ctrl+C would, and switches models by stopping one and starting the next.
+/// it as Ctrl+C would, and switches models by stopping one and starting the next. A server that
+/// already runs on this Mac, as one a terminal started, is taken over instead (`adopt`).
 @MainActor @Observable
 final class Server {
     enum Phase: Equatable {
@@ -224,6 +225,8 @@ final class Server {
     let log: URL
     private let killAfter: Duration
     private var child: ChildProcess?
+    /// The server taken over, which this app did not start (`adopt`).
+    private var background: BackgroundProcess?
     /// The process of the server this object started last, as its serve record names it: an
     /// exit it did not ask for is worded from that record.
     private var pid: pid_t = 0
@@ -245,7 +248,10 @@ final class Server {
         record = ChildRecord(defaults: defaults, key: Preference.serverPID, stop: SIGTERM, killAfter: killAfter)
     }
 
-    var running: Bool { child != nil || watch != nil }
+    var running: Bool { child != nil || watch != nil || background != nil }
+
+    /// Whether the server was already running when the app took it over: quitting leaves it so.
+    var inBackground: Bool { background != nil }
 
     /// Whether neither the window nor the menu bar's panel shows the server's status: it is asked
     /// every 10 s rather than every 2 s then, for the menu bar's icon alone.
@@ -256,7 +262,7 @@ final class Server {
 
     /// Starts installed `model` with `settings`, stopping the one being served first.
     func start(_ model: String, settings: ServeSettings) {
-        if child != nil {
+        if child != nil || background != nil {
             stop()
             queued = (model, settings)
         } else {
@@ -273,6 +279,11 @@ final class Server {
         guard running, phase != .stopping else { return }
         watch?.cancel()
         watch = nil
+        if let background {
+            stopRequested = true
+            phase = .stopping
+            return background.stop(killAfter: killAfter)
+        }
         guard let child else { phase = .stopped; return }
         stopRequested = true
         phase = .stopping
@@ -302,7 +313,49 @@ final class Server {
         record.defaults.removeObject(forKey: Preference.olderServerPort)
     }
 
-    private func launch(_ model: String, settings: ServeSettings) {
+    /// Takes over the server `found`, which already runs on this Mac, as the one that serves
+    /// `model` with `settings`: it is followed as one this app started, and Stop and a switch stop
+    /// it. Nothing is taken over while this app runs one, nor one that ended meanwhile.
+    func adopt(_ found: Runtime.RunningServer, as model: String, settings: ServeSettings) {
+        guard !running, let process = BackgroundProcess(found.pid, exited: { [weak self] in self?.backgroundExited() }) else { return }
+        reset(model, settings: settings)
+        beginLog(log, heading: "── Took over \(model), already running as process \(found.pid), \(Date.now.formatted(date: .abbreviated, time: .standard))")
+        background = process
+        pid = found.pid
+        since = process.started.map { Date(timeIntervalSince1970: Double($0) / 1_000_000) } ?? .now
+        step = .starting
+        stepSince = .now
+        warmup = nil
+        adapterDownload = nil
+        adapterFailure = nil
+        phase = .starting
+        watch = Task { [weak self] in await self?.follow(found.pid) }
+    }
+
+    /// Lets the server taken over run on, as the app quits.
+    func leaveBackground() {
+        guard let background else { return }
+        watch?.cancel()
+        watch = nil
+        queued = nil
+        background.leave()
+        self.background = nil
+        phase = .stopped
+    }
+
+    /// The server taken over ended: a switch goes on, and a failure it recorded shows. Without one
+    /// it was stopped, here or by whoever started it.
+    private func backgroundExited() {
+        watch?.cancel()
+        watch = nil
+        background = nil
+        guard finishedChild() else { return }
+        let record = runtime.serveRecord(port: settings.port)
+        if record?.pid == pid, record?.failure != nil { reportExit(record) } else { phase = .stopped }
+    }
+
+    /// Forgets the server before, as one of `model` with `settings` begins.
+    private func reset(_ model: String, settings: ServeSettings) {
         sharing?.cancel()
         sharing = nil
         self.model = model
@@ -321,8 +374,21 @@ final class Server {
         reasoning = nil
         stopRequested = false
         remedy = nil
-        let start = beginLog(log, heading: "── Starting \(model), \(Date.now.formatted(date: .abbreviated, time: .standard))")
+    }
+
+    private func launch(_ model: String, settings: ServeSettings) {
+        reset(model, settings: settings)
+        let from = beginLog(log, heading: "── Starting \(model), \(Date.now.formatted(date: .abbreviated, time: .standard))")
         if portInUse(settings.port) {
+            // A Plouf server started meanwhile, as from a terminal, is taken over where it serves
+            // this model, and gives way to this start where it serves another.
+            if let found = runtime.runningServer(preferring: settings.port), found.port == settings.port {
+                adopt(found, as: model, settings: settings)
+                if background != nil {
+                    let same = found.model == (model.hasPrefix("/") ? ServeSettings.localID(model) : model)
+                    return same ? () : start(model, settings: settings)
+                }
+            }
             return refuse(Self.portTaken(settings.port))
         }
         since = .now
@@ -332,13 +398,13 @@ final class Server {
         adapterDownload = nil
         adapterFailure = nil
         phase = .starting
-        guard model.hasPrefix("/") else { return fetchAdapter(model, from: start) }
+        guard model.hasPrefix("/") else { return fetchAdapter(model, from: from) }
         readLocal(model) { server, prepared in
             if prepared == nil && settings.needsLocalPreparation(server.families.values) {
-                return server.prepareLocal(model, from: start)
+                return server.prepareLocal(model, from: from)
             }
             server.useLocal(prepared)
-            server.fetchAdapter(model, from: start)
+            server.fetchAdapter(model, from: from)
         }
     }
 
@@ -662,7 +728,8 @@ final class Server {
     /// the one wanted. Where the server refuses it, as an earlier version's does, or never takes it, the
     /// settings go back to the share it last took, and a restart then applies the value.
     func share(_ percent: String?, send: @escaping @MainActor (URLRequest) async -> Int? = Server.sendShare) {
-        guard phase == .ready, let serving = child else { return }
+        guard phase == .ready, running else { return }
+        let serving = pid
         settings["--gpu-share"] = percent
         let previous = sharing
         sharing = Task { [weak self] in
@@ -674,7 +741,7 @@ final class Server {
                 if attempt > 0 { try? await Task.sleep(for: Server.shareRetry) }
                 // A switch cancels the tail of the queue. An earlier POST may still be in flight,
                 // even across a restart of the same model on the same port.
-                guard !Task.isCancelled, child === serving, phase == .ready,
+                guard !Task.isCancelled, pid == serving, phase == .ready,
                       settings["--gpu-share"] == percent else { break }
                 let sentAt = recoveries
                 let status = await send(shareRequest(percent))
@@ -687,7 +754,7 @@ final class Server {
                 // Another attempt already covers a recovery before the last one.
                 if attempt == Server.shareAttempts - 1 { missedRecovery = recoveries != sentAt }
             }
-            guard !Task.isCancelled, child === serving, phase == .ready else { return }
+            guard !Task.isCancelled, pid == serving, phase == .ready else { return }
             if taken {
                 sharedGpu = percent
             } else if settings["--gpu-share"] == percent {
