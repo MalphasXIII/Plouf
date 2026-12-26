@@ -6,18 +6,17 @@ docs/images/match-0.5.5.json. A figure whose values are made up to explain says 
 
 import json
 import math
+import re
 from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/images"
 DUELS = json.loads((OUT / "match-0.5.5.json").read_text())["duels"]
-MARK = (
-    (ROOT / "app/AppIcon.icon/Assets/mark.svg")
-    .read_text()
-    .split('d="')[1]
-    .split('"')[0]
-)
+MARK = re.search(
+    r"<path.*/>",
+    (ROOT / "app/AppIcon.icon/Assets/mark.svg").read_text(),
+).group(0)
 W = 1200
 BG, PANEL, LINE, OFF = "#0d0d0d", "#141414", "#3a3a3a", "#262626"
 GOLD, DEEP, WHITE, SOFT, GRAY = "#f2b93b", "#8a681f", "#f2f2f2", "#b8b8b8", "#8c8c8c"
@@ -139,7 +138,7 @@ def hero():
                 )
         x += 5 * step + 19
     b.append(
-        f'<g transform="translate(812 6) scale(.3)"><path d="{MARK}" fill="url(#gold)"/></g>'
+        f'<g transform="translate(758 -14) scale(.3)" shape-rendering="crispEdges">{MARK}</g>'
     )
     b.append(
         text(
