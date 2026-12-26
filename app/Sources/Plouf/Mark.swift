@@ -1,10 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Plouf's mark, as the app icon draws it (app/AppIcon.icon/Assets/mark.svg): three arcs of water
-/// springing from one point of a rippled surface, two thrown to the right and one to the left, each
-/// throwing a drop. `spread` is how far the plouf has risen, from 0, the surface alone, to 1, the
-/// icon's pose; the mark keeps its place and size at every spread.
+/// Plouf's mark, as the app icon draws it (app/AppIcon.icon/Assets/mark.svg): someone falling
+/// backwards into the water, limbs in the air. `spread` is how far the fall has come, from 0, the
+/// water alone, to 1, the icon's pose; the mark keeps its place and size at every spread.
 struct PloufMark: Shape {
     var spread = 1.0
 
@@ -13,46 +12,59 @@ struct PloufMark: Shape {
         set { spread = newValue }
     }
 
-    // On the icon's 1024-point canvas, drawn in strokes 76 points wide with round ends.
-    private static let surface = Path { path in
-        path.move(to: CGPoint(x: 200, y: 717.2))
-        path.addCurve(to: CGPoint(x: 398, y: 717.2), control1: CGPoint(x: 270, y: 699.2), control2: CGPoint(x: 340, y: 699.2))
-        path.addCurve(to: CGPoint(x: 606, y: 717.2), control1: CGPoint(x: 444, y: 733.2), control2: CGPoint(x: 560, y: 733.2))
-        path.addCurve(to: CGPoint(x: 824, y: 717.2), control1: CGPoint(x: 670, y: 699.2), control2: CGPoint(x: 744, y: 699.2))
-    }
+    // On the icon's 1024-point canvas, drawn in strokes with round ends.
+    private static let water = Path { path in
+        path.move(to: CGPoint(x: 150, y: 836))
+        path.addCurve(to: CGPoint(x: 350, y: 836), control1: CGPoint(x: 216, y: 792), control2: CGPoint(x: 284, y: 792))
+        path.addCurve(to: CGPoint(x: 512, y: 836), control1: CGPoint(x: 404, y: 872), control2: CGPoint(x: 460, y: 872))
+        path.addCurve(to: CGPoint(x: 674, y: 836), control1: CGPoint(x: 564, y: 800), control2: CGPoint(x: 620, y: 800))
+        path.addCurve(to: CGPoint(x: 874, y: 836), control1: CGPoint(x: 740, y: 880), control2: CGPoint(x: 808, y: 880))
+    }.strokedPath(line(64))
 
-    /// Each arc, from its root in the surface, and the drop it throws.
-    private static let arcs: [(arc: Path, drop: CGPoint, radius: CGFloat)] = [
-        (arc(CGPoint(x: 502, y: 711.2), CGPoint(x: 500, y: 593.2), CGPoint(x: 534, y: 471.2), CGPoint(x: 604, y: 399.2)),
-         CGPoint(x: 684.3, y: 312.8), 36),
-        (arc(CGPoint(x: 516, y: 711.2), CGPoint(x: 544, y: 633.2), CGPoint(x: 606, y: 567.2), CGPoint(x: 700, y: 547.2)),
-         CGPoint(x: 805.2, y: 522.6), 30),
-        (arc(CGPoint(x: 490, y: 711.2), CGPoint(x: 466, y: 653.2), CGPoint(x: 424, y: 621.2), CGPoint(x: 364, y: 609.2)),
-         CGPoint(x: 267.2, y: 588.4), 25),
-    ]
+    /// The one who falls: the head, the body, two legs and two arms.
+    private static let figure: Path = {
+        var figure = Path(ellipseIn: CGRect(x: 598, y: 176, width: 148, height: 148))
+        for (width, points) in [
+            (92, [(604, 384), (506, 584)]),
+            (60, [(502, 590), (352, 492), (300, 322)]), (60, [(502, 594), (300, 596), (186, 486)]),
+            (54, [(604, 384), (470, 316), (436, 190)]), (54, [(608, 390), (742, 456), (838, 384)]),
+        ] as [(CGFloat, [(Double, Double)])] {
+            let limb = Path { $0.addLines(points.map { CGPoint(x: $0.0, y: $0.1) }) }
+            figure = figure.union(limb.strokedPath(line(width)))
+        }
+        return figure
+    }()
+
+    /// What the fall throws up, on each side.
+    private static let spray: Path = {
+        let curls = Path { path in
+            path.move(to: CGPoint(x: 356, y: 742))
+            path.addCurve(to: CGPoint(x: 300, y: 698), control1: CGPoint(x: 340, y: 716), control2: CGPoint(x: 322, y: 704))
+            path.move(to: CGPoint(x: 660, y: 742))
+            path.addCurve(to: CGPoint(x: 744, y: 664), control1: CGPoint(x: 676, y: 700), control2: CGPoint(x: 704, y: 676))
+        }
+        return curls.strokedPath(line(50))
+            .union(Path(ellipseIn: CGRect(x: 164, y: 674, width: 64, height: 64)))
+            .union(Path(ellipseIn: CGRect(x: 796, y: 658, width: 64, height: 64)))
+    }()
 
     /// The icon's pose, by which the mark is placed.
-    private static let bounds = CGRect(x: 162, y: 276.8, width: 700, height: 490.4)
+    private static let bounds = CGRect(x: 118, y: 163, width: 788, height: 738)
 
-    private static func arc(_ root: CGPoint, _ control1: CGPoint, _ control2: CGPoint, _ end: CGPoint) -> Path {
-        Path { path in
-            path.move(to: root)
-            path.addCurve(to: end, control1: control1, control2: control2)
-        }
+    private static func line(_ width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
+
+    /// `path` at `size` of its own, from `anchor`.
+    private static func grown(_ path: Path, to size: CGFloat, from anchor: CGPoint) -> Path {
+        path.applying(CGAffineTransform(translationX: anchor.x, y: anchor.y).scaledBy(x: size, y: size)
+            .translatedBy(x: -anchor.x, y: -anchor.y))
     }
 
     func path(in rect: CGRect) -> Path {
-        let stroke = StrokeStyle(lineWidth: 76, lineCap: .round)
-        var mark = Self.surface.strokedPath(stroke)
-        // The drops come as the arcs reach their full height.
-        let drop = min(max((spread - 0.75) / 0.25, 0), 1)
-        for (arc, center, radius) in Self.arcs {
-            mark = mark.union(arc.trimmedPath(from: 0, to: spread).strokedPath(stroke))
-            if drop > 0 {
-                let r = radius * drop
-                mark = mark.union(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r)))
-            }
-        }
+        var mark = Self.water
+        // The figure comes first, and the spray as it lands.
+        let fall = min(max(spread / 0.75, 0), 1), splash = min(max((spread - 0.6) / 0.4, 0), 1)
+        if fall > 0 { mark = mark.union(Self.grown(Self.figure, to: fall, from: CGPoint(x: 506, y: 620))) }
+        if splash > 0 { mark = mark.union(Self.grown(Self.spray, to: splash, from: CGPoint(x: 512, y: 800))) }
         // Placed as the icon's pose fits rect, centred.
         let bounds = Self.bounds
         let scale = min(rect.width / bounds.width, rect.height / bounds.height)
@@ -86,9 +98,9 @@ enum MarkLook: Equatable {
     case off, loading, on, asleep, failed
 }
 
-/// The server's state in the mark, in a slot of its own size: the surface alone, grey, while nothing
-/// runs; the plouf rising and falling back while a model starts, or while the engine starts again
-/// after failing; risen, in the icon's color, while one serves; faint while it sleeps; a warning
+/// The server's state in the mark, in a slot of its own size: the water alone, grey, while nothing
+/// runs; the figure coming and going while a model starts, or while the engine starts again
+/// after failing; fallen, in the icon's color, while one serves; faint while it sleeps; a warning
 /// sign when it failed. It moves only then, never while the model answers. The words beside it say
 /// what it shows.
 struct StatusMark: View {
@@ -139,8 +151,8 @@ struct StatusMark: View {
         .accessibilityHidden(true)
     }
 
-    /// How far the plouf has risen at `date`: up and back every 1.6 s while loading, risen while
-    /// serving, the surface alone otherwise; risen throughout with Reduce Motion.
+    /// How far the fall has come at `date`: there and back every 1.6 s while loading, done while
+    /// serving, the water alone otherwise; done throughout with Reduce Motion.
     private func spread(at date: Date) -> Double {
         if Motion.reduced { return 1 }
         switch shown {

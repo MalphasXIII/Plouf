@@ -2,6 +2,8 @@
 
 <img src="docs/images/hero.svg" alt="Plouf: 95.1 tok/s on average, 15.8% faster than Splash 1.9.1, 183 duels won out of 200" width="100%">
 
+<a href="Install-Plouf.zip"><img src="docs/images/install.svg" alt="One-click install: download, double-click, done" width="100%"></a>
+
 A 35-billion-parameter model that writes faster than you read, on a Mac mini, without telling anyone what you
 asked. Plouf is tuned for one thing: **writing fast, one conversation at a time**.
 

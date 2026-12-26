@@ -243,8 +243,8 @@ Quitting stops what runs. A quit from ⌘Q, the menus or the Dock asks first
 where it would cut off requests the model is answering, a download or a program
 a terminal runs; one from a script, the system as it logs out, a signal or an
 update quits at once. Its icon is `app/AppIcon.icon`, an Icon Composer document
-`actool` compiles, which needs the full Xcode; its mark, three arcs of water
-springing from a rippled surface, is the menu bar's too (`PloufMark`), and the
+`actool` compiles, which needs the full Xcode; its mark, someone falling
+backwards into the water, is the menu bar's too (`PloufMark`), and the
 chat page's (`server/favicon.svg`). `make check-app` runs its tests, one at a
 time; with `PLOUF_RUNTIME` naming a packaged runtime and `PLOUF_APP_MODELS`
 installed models, they also drive the app end to end and, with

@@ -139,7 +139,7 @@ def hero():
                 )
         x += 5 * step + 19
     b.append(
-        f'<g transform="translate(838 22) scale(.24)"><path d="{MARK}" fill="url(#gold)"/></g>'
+        f'<g transform="translate(812 6) scale(.3)"><path d="{MARK}" fill="url(#gold)"/></g>'
     )
     b.append(
         text(
@@ -1218,6 +1218,27 @@ def timeline():
     )
 
 
+def install():
+    """The button under the hero, which links to the installer."""
+    b = [
+        rect(300, 12, 600, 96, "url(#gold)", 16, 'class="beat"'),
+        text(
+            600,
+            58,
+            "ONE-CLICK INSTALL",
+            34,
+            BG,
+            "middle",
+            850,
+            more='letter-spacing="1.5"',
+        ),
+        text(600, 88, "download · double-click · done", 17, BG, "middle", 600),
+        '<path d="M348 34v34m-14-13l14 15l14-15M330 84h36" fill="none" stroke="#0d0d0d" stroke-width="5" '
+        'stroke-linecap="round" stroke-linejoin="round"/>',
+    ]
+    save("install", 120, "One-click install: download, double-click, done", "".join(b))
+
+
 if __name__ == "__main__":
     for draw in (
         hero,
@@ -1232,6 +1253,7 @@ if __name__ == "__main__":
         graveyard,
         engine,
         timeline,
+        install,
     ):
         draw()
     print(
