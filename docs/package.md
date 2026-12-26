@@ -7,7 +7,7 @@ Release archives contain no Hugging Face credentials.
 Users accessing private models supply their own `HF_TOKEN` or Hugging Face login.
 
 Release versions are three-part, `x.y.z`, with no `v` prefix: after `0.6.0`
-comes `0.5.6` for a fix or `0.6.0` for a feature. Use the same version in all
+comes `0.6.1` for a fix or `0.7.0` for a feature. Use the same version in all
 three commands:
 
 ```sh
