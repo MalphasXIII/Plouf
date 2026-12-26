@@ -372,9 +372,8 @@ struct Composer: View {
         .padding(.horizontal, 16)
         .padding(.vertical, Self.inset)
         .background(colorScheme == .dark ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.background),
-                    in: .rect(cornerRadius: 22))
-        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.separator) }
-        .shadow(color: .black.opacity(0.06), radius: 14, y: 4)
+                    in: .rect(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.separator) }
         .alignmentGuide(.composerTop) { $0[.top] }
         // What it holds comes and goes at once, and its height with it, whatever else moves: as it
         // travels between a new chat and a conversation, it is as tall as what it holds then, and
@@ -513,16 +512,16 @@ private struct EngineSlot: View {
         }
         let mark = StatusMark(look: state.serverStatus.look, since: server.since, size: 12)
         if !state.installed.contains(where: { state.canStart($0.id) }) {
-            Button { state.section = .server } label: {
+            Button { state.section = .models } label: {
                 HStack(spacing: 6) {
                     mark
                     Text(words).foregroundStyle(.secondary).contentTransition(.identity)
-                    Text("Open Server").foregroundStyle(.tint)
+                    Text("Open Models").foregroundStyle(.tint)
                 }
                 .font(.callout)
                 .lineLimit(1)
             }
-            .help("Open Server (⌘1)")
+            .help("Open Models (⌘3)")
         } else {
             // The models by their ids, and Manage Models… by an empty one, which no model has.
             let models = state.installed.map { model in
@@ -530,7 +529,7 @@ private struct EngineSlot: View {
             }
             PopupMenu(header: "Model", items: models + [PopupItem(id: "", title: "Manage Models…", separated: true)],
                       chosen: state.checkedModel, above: true) { choice in
-                if choice.isEmpty { state.section = .server } else { state.choose(choice) }
+                if choice.isEmpty { state.section = .models } else { state.choose(choice) }
             } label: {
                 HStack(spacing: 6) {
                     mark

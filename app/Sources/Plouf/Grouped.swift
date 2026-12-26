@@ -13,7 +13,7 @@ enum Grouped {
     /// The line of a row's labeled control: a control taller than its label reaches into the row's
     /// padding.
     static let line: CGFloat = 20
-    static let corner: CGFloat = 11
+    static let corner: CGFloat = 7
 }
 
 /// A page of sections of rows in cards, as a grouped form draws them, laid out whole, once, in a
@@ -39,7 +39,9 @@ struct GroupedPage<Content: View>: View {
                 .labeledContentStyle(GroupedLabeledContent())
                 .toggleStyle(GroupedSwitch())
                 .environment(state)
+                .ploufLook()
         }
+        .background(Theme.ground)
         .toolbarLine()
     }
 }
@@ -111,8 +113,8 @@ struct GroupedSection<Content: View, Header: View, Footer: View>: View {
                 .transition(Motion.comingAndGoing)
             }
         }
-        // A grouped form's card, a shade off the window in either appearance.
-        .background(Color(nsColor: .quaternarySystemFill), in: .rect(cornerRadius: Grouped.corner))
+        // A box of the Live screen's, its line alone.
+        .overlay { RoundedRectangle(cornerRadius: Grouped.corner).strokeBorder(Theme.line) }
     }
 }
 

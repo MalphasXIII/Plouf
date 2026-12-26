@@ -14,6 +14,12 @@ enum Preference {
     static let agentFolder = "agentFolder"
     /// Whether the Chat shows its sidebar.
     static let sidebar = "sidebar"
+    /// The part of the window shown last, whether Live shows beside the Chat, the look asked for
+    /// (light or dark, else the Mac's), and whether Live's panels are drawn close.
+    static let section = "section"
+    static let peek = "livePeek"
+    static let look = "look"
+    static let compact = "liveCompact"
     /// The reasoning effort chosen for each model, by its ID; none for its default.
     static let efforts = "efforts"
     /// The launch options set, by flag (`ServeSettings`).

@@ -375,6 +375,7 @@ extension ServerScreenTests {
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = try await Self.launchedWithModels(fake)
         defer { state.quit() }
+        state.section = .server
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             let window = await Snapshot.window(MainView().environment(state), size: ServerPictures.size, appearance: appearance)
             defer { window.orderOut(nil) }
@@ -443,10 +444,10 @@ extension ServerScreenTests {
             return (0..<picture.pixelsHigh).map { Data(bytes: data + $0 * picture.bytesPerRow, count: picture.bytesPerRow) }
         }
         let scale = CGFloat(try #require(await Snapshot.picture(of: window)).pixelsHigh) / window.frame.height
-        // The bar's words and buttons: its bottom 48 points, under its divider, from 150 points
+        // The bar's words and buttons: the bottom 48 points under its divider, over the window's status line, from 150 points
         // in, past the mark, which takes its pose within `glide`.
-        let barRows = Int(48 * scale), skip = Int(150 * scale) * 4
-        func bar(_ rows: [Data]) -> [Data] { rows.suffix(barRows).map { $0.dropFirst(skip) } }
+        let foot = Int(StatusLine.height * scale), barRows = Int(48 * scale), skip = Int(150 * scale) * 4
+        func bar(_ rows: [Data]) -> [Data] { rows.dropLast(foot).suffix(barRows).map { $0.dropFirst(skip) } }
         /// The frames drawn through `change`, as rows, with those before it and once it has changed
         /// and stopped changing, which a slow Mac, as a virtual one is, reaches long after the
         /// animations' length.
@@ -473,7 +474,7 @@ extension ServerScreenTests {
         #expect(pick.drawn.allSatisfy { bar($0) == bar(pick.before) || bar($0) == bar(pick.after) }, "picking \(qwen)")
         // The rows of the screen that the pick changes, above the bar: those of the check that
         // goes, on Flint's row, under those of the one that comes, on Qwen3.8-27B's.
-        let changed = (0..<(pick.after.count - barRows)).filter { pick.before[$0] != pick.after[$0] }
+        let changed = (0..<(pick.after.count - barRows - foot)).filter { pick.before[$0] != pick.after[$0] }
         let gap = try #require(zip(changed, changed.dropFirst()).max { $0.1 - $0.0 < $1.1 - $1.0 })
         let gone = changed.filter { $0 >= gap.1 }
         // A frame that the pick is yet to reach has the check there whole.
@@ -506,16 +507,17 @@ extension ServerScreenTests {
         state.options["--port"] = String(fake.port)
         for step in ["loaded", "warm"] { FileManager.default.createFile(atPath: fake.root.appending(path: step).path, contents: nil) }
         state.start(flint)
+        state.section = .server
         try await waitFor(state.server.phase == .ready, "\(flint) ready")
         let window = await Snapshot.window(MainView().environment(state), size: ServerPictures.size, appearance: .aqua)
         defer { window.orderOut(nil) }
         pump(0.5)
-        /// The page's first 140 points under the toolbar, Activity's card, as drawn now.
+        /// The page's first 60 points under the toolbar, its header and first option, as drawn now.
         func top() async throws -> Data {
             let picture = try #require(await Snapshot.picture(of: window))
             let scale = CGFloat(picture.pixelsHigh) / window.frame.height
             let first = Int(((window.frame.height - window.contentLayoutRect.maxY) * scale).rounded(.up))
-            return Data(bytes: try #require(picture.bitmapData) + first * picture.bytesPerRow, count: Int(140 * scale) * picture.bytesPerRow)
+            return Data(bytes: try #require(picture.bitmapData) + first * picture.bytesPerRow, count: Int(60 * scale) * picture.bytesPerRow)
         }
         for model in [qwen, flint] {
             let before = try await top()
@@ -566,7 +568,7 @@ extension ServerScreenTests {
     static func page(_ picture: NSBitmapImageRep, of window: NSWindow, left: CGFloat = 0, right: CGFloat? = nil) -> [Data] {
         let scale = CGFloat(picture.pixelsHigh) / window.frame.height
         let top = Int(((window.frame.height - window.contentLayoutRect.maxY) * scale).rounded(.up))
-        let bottom = Int((window.frame.height - 80) * scale)
+        let bottom = Int((window.frame.height - 80 - StatusLine.height) * scale)
         let bytes = picture.bitsPerPixel / 8
         let from = Int(left * scale) * bytes, to = Int((right ?? window.frame.width) * scale) * bytes
         guard let data = picture.bitmapData else { return [] }
@@ -579,14 +581,17 @@ extension ServerScreenTests {
         return page(picture, of: window).contains { row in
             stride(from: 0, to: row.count - 2, by: bytes).contains { i in
                 let (r, g, b) = (Int(row[row.startIndex + i]), Int(row[row.startIndex + i + 1]), Int(row[row.startIndex + i + 2]))
-                return r > 180 && g > 130 && b < r - 100
+                // Yellow, not the look's gold, which has less green and more blue.
+                return r > 180 && g > 165 && b < 60
             }
         }
     }
 
     /// The window of the Server screen of `state`, the model `picked` picked, drawn.
-    static func serverWindow(_ state: AppState, picked: String, appearance: NSAppearance.Name = .aqua) async -> NSWindow {
+    static func serverWindow(_ state: AppState, picked: String, section: AppState.Section = .models,
+                             appearance: NSAppearance.Name = .aqua) async -> NSWindow {
         state.selection = picked
+        state.section = section
         let window = await Snapshot.window(MainView().environment(state), size: ServerPictures.size, appearance: appearance)
         pump(0.5)
         return window
@@ -636,7 +641,7 @@ extension ServerScreenTests {
         defer { state.quit() }
         // Restore Defaults showing before, so that only the value changes.
         state.options["--port"] = String(fake.port)
-        let window = await Self.serverWindow(state, picked: "mlx-community/Qwen3.8-27B-4bit")
+        let window = await Self.serverWindow(state, picked: "mlx-community/Qwen3.8-27B-4bit", section: .server)
         defer { window.orderOut(nil) }
         // A custom limit works even on Macs with no presets below their memory size.
         for value in ["4G", nil] {
@@ -657,7 +662,7 @@ extension ServerScreenTests {
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = try await Self.launchedWithModels(fake, families: Self.realisticFamilies)
         defer { state.quit() }
-        let window = await Self.serverWindow(state, picked: "mlx-community/Qwen3.8-27B-4bit")
+        let window = await Self.serverWindow(state, picked: "mlx-community/Qwen3.8-27B-4bit", section: .server)
         defer { window.orderOut(nil) }
         // Past the window of 256K, short of the most, 1M.
         let coming = try await Self.pictures(of: window) { state.options["--max-context"] = "524288" }
@@ -707,7 +712,8 @@ extension ServerScreenTests {
                 (0..<picture.pixelsWide).contains { x in
                     guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
                     let (r, g, b) = (color.redComponent * 255, color.greenComponent * 255, color.blueComponent * 255)
-                    return r > 180 && g > 130 && b < r - 100
+                    // Yellow, not the look's gold, which has less green and more blue.
+                return r > 180 && g > 165 && b < 60
                 }
             }
             return row.map { CGFloat($0) / scale }
@@ -748,7 +754,7 @@ extension ServerScreenTests {
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = try await Self.launchedWithModels(fake, families: Self.realisticFamilies)
         defer { state.quit() }
-        let window = await Self.serverWindow(state, picked: "mlx-community/Qwen3.8-27B-4bit")
+        let window = await Self.serverWindow(state, picked: "mlx-community/Qwen3.8-27B-4bit", section: .server)
         defer { window.orderOut(nil) }
         // A setting in a collapsed group changes only the count on the right. Every pixel on
         // the left must stay put as the header's button appears and disappears.
@@ -1160,7 +1166,7 @@ extension ServerScreenTests {
     }
 }
 
-/// The Server screen drawn to `server-*.png` in `PLOUF_APP_SNAPSHOTS`, light and dark, for people
+/// The Server screen drawn to `models-*.png`, `server-*.png` and `settings-*.png` in `PLOUF_APP_SNAPSHOTS`, light and dark, for people
 /// to review its look with the models of a Mac that has a few: at its top, and scrolled so that its
 /// first rows would be where the toolbar is.
 @MainActor
@@ -1175,7 +1181,11 @@ struct ServerPictures {
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = try await ServerScreenTests.launchedWithModels(fake)
         defer { state.quit() }
-        await Snapshot.save("server-top", size: Self.size, MainView().environment(state))
+        for (name, section) in [("models", AppState.Section.models), ("server", .server), ("settings", .settings)] {
+            state.section = section
+            await Snapshot.save("\(name)-top", size: Self.size, MainView().environment(state))
+        }
+        state.section = .server
         await Snapshot.save("server-scrolled", size: Self.size, MainView().environment(state)) { window in
             window.contentView?.pageScroll?.scroll(by: 90)
             try? await Task.sleep(for: .seconds(0.3))
@@ -1193,9 +1203,9 @@ struct ServerPictures {
         defer { state.quit() }
         state.selection = qwen4
         state.options["--loop-adapter"] = "\(LaunchOption.loopedQwen4):mlx/default_t2"
-        await Snapshot.save("server-loop", size: CGSize(width: 1120, height: 1100), ServerView(advanced: true).environment(state))
+        await Snapshot.save("server-loop", size: CGSize(width: 1120, height: 1100), ServerView(page: .server, advanced: true).environment(state).ploufLook())
         state.selection = "mlx-community/Qwen3.8-27B-4bit"
-        await Snapshot.save("server-no-loop", size: CGSize(width: 1120, height: 1100), ServerView(advanced: true).environment(state))
+        await Snapshot.save("server-no-loop", size: CGSize(width: 1120, height: 1100), ServerView(page: .server, advanced: true).environment(state).ploufLook())
     }
 }
 

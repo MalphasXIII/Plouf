@@ -8,6 +8,44 @@
 
 namespace plouf::model {
 
+// A token a cycle proposed, in its tree: under which other, from where, how
+// likely it was to be kept, and what came of it. Not which token it was.
+struct ProposedToken {
+  enum State : uint8_t { LeftOut, Refused, Accepted };
+  uint8_t parent = 0, source = 0, state = 0;
+  // The estimate that the least-chance setting is held against, in thousandths.
+  uint16_t chance = 0;
+};
+
+// The latest decode cycles, one after another, for the Live screens: when each
+// ended, how long it took, the tokens it proposed, the rows it verified and the
+// tokens it kept, over every lane. No token, text or request identifier is held.
+struct CycleLog {
+  static constexpr unsigned capacity = 128, nodes = 16;
+  struct Entry {
+    float wall = 0, gpu = 0;
+    uint16_t rows = 0, kept = 0, lanes = 0, proposed = 0;
+    // Milliseconds since 1970, as the cycle's results were read.
+    double ended = 0;
+    // The tree of a lone lane while statistics are on: `size` rows, the first
+    // the token the cycle starts from.
+    uint8_t size = 0;
+    std::array<ProposedToken, nodes> tree{};
+  };
+  // The cycles since the model loaded; the latest `capacity` are in `entries`,
+  // cycle n at n % capacity.
+  uint64_t total = 0;
+  std::array<Entry, capacity> entries{};
+
+  void add(const Entry &entry) noexcept { entries[total++ % capacity] = entry; }
+
+  template<class Visit>
+  void visit(Visit visit) const {
+    for (uint64_t n = total - std::min<uint64_t>(total, capacity); n < total; ++n)
+      visit(entries[n % capacity]);
+  }
+};
+
 // Per-model single-lane counters. No tokens or request identifiers survive observe().
 struct PloufStats {
   static constexpr unsigned limit = 16;
@@ -17,6 +55,9 @@ struct PloufStats {
   enum Source { Draft, Lookup, Both, Grammar, Cutoff, Unknown, Second, Sources };
   static constexpr std::string_view names[] = {"draft", "lookup", "both", "grammar", "cutoff", "unknown", "second"};
   std::array<std::array<Bin, limit>, Sources> sources{};
+  // The tree observed last.
+  std::array<ProposedToken, limit> tree{};
+  uint8_t treeSize = 0;
   struct Cycle {
     uint64_t count = 0, retained = 0;
     double ms = 0;
@@ -67,8 +108,11 @@ struct PloufStats {
       accepted |= ((mask >> j) & 1u) << order[j];
     }
     matches[0] = seconds[0] = true;
+    this->tree[0] = {.source = Unknown, .state = ProposedToken::Accepted, .chance = 1000};
+    treeSize = static_cast<uint8_t>(std::min(size, limit));
     for (unsigned i = 1; i < std::min(size, limit); ++i) {
       const unsigned parent = tree[i].parent;
+      this->tree[i] = {.source = Unknown};
       if (parent >= i)
         continue;
       const unsigned depth = depths[i] = depths[parent] + 1;
@@ -84,6 +128,13 @@ struct PloufStats {
         ++bin.verified;
         bin.accepted += (accepted >> i) & 1u;
       }
+      const float chance = scores[2*i+1];
+      this->tree[i] = {.parent = static_cast<uint8_t>(parent),
+                       .source = static_cast<uint8_t>(source),
+                       .state = static_cast<uint8_t>(!(verified & (1u << i)) ? ProposedToken::LeftOut
+                                                     : accepted & (1u << i) ? ProposedToken::Accepted
+                                                                            : ProposedToken::Refused),
+                       .chance = static_cast<uint16_t>(chance > 0 ? std::min(1.0F, chance) * 1000.0F : 0.0F)};
     }
   }
 };

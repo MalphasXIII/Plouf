@@ -1,17 +1,17 @@
 # Package
 
-Plouf 0.5.5 is distributed as source: no archive, Homebrew formula, disk image or
+Plouf 0.6.0 is distributed as source: no archive, Homebrew formula, disk image or
 update feed has been published. This page describes the tools that would make them.
 
 Release archives contain no Hugging Face credentials.
 Users accessing private models supply their own `HF_TOKEN` or Hugging Face login.
 
-Release versions are three-part, `x.y.z`, with no `v` prefix: after `0.5.5`
+Release versions are three-part, `x.y.z`, with no `v` prefix: after `0.6.0`
 comes `0.5.6` for a fix or `0.6.0` for a feature. Use the same version in all
 three commands:
 
 ```sh
-VERSION=0.5.5  # the release being built
+VERSION=0.6.0  # the release being built
 make package RELEASE_VERSION=$VERSION
 make package-bottle RELEASE_VERSION=$VERSION
 make package-check RELEASE_VERSION=$VERSION
@@ -308,7 +308,7 @@ ID and the release key, and published by hand, once `make package` and
 `make package-bottle` ([package](#package)) have left in `dist/` the command
 line's files of its version, made from a clean checkout of the tag's commit.
 Its notes are `docs/release-notes/<version>.md`, committed before the tag and
-the archive, as [0.5.5's](release-notes/0.5.5.md); [Versions](versions.md) lists
+the archive, as [0.6.0's](release-notes/0.6.0.md); [Versions](versions.md) lists
 the earlier ones:
 
 ```sh

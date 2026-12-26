@@ -25,7 +25,13 @@ struct ChatScreen: View {
         WithSidebar {
             ChatList(picked: $picked, deletion: $deletion, actions: actions)
         } content: {
-            ConversationView()
+            HStack(spacing: 0) {
+                ConversationView()
+                if state.showsPeek {
+                    Divider()
+                    LivePeek()
+                }
+            }
         }
         // The composer takes the keyboard as the Chat shows, unless a terminal of the drawer shows
         // with it, which keeps it, as in a window that ⌘J opens.

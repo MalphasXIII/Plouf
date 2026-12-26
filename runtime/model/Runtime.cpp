@@ -4359,11 +4359,28 @@ struct Runtime::Impl {
         logLine("A verified row takes ", rowPrice.row(table), " ms in serving (raw ", rowPrice.learned(table), "), ", table, " in the start's table");
       }
     }
-    uint32_t laid = 0, retained = 0;
-    for (const DecodeLaneResult &lane : lanes.first(items.size())) {
-      laid += lane.rows.rows;
-      retained += lane.retained;
+    uint32_t laid = 0, retained = 0, proposed = 0;
+    for (uint32_t lane = 0; lane < items.size(); ++lane) {
+      laid += lanes[lane].rows.rows;
+      retained += lanes[lane].retained;
+      proposed += std::max(lanes[lane].rows.rows,
+                           std::min(*contents<uint32_t>(decodeArena->get(lane, DecodeTensor::DraftTreeSizes), "draft tree size"),
+                                    ExecutionLimits::targetVerifyRows)) - 1;
     }
+    CycleLog::Entry cycle{.wall = static_cast<float>(timing.wallSeconds * 1000.0),
+                          .gpu = static_cast<float>(timing.gpuSeconds * 1000.0),
+                          .rows = static_cast<uint16_t>(laid),
+                          .kept = static_cast<uint16_t>(retained),
+                          .lanes = static_cast<uint16_t>(items.size()),
+                          .proposed = static_cast<uint16_t>(proposed),
+                          .ended = std::chrono::duration<double, std::milli>(
+                                       std::chrono::system_clock::now().time_since_epoch()).count()};
+    // Observed above, of this cycle.
+    if (counters.plouf.enabled && commits && !forcedStep && items.size() == 1) {
+      cycle.size = counters.plouf.treeSize;
+      std::copy_n(counters.plouf.tree.begin(), cycle.size, cycle.tree.begin());
+    }
+    counters.cycles.add(cycle);
     const auto sampled = [&] {
       return std::chrono::duration<double, std::milli>(AwakeClock::now() - *planned - learned).count();
     };

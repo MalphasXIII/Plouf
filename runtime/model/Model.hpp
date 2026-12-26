@@ -1010,6 +1010,7 @@ struct ModelMemoryActual final {
 
 struct ModelTelemetry final {
   PloufStats plouf{};
+  CycleLog cycles{};
   uint64_t stateAllocatedBytes = 0;
   // Pooled state buffers no lane holds: GDN parity cells, the cached cells
   // states take, draft rings and context windows.

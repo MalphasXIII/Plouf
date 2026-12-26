@@ -75,13 +75,9 @@ struct PloufMark: Shape {
 }
 
 extension ShapeStyle where Self == Color {
-    /// The mark's color: the icon's aqua, deepened on a light ground so that it stands out there.
+    /// The mark's color: the icon's gold, deepened on a light ground so that it stands out there.
     static var plouf: Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                ? NSColor(displayP3Red: 0.345, green: 0.902, blue: 0.878, alpha: 1)
-                : NSColor(displayP3Red: 0.055, green: 0.604, blue: 0.588, alpha: 1)
-        })
+        Theme.gold
     }
 }
 

@@ -356,6 +356,9 @@ StatusInputs representativeStatus() {
   executorTelemetry.totalConstrainedTargetForwardGpuSeconds = 0.25;
   executorTelemetry.lastConstrainedMaskWaitSeconds = 0.0015;
   executorTelemetry.totalConstrainedMaskWaitSeconds = 0.012;
+  // One more than the log holds, so that its first is gone.
+  for (unsigned i = 0; i <= model::CycleLog::capacity; ++i)
+    executorTelemetry.cycles.add({.wall = 27.707834f + float(i), .gpu = 27.5f, .rows = 5, .kept = 2, .lanes = 1, .proposed = 7, .ended = 1'798'000'000'000.0 + 30.0 * i});
   executorTelemetry.lastPrefillGpuSeconds = 5.25;
   executorTelemetry.lastPrefillWallSeconds = 116.921479;
   executorTelemetry.totalPrefillGpuSeconds = 500.5;

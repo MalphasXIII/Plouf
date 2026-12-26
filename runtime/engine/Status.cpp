@@ -7,6 +7,7 @@
 #include "model/Model.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <string>
 #include <utility>
@@ -933,6 +934,32 @@ std::string runtimeStatusJson(const StatusStart &start, const StatusSample &samp
         w.array("cycle_ms_ceil", [&] { for (auto count : stats.histogram) w.value(count); });
       });
     }
+    // Each cycle as [wall ms, GPU ms, rows verified, tokens kept, lanes, tokens
+    // proposed, end in ms since 1970], oldest first: arrays, so that a poll of
+    // them stays small. With statistics, its tree too, four figures a token.
+    w.object("cycles", [&] {
+      const auto &log = executorTelemetry.cycles;
+      const auto hundredths = [](float ms) { return std::round(double(ms) * 100.0) / 100.0; };
+      w.field("total", log.total);
+      w.array("recent", [&] {
+        log.visit([&](const auto &cycle) {
+          w.array([&] {
+            w.value(hundredths(cycle.wall)).value(hundredths(cycle.gpu)).value(cycle.rows).value(cycle.kept).value(cycle.lanes)
+                .value(cycle.proposed).value(static_cast<uint64_t>(cycle.ended));
+          });
+        });
+      });
+      if (executorTelemetry.plouf.enabled)
+        w.array("trees", [&] {
+          log.visit([&](const auto &cycle) {
+            w.array([&] {
+              for (unsigned i = 0; i < cycle.size; ++i)
+                w.value(unsigned(cycle.tree[i].parent)).value(unsigned(cycle.tree[i].source))
+                    .value(unsigned(cycle.tree[i].state)).value(unsigned(cycle.tree[i].chance));
+            });
+          });
+        });
+    });
     w.key("model_timing");
     writeModelTiming(w, executorTelemetry);
     w.object("constraint_masks", [&] {

@@ -2,12 +2,13 @@
 
 [Retour à Plouf](../README.md)
 
-La version officielle, 0.5.5, est sur `main`. Les versions précédentes publiées gardent leur branche, `plouf/<version>`. Les gains sont mesurés sur un M6 à 12 cœurs avec
+La version officielle, 0.6.0, est sur `main`. Les versions précédentes publiées gardent leur branche, `plouf/<version>`. Les gains sont mesurés sur un M6 à 12 cœurs avec
 Qwen4-35B-A3B oQ3h ; voir [Mesures](performance.md).
 
 | Version | Date | Apport | Effet mesuré |
 |---|---|---|---|
-| [**0.5.5**](release-notes/0.5.5.md) | 26 décembre 2026 | Couche MTP réentraînée, au choix dans le menu : originale, rang 8 ou rang 32 | match en cours |
+| [**0.6.0**](release-notes/0.6.0.md) | 26 décembre 2026 | Nouvelle interface, mesures en direct, cycles un par un | mêmes mots, même vitesse visée |
+| [0.5.5](release-notes/0.5.5.md) | 26 décembre 2026 | Couche MTP réentraînée, au choix dans le menu : originale, rang 8 ou rang 32 | match en cours |
 | [0.5.4](release-notes/0.5.4.md) | 24 décembre 2026 | Réglages rapides automatiques : MTP, français, têtes en deux temps, seuil de 10 %. Relecture anticipée | **+15,2 %** contre Splash 1.9.0 |
 | 0.5.3.1 | 23 décembre 2026 | Mots français dans le brouillon | +1,9 % ± 1,4 avec MTP ; +4,0 % ± 2,1 sans |
 | 0.5.3 | 22 décembre 2026 | macOS 27, assemblage des experts réuni à la normalisation, options dans la page web | cycle 0,9 % plus court, vitesse inchangée |

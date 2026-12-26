@@ -304,17 +304,17 @@ extension ChatScreenTests {
         let picture = try #require(await Snapshot.picture(of: window))
         let scale = CGFloat(picture.pixelsHigh) / window.frame.height, color = Self.colors(of: picture)
         /// The rows of the mark's color down the window at `x`, in the window's points from its top.
-        func teal(at x: CGFloat) -> [CGFloat] {
+        func gold(at x: CGFloat) -> [CGFloat] {
             (0..<picture.pixelsHigh).filter { y in
                 let (r, g, b) = color(Int(x * scale), y)
-                return g - r > 0.3 && b > 0.4
+                return r - b > 0.35 && g - b > 0.2
             }.map { CGFloat($0) / scale }
         }
         // The mark's middle, over the text's middle; the button's, 14 points in from the text's end.
-        let mark = teal(at: field.midX).filter { $0 < window.frame.height - field.maxY }, button = teal(at: field.maxX - 14)
+        let mark = gold(at: field.midX).filter { $0 < window.frame.height - field.maxY }, button = gold(at: field.maxX - 14)
         #expect(mark.count > 5 && mark.allSatisfy { $0 >= 52 }, "the mark, under the toolbar: \(mark.first ?? -1)")
-        // Over the room the composer keeps under it at the foot: its inset and margin, 36 points.
-        #expect(button.count > 5 && (button.last ?? .infinity) <= window.frame.height - 36, "the button, over the foot: \(button.last ?? -1)")
+        // Over the room the composer keeps under it at the foot: its inset and margin, 36 points, over the status line.
+        #expect(button.count > 5 && (button.last ?? .infinity) <= window.frame.height - 36 - StatusLine.height, "the button, over the foot: \(button.last ?? -1)")
     }
 
     /// What the composer held goes at once as its chat opens: from the first frame the window
@@ -484,11 +484,11 @@ extension ChatScreenTests {
     static func card(in strip: NSBitmapImageRep) -> (height: CGFloat, button: CGFloat)? {
         let scale = CGFloat(strip.pixelsWide) / cardEnd.width, color = colors(of: strip)
         let rows = 0..<strip.pixelsHigh
-        let teal = rows.filter { y in
+        let gold = rows.filter { y in
             let (r, g, b) = color(Int((cardEnd.width - 30) * scale), y)
-            return g - r > 0.3 && b > 0.4
+            return r - b > 0.35 && g - b > 0.2
         }
-        guard let first = teal.first, let last = teal.last else { return nil }
+        guard let first = gold.first, let last = gold.last else { return nil }
         // Sample the separator across the empty margin beyond the button. At 1x a single
         // column on a rounded corner can lose the stroke to antialiasing between rows.
         let margin = Int((cardEnd.width - 15) * scale)..<Int((cardEnd.width - 10) * scale)

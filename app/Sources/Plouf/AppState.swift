@@ -6,10 +6,10 @@ import Observation
 /// conversations.
 @MainActor @Observable
 final class AppState {
-    /// The window's two parts: the Server, where models download, start and change, which the
-    /// button at the toolbar's end opens, and the Chat with the model that runs. The window opens
-    /// on the Server.
-    enum Section: Hashable { case server, chat }
+    /// The window's parts, in the order of their digits: the Chat with the model that runs; what the
+    /// engine and the Mac do; the models, which download, start and change there, where the window
+    /// opens; the server that runs; and how models start.
+    enum Section: String, Hashable, CaseIterable { case chat, live, models, server, settings }
 
     /// Where the app keeps what it writes: the logs of its server and downloads, and the chats.
     struct Folders {
@@ -80,7 +80,30 @@ final class AppState {
     /// it is closed (`PloufCommands`).
     var windowShows = true { didSet { server.unwatched = !windowShows && !panelShows } }
     @ObservationIgnored var panelShows = false { didSet { server.unwatched = !windowShows && !panelShows } }
-    var section = Section.server
+    /// What the window shows: what it showed last, the models at first, as one starts there.
+    var section: Section { didSet { defaults.set(section.rawValue, forKey: Preference.section) } }
+    /// Whether Live's first figures show beside the Chat.
+    var showsPeek: Bool { didSet { defaults.set(showsPeek, forKey: Preference.peek) } }
+    /// The look asked for: light, dark, or the Mac's own.
+    enum Look: String, CaseIterable { case system = "This Mac’s", light = "Light", dark = "Dark" }
+    var look: Look {
+        didSet {
+            defaults.set(look.rawValue, forKey: Preference.look)
+            applyLook()
+        }
+    }
+    func applyLook() {
+        NSApp?.appearance = switch look {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+    /// Checks for a newer Plouf now; nil where this app can't.
+    @ObservationIgnored var checkForPlouf: (() -> Void)?
+    /// What the engine and the Mac do, for the Live screen, and the engine's own options.
+    let live = LiveStore()
+    let engine = EngineOptions()
     /// The launch options the next start uses; their API key reaches the Keychain once typed
     /// (`keepKey`).
     var options: ServeSettings {
@@ -116,6 +139,9 @@ final class AppState {
         self.keychain = keychain
         self.defaults = defaults
         showsSidebar = defaults.object(forKey: Preference.sidebar) as? Bool ?? true
+        section = defaults.string(forKey: Preference.section).flatMap(Section.init) ?? .models
+        showsPeek = defaults.bool(forKey: Preference.peek)
+        look = defaults.string(forKey: Preference.look).flatMap(Look.init) ?? .system
         options = ServeSettings.current(defaults)
         modelFiles = Self.keptModelFiles(defaults)
         downloaded = defaults.data(forKey: Preference.components).flatMap {

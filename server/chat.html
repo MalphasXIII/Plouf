@@ -18,28 +18,35 @@
     --safe-bottom: env(safe-area-inset-bottom);
     --safe-left: env(safe-area-inset-left);
     --bg: #fff;
-    --side: #f9f9f9;
+    --side: #fafafa;
     --text: #171717;
     --muted: #727272;
-    --link: #2563eb;
+    --link: #8a6408;
+    /* Gold for fills, then what is less than it: gray, and nothing. */
+    --fill: #cc9924;
+    --gray: #b3b3b8;
+    --none: #e7e7ea;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --hover: #ececec;
     --bubble: #f1f1f1;
     --composer: #fff;
-    --border: #e5e5e5;
-    --shadow: 0 8px 28px #00000012;
+    --border: #cfcfd4;
+    --shadow: none;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #212121;
-      --side: #181818;
+      --bg: #0e0e0f;
+      --side: #0e0e0f;
       --text: #ececec;
       --muted: #9b9b9b;
-      --link: #60a5fa;
-      --hover: #2b2b2b;
-      --bubble: #303030;
-      --composer: #2f2f2f;
-      --border: #424242;
-      --shadow: 0 8px 28px #0005;
+      --link: #edbf4d;
+      --fill: #edbf4d;
+      --gray: #66666b;
+      --none: #2b2b2e;
+      --hover: #232325;
+      --bubble: #1b1b1d;
+      --composer: #151516;
+      --border: #4a4a4f;
     }
   }
   body {
@@ -51,6 +58,8 @@
     margin: 0; color: var(--text); background: var(--bg); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   button, input, textarea, select { color: inherit; font: inherit }
+  /* A terminal's type is for code and figures only. */
+  .code-language { font-family: var(--mono) }
   button { border: 0; background: none; cursor: pointer }
   button:disabled { cursor: default; opacity: .45 }
   svg { display: block }
@@ -58,17 +67,17 @@
   aside { position: fixed; inset: 0 auto 0 0; z-index: 20; overflow-y: auto; width: calc(260px + var(--safe-left)); padding: calc(12px + var(--safe-top)) 8px calc(12px + var(--safe-bottom)) calc(8px + var(--safe-left)); background: var(--side); border-right: 1px solid var(--border); transition: transform var(--sidebar-duration) ease, visibility 0s }
   .brand { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 10px; font-size: 17px; font-weight: 650; letter-spacing: -.02em }
   .brand img { width: 19px; height: 19px }
-  #sidebar-close, #sidebar-open { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: var(--muted) }
+  #sidebar-close, #sidebar-open { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 6px; color: var(--muted) }
   #sidebar-close { margin-left: auto }
   #sidebar-open { position: fixed; top: calc(14px + var(--safe-top)); left: calc(18px + var(--safe-left)); z-index: 12; display: none }
   #sidebar-close:hover, #sidebar-open:hover { color: var(--text); background: var(--hover) }
-  #new-chat { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 9px; padding: 9px 10px; border-radius: 9px; text-align: left }
+  #new-chat { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 9px; padding: 9px 10px; border-radius: 6px; text-align: left }
   #new-chat:hover { background: var(--hover) }
   #new-chat svg { width: 18px; height: 18px }
   .recent-label { margin: 22px 10px 7px; color: var(--muted); font-size: 12px; font-weight: 600 }
   .recent-label:has(+ #recents:empty) { display: none }
   #recents { display: grid; gap: 2px }
-  .recent { position: relative; display: flex; align-items: center; width: 100%; border-radius: 9px; overflow: hidden }
+  .recent { position: relative; display: flex; align-items: center; width: 100%; border-radius: 6px; overflow: hidden }
   .recent:hover, .recent.active { background: var(--hover) }
   .recent-open { flex: 1; min-width: 0; padding: 8px 10px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap }
   .recent-delete { position: absolute; top: 50%; right: 5px; transform: translateY(-50%); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; color: var(--muted); opacity: 0; pointer-events: none }
@@ -80,10 +89,10 @@
     .recent-delete { opacity: 1; pointer-events: auto }
   }
 
-  #engine-open { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 18px; padding: 9px 10px; border-radius: 9px; text-align: left; color: var(--muted) }
-  #engine-open:hover { color: var(--text); background: var(--hover) }
-  #engine-open svg { width: 18px; height: 18px }
-  #engine { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 18px; color: var(--text); background: var(--bg); box-shadow: var(--shadow) }
+  #engine-open, #live-open { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 18px; padding: 9px 10px; border-radius: 6px; text-align: left; color: var(--muted) }
+  #engine-open:hover, #live-open:hover { color: var(--text); background: var(--hover) }
+  #engine-open svg, #live-open svg { width: 18px; height: 18px }
+  #engine { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--bg); box-shadow: var(--shadow) }
   #engine[open] { display: flex; flex-direction: column }
   #engine::backdrop { background: #0006 }
   #engine h2 { margin: 0; padding: 18px 20px 4px; font-size: 18px; letter-spacing: -.02em }
@@ -94,7 +103,7 @@
   .option label { font-weight: 550 }
   .option p { grid-column: 1; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45 }
   .option .control { grid-column: 2; grid-row: 1 / span 3 }
-  .option select { max-width: 150px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--composer) }
+  .option select { max-width: 150px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--composer) }
   .option select:focus-visible, .switch:focus-visible, #engine-actions button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px }
   .option select:disabled { cursor: default; opacity: .5 }
   .switch { appearance: none; position: relative; display: block; width: 42px; height: 26px; margin: 0; border-radius: 13px; background: var(--border); cursor: pointer; transition: background .15s }
@@ -104,9 +113,28 @@
   .switch:disabled { cursor: default; opacity: .5 }
   #engine-actions { display: flex; align-items: center; gap: 8px; padding: 12px 20px }
   #engine-state { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; line-height: 1.35 }
-  #engine-actions button { padding: 7px 14px; border-radius: 10px }
+  #engine-actions button { padding: 7px 14px; border-radius: 6px }
   #engine-close:hover { background: var(--hover) }
-  #engine-apply { color: var(--bg); background: var(--text) }
+  #engine-apply { color: var(--bg); background: var(--link) }
+
+  #live-open { margin-top: 18px }
+  #live-open + #engine-open { margin-top: 2px }
+  #live { width: min(860px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 16px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--bg); font-size: 13px }
+  #live::backdrop { background: #0006 }
+  #live header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px }
+  #live h2 { margin: 0; font-size: 15px; color: var(--link) }
+  #live-state { flex: 1; color: var(--muted) }
+  #live-close { padding: 5px 10px; border-radius: 6px }
+  #live-close:hover { background: var(--hover) }
+  #live-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px 12px }
+  /* A box whose title sits in its border. */
+  #live fieldset { min-width: 0; margin: 0; padding: 6px 12px 12px; border: 1px solid var(--border); border-radius: 6px }
+  #live legend { padding: 0 5px; color: var(--link); font-weight: 600 }
+  #live .reading span:last-child { font-family: var(--mono) }
+  #live canvas { display: block; width: 100%; margin: 6px 0 }
+  .reading { display: flex; justify-content: space-between; gap: 12px; line-height: 1.7; white-space: nowrap }
+  .reading span:first-child { overflow: hidden; color: var(--muted); text-overflow: ellipsis }
+  .reading.strong span:last-child { color: var(--link); font-weight: 600 }
 
   #credentials { display: block; margin: 18px 10px; color: var(--muted); font-size: 12px }
   #credentials[hidden] { display: none }
@@ -116,11 +144,11 @@
   #chat { width: min(760px, 100%); margin: auto; padding: 38px 20px 150px }
   #empty { position: fixed; top: calc(50% - 58px); left: var(--content-center); transform: translateX(-50%); font-size: 25px; font-weight: 600; letter-spacing: -.025em; transition: left var(--sidebar-duration) ease }
   .message { margin: 28px 0; overflow-wrap: anywhere }
-  .user { width: fit-content; max-width: 80%; margin-left: auto; padding: 10px 16px; border-radius: 20px; background: var(--bubble); white-space: pre-wrap }
+  .user { width: fit-content; max-width: 80%; margin-left: auto; padding: 10px 16px 10px 13px; border-left: 3px solid var(--link); border-radius: 2px 6px 6px 2px; background: var(--bubble); white-space: pre-wrap }
   .user-attachments { display: flex; flex-wrap: wrap; gap: 8px }
   .user-text + .user-attachments { margin-top: 9px }
-  .user-attachments img { display: block; width: min(240px, 100%); max-height: 240px; border-radius: 12px; object-fit: cover }
-  .user-file, .attachment-file { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--composer); line-height: 1.3; white-space: nowrap }
+  .user-attachments img { display: block; width: min(240px, 100%); max-height: 240px; border-radius: 6px; object-fit: cover }
+  .user-file, .attachment-file { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--composer); line-height: 1.3; white-space: nowrap }
   .user-file { max-width: 240px }
   .file-name { overflow: hidden; text-overflow: ellipsis; font-size: 13px }
   .file-detail { color: var(--muted); font-size: 11px }
@@ -134,12 +162,12 @@
   .content table { border-collapse: collapse; width: 100%; overflow-wrap: normal; font-size: .95em }
   .content th, .content td { padding: 7px 12px; border-bottom: 1px solid var(--border); text-align: left }
   .content th { color: var(--muted); font-weight: 600 }
-  .code-block { margin: 12px 0; overflow: hidden; border: 1px solid var(--border); border-radius: 20px; font-size: 13px }
+  .code-block { margin: 12px 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; font-size: 13px }
   .code-block > pre { margin: 0; padding: 0; border-radius: 0; background: transparent; font-size: inherit; line-height: 1.55; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
   .code-block > pre > code { display: block; overflow-x: auto; padding: 0 13px 13px 13px; background: transparent }
   .code-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 8px }
   .code-language { min-width: 0; overflow: hidden; padding: 0 8px; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap }
-  .copy-code, .copy-markdown { display: grid; place-items: center; width: 34px; height: 34px; flex: none; padding: 6px; border-radius: 20px; color: var(--muted) }
+  .copy-code, .copy-markdown { display: grid; place-items: center; width: 34px; height: 34px; flex: none; padding: 6px; border-radius: 6px; color: var(--muted) }
   .copy-code:hover, .copy-markdown:hover { color: var(--text); background: var(--hover) }
   .copy-markdown[hidden] { display: none }
   .waiting { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--text); border-radius: 50%; animation: spin .8s linear infinite }
@@ -155,8 +183,8 @@
   .stats { color: var(--muted); font-size: 12px; line-height: 1.5; white-space: nowrap }
   .error { color: #d33 }
 
-  form { position: fixed; left: var(--content-center); bottom: calc(18px + var(--safe-bottom)); z-index: 10; display: flex; align-items: flex-end; gap: 8px; width: min(720px, calc(var(--content-width) - 28px)); min-height: 54px; transform: translateX(-50%); padding: 9px; border: 1px solid var(--border); border-radius: 28px; background: var(--composer); box-shadow: var(--shadow); transition: left var(--sidebar-duration) ease, width var(--sidebar-duration) ease }
-  #scroll-bottom { position: absolute; right: 8px; bottom: calc(100% + 12px); padding: 7px 13px; border: 1px solid var(--border); border-radius: 20px; background: var(--composer); box-shadow: var(--shadow); font-size: 13px }
+  form { position: fixed; left: var(--content-center); bottom: calc(18px + var(--safe-bottom)); z-index: 10; display: flex; align-items: flex-end; gap: 8px; width: min(720px, calc(var(--content-width) - 28px)); min-height: 54px; transform: translateX(-50%); padding: 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--composer); box-shadow: var(--shadow); transition: left var(--sidebar-duration) ease, width var(--sidebar-duration) ease }
+  #scroll-bottom { position: absolute; right: 8px; bottom: calc(100% + 12px); padding: 7px 13px; border: 1px solid var(--border); border-radius: 6px; background: var(--composer); box-shadow: var(--shadow); font-size: 13px }
   #scroll-bottom[hidden] { display: none }
   #scroll-bottom:hover { background: var(--hover) }
   /* On a new chat, let long text scroll before it pushes Send below the viewport. */
@@ -170,7 +198,7 @@
   .attachment { position: relative; width: 58px; height: 58px; flex: none }
   .attachment.pdf { width: auto; max-width: 200px }
   .attachment-file { height: 100% }
-  .attachment img, .attachment-status { width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 12px; object-fit: cover }
+  .attachment img, .attachment-status { width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 6px; object-fit: cover }
   .attachment-status { display: grid; place-items: center; padding: 4px; background: var(--bubble); text-align: center; font-size: 11px; line-height: 1.2 }
   .remove-attachment { position: absolute; top: -5px; right: -5px; display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; color: #fff; background: #333; font-size: 15px; line-height: 1 }
   textarea { display: block; width: 100%; max-height: 180px; padding: 6px 0; resize: none; border: 0; outline: 0; background: transparent }
@@ -180,12 +208,12 @@
   #attach { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; color: var(--muted) }
   #attach:hover { color: var(--text); background: var(--hover) }
   #thinking[hidden] { display: none }
-  .effort { position: relative; display: flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 10px; color: var(--muted); font-size: 13px; line-height: 24px }
+  .effort { position: relative; display: flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 6px; color: var(--muted); font-size: 13px; line-height: 24px }
   .effort:hover, .effort:focus-within { color: var(--text); background: var(--hover) }
   .effort-chevron { position: absolute; right: 10px; top: 50%; width: 12px; height: 12px; transform: translateY(-50%); pointer-events: none }
   select { appearance: none; padding: 0; border: 0; outline: 0; background: transparent; cursor: pointer }
   #effort { padding-right: 18px }
-  #send { width: 34px; height: 34px; flex: none; border-radius: 50%; color: var(--bg); background: var(--text); font-size: 17px }
+  #send { width: 34px; height: 34px; flex: none; border-radius: 6px; color: var(--bg); background: var(--link); font-size: 17px }
   #send:disabled { color: var(--muted); background: var(--hover) }
   #mobile-header, #scrim { display: none }
 
@@ -206,8 +234,8 @@
     body.menu-open aside { transform: none }
     #scrim { position: fixed; inset: 0; z-index: 15; background: #0005 }
     body.menu-open #scrim { display: block }
-    #mobile-header { position: fixed; inset: 0 0 auto; z-index: 12; display: flex; align-items: center; justify-content: space-between; height: calc(52px + var(--safe-top)); padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(12px + var(--safe-left)); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(12px) }
-    #menu, #mobile-new { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 9px }
+    #mobile-header { position: fixed; inset: 0 0 auto; z-index: 12; display: flex; align-items: center; justify-content: space-between; height: calc(52px + var(--safe-top)); padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(12px + var(--safe-left)); background: var(--bg); border-bottom: 1px solid var(--border) }
+    #menu, #mobile-new { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 6px }
     #menu:hover, #mobile-new:hover { background: var(--hover) }
     #mobile-header .brand { padding: 0; font-size: 16px }
     #chat { padding: 66px 16px 140px }
@@ -243,6 +271,10 @@
   </button>
   <div class="recent-label">Recents</div>
   <nav id="recents" aria-label="Recent chats"></nav>
+  <button id="live-open" type="button" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 19v-5m4.7 5V8m4.6 11v-8M19 19V5"/></svg>
+    Live
+  </button>
   <button id="engine-open" type="button" aria-haspopup="dialog">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg>
     Engine options
@@ -292,6 +324,15 @@
     <button id="engine-close" type="button">Close</button>
     <button id="engine-apply" type="button" disabled>Apply</button>
   </div>
+</dialog>
+
+<dialog id="live" aria-labelledby="live-title">
+  <header>
+    <h2 id="live-title">Live</h2>
+    <span id="live-state" role="status"></span>
+    <button id="live-close" type="button">Close</button>
+  </header>
+  <div id="live-panels"></div>
 </dialog>
 
 <script src="chat-assets/markdown-it-15.0.2.min.js"></script>
@@ -493,6 +534,159 @@
       updateEngine(error.message);
     }
   });
+
+  // What the engine does, asked once a second while the dialog shows and never otherwise. The
+  // Mac's own counters, as temperatures, are in the app: the server reads the engine alone.
+  const live = $('#live');
+  let liveTimer = null;
+  let livePast = [];
+  let liveCycles = [];
+  const figure = (value, digits = 1) => value === null || value === undefined || !Number.isFinite(value) ? '–'
+    : value.toLocaleString('en', {minimumFractionDigits: digits, maximumFractionDigits: digits});
+  const percent = share => share === null ? '–' : figure(share * 100, 0) + '%';
+  const gigabytes = bytes => bytes >= 2 ** 30 ? figure(bytes / 2 ** 30) + ' GB' : figure(bytes / 2 ** 20, 0) + ' MB';
+
+  // What the status says over what the last one said: a speed is the tokens over the time the
+  // engine worked on them; null where it did none.
+  function liveSpeeds(now, before) {
+    const speed = (tokens, ms) => {
+      const written = now[tokens] - before[tokens], worked = now[ms] - before[ms];
+      return written > 0 && worked > 0 ? written / worked * 1000 : null;
+    };
+    const drafted = now.drafted_tokens - before.drafted_tokens;
+    return {
+      writing: speed('decode_output_tokens', 'decode_cycle_ms'),
+      reading: speed('prefill_input_tokens', 'prefill_wall_ms'),
+      accepted: drafted > 0 ? (now.accepted_draft_tokens - before.accepted_draft_tokens) / drafted : null,
+    };
+  }
+
+  // A canvas's context at the screen's scale, drawn by the CPU (willReadFrequently), and its size.
+  function liveCanvas(height) {
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.style.height = height + 'px';
+    return canvas;
+  }
+  function livePaint(canvas, draw) {
+    const scale = window.devicePixelRatio || 1, width = canvas.clientWidth, height = canvas.clientHeight;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const context = canvas.getContext('2d', {willReadFrequently: true});
+    context.scale(scale, scale);
+    const style = getComputedStyle(document.documentElement);
+    draw(context, width, height, name => style.getPropertyValue(name));
+  }
+  function liveMeter(share) {
+    const canvas = liveCanvas(8);
+    return [canvas, () => livePaint(canvas, (context, width, height, color) => {
+      const count = Math.floor((width + 2) / 10), filled = share > 0 ? Math.max(1, Math.round(Math.min(1, share) * count)) : 0;
+      for (let i = 0; i < count; i++) {
+        context.fillStyle = color(i < filled ? '--fill' : '--none');
+        context.fillRect(i * 10, 0, 8, 8);
+      }
+    })];
+  }
+
+  function showLive(status) {
+    const metrics = status.metrics;
+    if (livePast.length && metrics.decode_output_tokens < livePast.at(-1).metrics.decode_output_tokens) {
+      livePast = [];
+      liveCycles = [];
+    }
+    const before = livePast.at(-1), now = {at: Date.now(), metrics, speeds: before ? liveSpeeds(metrics, before.metrics) : {}};
+    livePast.push(now);
+    livePast = livePast.slice(-300);
+    const smooth = liveSpeeds(metrics, (livePast.findLast(past => now.at - past.at >= 10000) ?? livePast[0]).metrics);
+    const recent = status.cycles?.recent ?? [], first = (status.cycles?.total ?? 0) - recent.length + 1;
+    const last = liveCycles.at(-1)?.id ?? 0;
+    recent.forEach(([wall, gpu, rows, kept], i) => { if (first + i > last) liveCycles.push({id: first + i, wall, gpu, rows, kept}); });
+    liveCycles = liveCycles.slice(-256);
+
+    const paints = [];
+    const reading = (name, value, strong) => {
+      const line = document.createElement('div');
+      line.className = strong ? 'reading strong' : 'reading';
+      line.append(...[name, value].map(text => {
+        const part = document.createElement('span');
+        part.textContent = text;
+        return part;
+      }));
+      return line;
+    };
+    const drawn = ([canvas, paint]) => { paints.push(paint); return canvas; };
+    const panel = (title, ...parts) => {
+      const box = document.createElement('fieldset'), name = document.createElement('legend');
+      name.textContent = title;
+      box.append(name, ...parts);
+      return box;
+    };
+    const graph = key => {
+      const canvas = liveCanvas(64);
+      return drawn([canvas, () => livePaint(canvas, (context, width, height, color) => {
+        const shown = livePast.slice(-Math.floor(width / 4)).map(past => past.speeds[key] ?? null), top = Math.max(1, ...shown);
+        context.fillStyle = color('--fill');
+        shown.forEach((value, i) => {
+          const dots = value === null ? 0 : Math.max(1, Math.round(value / top * height / 4));
+          for (let dot = 0; dot < dots; dot++) {
+            context.globalAlpha = dot >= dots - 2 ? 1 : .45;
+            context.fillRect(width - (shown.length - i) * 4, height - (dot + 1) * 4, 2.6, 2.6);
+          }
+        });
+      })]);
+    };
+    const bars = liveCanvas(112);
+    paints.push(() => livePaint(bars, (context, width, height, color) => {
+      const shown = liveCycles.slice(-Math.floor(width / 8)), foot = height - 54;
+      const sorted = shown.map(cycle => cycle.wall).sort((a, b) => a - b), top = (sorted[Math.floor(sorted.length * .95)] ?? 1) * 1.15;
+      shown.forEach((cycle, i) => {
+        const x = width - (shown.length - i) * 8, wall = Math.min(foot, foot * cycle.wall / top), gpu = Math.min(wall, foot * cycle.gpu / top);
+        context.fillStyle = color('--gray');
+        context.fillRect(x, foot - wall, 6, wall);
+        context.fillStyle = color('--fill');
+        context.fillRect(x, foot - gpu, 6, gpu);
+        for (let row = 0; row < Math.min(8, Math.max(cycle.rows, cycle.kept)); row++) {
+          context.fillStyle = color(row < cycle.kept ? '--fill' : '--none');
+          context.fillRect(x, foot + 6 + row * 6, 6, 5);
+        }
+      });
+    }));
+    const hundred = liveCycles.slice(-100), mean = key => hundred.length ? hundred.reduce((sum, cycle) => sum + cycle[key], 0) / hundred.length : null;
+    const request = status.active_requests?.[0], most = status.capabilities?.max_context_tokens;
+    const context = request && most ? (request.prompt_processed + request.generated_tokens) / most : null;
+    const governor = status.memory_governor ?? {}, held = status.memory_actual?.current_bytes ?? 0, disk = status.disk ?? {}, cache = status.cache ?? {};
+    const room = Math.min(...[disk.capacity_bytes, disk.limit_bytes].filter(bytes => bytes > 0));
+    $('#live-panels').replaceChildren(
+      panel('Writing', reading('Now', figure(now.speeds.writing) + ' tok/s', true), graph('writing'), reading('Smoothed 10 s', figure(smooth.writing) + ' tok/s'), reading('Since the start', figure(metrics.decode_tokens_per_second) + ' tok/s')),
+      panel('Reading', reading('Now', figure(now.speeds.reading) + ' tok/s', true), graph('reading'), reading('Smoothed 10 s', figure(smooth.reading) + ' tok/s'), reading('First token, median', figure(metrics.ttft_ms?.p50, 0) + ' ms')),
+      panel('Cycles', bars, reading('Mean of 100', figure(mean('wall')) + ' ms', true), reading('GPU time', figure(mean('gpu')) + ' ms'), reading('Tokens kept / rows verified', figure(mean('kept'), 2) + ' / ' + figure(mean('rows'), 2)), reading('Guesses accepted, 10 s', percent(smooth.accepted))),
+      panel('Memory', reading('Engine', gigabytes(held), true), drawn(liveMeter(governor.limit_bytes ? held / governor.limit_bytes : 0)), reading('Limit', governor.limit_bytes ? gigabytes(governor.limit_bytes) : '–'), reading('Pressure', status.memory_pressure ?? '–'), reading('Heat', status.thermal_state ?? '–')),
+      panel('Context', reading('In use', percent(context), true), drawn(liveMeter(context ?? 0)), reading('Prompt', request ? figure(request.prompt_tokens, 0) + ' tokens' : '–'), reading('Written', request ? figure(request.generated_tokens, 0) + ' tokens' : '–')),
+      panel('Prompt cache', reading('On the SSD', gigabytes(disk.used_bytes ?? 0), true), drawn(liveMeter(Number.isFinite(room) ? (disk.used_bytes ?? 0) / room : 0)), reading('In memory', gigabytes(status.state?.bytes ?? 0)), reading('Prompt tokens reused', percent(cache.prompt_tokens > 0 ? cache.reused_tokens / cache.prompt_tokens : null))),
+    );
+    for (const paint of paints) paint();
+  }
+
+  async function followLive() {
+    try {
+      const response = await fetch('status', {headers: authorization()});
+      askForKeyIfUnauthorized(response);
+      if (!response.ok) throw new Error('The engine does not answer.');
+      showLive(await response.json());
+      $('#live-state').textContent = 'One reading a second';
+    } catch (error) {
+      $('#live-state').textContent = error.message;
+    }
+    if (live.open) liveTimer = setTimeout(followLive, 1000);
+  }
+  $('#live-open').addEventListener('click', () => {
+    live.showModal();
+    clearTimeout(liveTimer);
+    followLive();
+  });
+  $('#live-close').addEventListener('click', () => live.close());
+  live.addEventListener('close', () => clearTimeout(liveTimer));
+  live.addEventListener('click', event => { if (event.target === live) live.close(); });
 
   // Only a server started with --api-key answers 401; the key's field shows then and stays.
   function askForKeyIfUnauthorized(response) {

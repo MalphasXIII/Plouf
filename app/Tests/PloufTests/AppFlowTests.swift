@@ -48,8 +48,8 @@ final class AppFlowTests {
         state = AppState.forTests(in: folder, runtime: runtime, defaults: AppFlow.defaults)
         model = Self.models![0]
         await state.launch()
-        // The window opens on the Server, and nothing starts until the user starts it.
-        #expect(state.section == .server)
+        // The window opens on the models, and nothing starts until the user starts it.
+        #expect(state.section == .models)
         #expect(!state.server.running)
     }
 
@@ -69,7 +69,7 @@ final class AppFlowTests {
         print("Suggested for \(Catalog.memory) GB: \(suggestions.map(\.id))")
         #expect(!suggestions.isEmpty)
         await Snapshot.save("server", MainView().environment(state))
-        await Snapshot.save("server-advanced", size: CGSize(width: 1120, height: 1100), ServerView(advanced: true).environment(state))
+        await Snapshot.save("server-advanced", size: CGSize(width: 1120, height: 1100), ServerView(page: .server, advanced: true).environment(state).ploufLook())
         state.section = .chat
         await Snapshot.save("chat-stopped", MainView().environment(state))
         // A Mac with no model yet: a runtime whose models folder is empty.

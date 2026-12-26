@@ -55,6 +55,14 @@ struct PloufCommands: Commands {
             }
             .keyboardShortcut("n")
             .disabled(!state.available)
+            Divider()
+            Button("Add Local Model…") { inWindow { state.section = .models; state.chooseLocalModel() } }
+                .disabled(!state.available || !state.ready)
+            Divider()
+            Button("Open Saved Live…") { inWindow { state.section = .live; state.live.openFile() } }
+                .disabled(!state.available)
+            Button("Save Live to Open Again…") { state.live.save(.json) }.disabled(state.live.samples.isEmpty)
+            Button("Save Live as Table…") { state.live.save(.commaSeparatedText) }.disabled(state.live.samples.isEmpty)
         }
         // The toolbar holds the switch to the Chat and the Server's button; it is not to be
         // hidden. The sidebar is.
@@ -63,7 +71,12 @@ struct PloufCommands: Commands {
                 if shows { state.toggleSidebar() } else { inWindow { state.showsSidebar = true } }
             }
             .keyboardShortcut("b")
-            .disabled(!state.available || state.section == .server)
+            .disabled(!state.available || state.section != .chat)
+            Button(state.showsPeek ? "Hide Live Beside Chat" : "Show Live Beside Chat") {
+                inWindow { state.section = .chat; state.showsPeek.toggle() }
+            }
+            .keyboardShortcut("l", modifiers: [.command, .option])
+            .disabled(!state.available)
             Button(shows && state.showsDrawer ? "Hide Terminal and Logs" : "Show Terminal and Logs") {
                 if shows { state.toggleDrawer() } else { inWindow { state.showDrawer(state.drawer.part) } }
             }
@@ -78,12 +91,11 @@ struct PloufCommands: Commands {
             .keyboardShortcut("t", modifiers: [.command, .shift])
             .disabled(!state.available)
             Divider()
-            Button("Server") { inWindow { state.section = .server } }
-                .keyboardShortcut("1")
-                .disabled(!state.available)
-            Button("Chat") { inWindow { state.section = .chat } }
-                .keyboardShortcut("2")
-                .disabled(!state.available)
+            ForEach(AppState.Section.allCases, id: \.self) { section in
+                Button(section.title) { inWindow { state.section = section } }
+                    .keyboardShortcut(section.key)
+                    .disabled(!state.available)
+            }
         }
         CommandGroup(replacing: .help) {
             Button("Show Server Log") { Self.open(state.server.log) }
@@ -173,6 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         termination?.resume()
         updates.start()
+        state.applyLook()
+        if Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil { state.checkForPlouf = { [updates] in updates.check() } }
         Task { await state.launch() }
     }
 

@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The main window: the Chat, as the switch at the toolbar's start picks, or the Server, which the
-/// button at its end opens and the window opens on, as the app starts models.
+/// The main window: the Chat or Live, as the switch at the toolbar's start picks, or the models, the
+/// server or the settings, by the button at its end and the line at its foot. It opens on the
+/// models, as the app starts them.
 struct MainView: View {
     @Environment(AppState.self) private var state
 
@@ -9,13 +10,18 @@ struct MainView: View {
         // The window works out its least size from its content: the frame's minimum alone, without
         // laying either screen out for it on every change.
         Offered {
-            WithDrawer {
-                // A change of what the server is at changes both screens as one: what comes and
-                // goes with it fades, what is beside it moves along, in the Server's rows and bar
-                // and the composer's controls alike. The toolbar and the drawer stay as they are.
-                content.animation(Motion.settle, value: state.server.stage)
+            VStack(spacing: 0) {
+                WithDrawer {
+                    // A change of what the server is at changes the screens as one: what comes and
+                    // goes with it fades, what is beside it moves along, in the Server's rows and bar
+                    // and the composer's controls alike. The toolbar and the drawer stay as they are.
+                    content.animation(Motion.settle, value: state.server.stage)
+                }
+                if state.available { StatusLine() }
             }
         }
+            .ploufLook()
+            .background(Theme.ground)
             .frame(minWidth: 800, minHeight: 560)
             .navigationTitle("Plouf")
             .toolbar(removing: .title)
@@ -70,8 +76,11 @@ struct MainView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             switch state.section {
-            case .server: ServerView()
             case .chat: ChatScreen()
+            case .live: LiveView()
+            case .models: ServerView(page: .models)
+            case .server: ServerView(page: .server)
+            case .settings: ServerView(page: .settings)
             }
         }
     }
@@ -114,14 +123,15 @@ struct Offered: Layout {
                            subviews: Subviews, cache: inout ()) -> CGFloat? { nil }
 }
 
-/// The switch of the window's parts but the Server, which the button at the toolbar's end opens:
-/// the Chat, not picked while the Server shows.
+/// The switch of the window's parts one comes back to: the Chat and Live. The button at the
+/// toolbar's end opens the model's, and the line at the window's foot every one.
 struct SectionSwitch: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
         Segments(selected: state.section, height: 28, pick: { state.section = $0 }, segments: [
-            .init(title: "Chat", value: .chat, help: "Chat with the model that runs (⌘2)"),
+            .init(title: "Chat", value: .chat, help: "Chat with the model that runs (⌘1)"),
+            .init(title: "Live", value: .live, help: "What the engine and this Mac do (⌘2)"),
         ])
     }
 }
@@ -270,7 +280,7 @@ struct SidebarButton: View {
         .buttonStyle(HoverStyle(padding: EdgeInsets(), shape: AnyShape(.circle)))
         .accessibilityLabel(state.showsSidebar ? "Hide Sidebar" : "Show Sidebar")
         .help(state.showsSidebar ? "Hide Sidebar (⌘B)" : "Show Sidebar (⌘B)")
-        .disabled(state.section == .server)
+        .disabled(state.section != .chat)
     }
 }
 
@@ -307,8 +317,8 @@ struct ServerButton: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let selected = state.section == .server
-        Button { state.section = .server } label: {
+        let selected = state.section == state.serverSection
+        Button { state.section = state.serverSection } label: {
             HStack(spacing: 7) {
                 indicator
                     .frame(width: 12, height: 12)
@@ -332,7 +342,7 @@ struct ServerButton: View {
         }
         .buttonStyle(HoverStyle(padding: EdgeInsets(), shape: AnyShape(.capsule)))
         .animation(Motion.settle, value: selected)
-        .help("\(state.downloadStatus ?? state.status) (⌘1)")
+        .help("\(state.downloadStatus ?? state.status) (⌘\(state.serverSection.digit))")
         .accessibilityLabel("Server")
         .accessibilityValue(state.downloadStatus ?? state.status)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -357,6 +367,73 @@ struct ServerButton: View {
     }
 }
 
+extension AppState.Section {
+    var title: String {
+        switch self {
+        case .chat: "Chat"
+        case .live: "Live"
+        case .models: "Models"
+        case .server: "Server"
+        case .settings: "Settings"
+        }
+    }
+
+    /// Its place in the line at the window's foot, and with ⌘ its shortcut.
+    var digit: Int { Self.allCases.firstIndex(of: self)! + 1 }
+    var key: KeyEquivalent { KeyEquivalent(Character(String(digit))) }
+}
+
+extension AppState {
+    /// Where the toolbar's button leads: to the models to start one, or to the server that runs.
+    var serverSection: Section { server.running ? .server : .models }
+}
+
+/// The line at the window's foot, as btop and terminal editors keep one: every part of the window by
+/// its digit, then what the model that runs does. Its figures are those the app asks for anyway.
+struct StatusLine: View {
+    static let height: CGFloat = 26
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let server = state.server
+        HStack(spacing: 2) {
+            ForEach(AppState.Section.allCases, id: \.self) { section in
+                let picked = state.section == section
+                Button { state.section = section } label: {
+                    HStack(spacing: 4) {
+                        Text("\(section.digit)").foregroundStyle(Theme.gold)
+                        Text(section.title.lowercased()).foregroundStyle(picked ? .primary : .secondary)
+                            .fontWeight(picked ? .semibold : .regular)
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: 20)
+                    .background(picked ? Theme.empty : .clear, in: .rect(cornerRadius: 4))
+                }
+                .buttonStyle(HoverStyle(padding: EdgeInsets(), shape: AnyShape(.rect(cornerRadius: 4))))
+                .help("\(section.title) (⌘\(section.digit))")
+                .accessibilityLabel("Show \(section.title)")
+                .accessibilityAddTraits(picked ? .isSelected : [])
+            }
+            Spacer(minLength: 12)
+            if server.phase == .ready {
+                HStack(spacing: 12) {
+                    if let speed = server.activity.generation { Text("\(Format.whole(speed)) tok/s").foregroundStyle(Theme.gold).help("Average since the model started") }
+                    if let memory = server.activity.memory { Text(Format.memory(memory)).help("What the engine holds in memory") }
+                    Text(verbatim: ":\(server.settings.port)").help("The port the server answers on")
+                }
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            }
+        }
+        .font(.subheadline)
+        .lineLimit(1)
+        .padding(.horizontal, 8)
+        .frame(height: Self.height)
+        .background(Theme.ground)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+    }
+}
+
 extension Capsule {
     /// The well the switch's segments and the Server's button sit in.
     static func track(_ scheme: ColorScheme) -> some View {
@@ -366,8 +443,8 @@ extension Capsule {
     /// The pill under what is picked.
     static func pill(_ scheme: ColorScheme) -> some View {
         Capsule()
-            .fill(scheme == .dark ? AnyShapeStyle(.white.opacity(0.16)) : AnyShapeStyle(.white))
-            .shadow(color: .black.opacity(0.12), radius: 1.5, y: 0.5)
+            .fill(scheme == .dark ? Color.white.opacity(0.16) : .white)
+            .overlay { Capsule().strokeBorder(Theme.line) }
     }
 }
 

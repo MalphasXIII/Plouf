@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The menu bar item's panel, in Plouf's own style: what runs, with its totals while it serves,
-/// any download, then the window's two parts, the models on this Mac to run, stopping the model,
+/// any download, then the window's models, figures and chat, the models on this Mac to run, stopping the model,
 /// its coding agents, and quitting.
 struct MenuBarPanel: View {
     @Environment(AppState.self) private var state
@@ -41,7 +41,8 @@ struct MenuBarPanel: View {
                 Text(download).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.bottom, 6)
             }
             Divider().padding(.horizontal, 8).padding(.vertical, 4)
-            PanelRow(title: "Open Server") { show(.server) }
+            PanelRow(title: "Open Models") { show(.models) }
+            PanelRow(title: "Open Live") { show(.live) }
             PanelRow(title: "Open Chat") { show(.chat) }
             Divider().padding(.horizontal, 8).padding(.vertical, 4)
             if !state.installed.isEmpty {
@@ -87,9 +88,9 @@ struct MenuBarPanel: View {
                     PanelRow(title: "Choose Folder…", shortcut: state.agentFolder?.lastPathComponent, indent: true) {
                         state.chooseAgentFolder()
                     }
-                    CopyButton(copy: state.copyAPIAddress) { PanelLabel(title: "Copy API Address", indent: true, check: $0) }
-                        .buttonStyle(.hoverFlush)
                 }
+                CopyButton(copy: state.copyAPIAddress) { PanelLabel(title: "Copy API Address", check: $0) }
+                    .buttonStyle(.hoverFlush)
             }
             if server.running || !state.installed.isEmpty {
                 Divider().padding(.horizontal, 8).padding(.vertical, 4)
@@ -98,6 +99,7 @@ struct MenuBarPanel: View {
         }
         .padding(6)
         .frame(width: 300)
+        .ploufLook()
         .onAppear { state.panelShows = true }
         .onDisappear { state.panelShows = false }
     }

@@ -838,9 +838,9 @@ extension DrawerTests {
         }
         let scale = CGFloat(try rows().count) / window.frame.height
         let opening = try frames { state.toggleDrawer() }
-        // Opened: the drawer's edge, 280 points up from the window's bottom; the band from the bar's
+        // Opened: the drawer's edge, 280 points up from the status line at the window's bottom; the band from the bar's
         // last 60 points to the drawer's tabs and the divider under them.
-        let edge = Int((window.frame.height - min(state.drawerHeight, 280)) * scale)
+        let edge = Int((window.frame.height - StatusLine.height - min(state.drawerHeight, 280)) * scale)
         let band = Array(opening.after[(edge - Int(60 * scale))..<(edge + Int(38 * scale))])
         /// How much of the band `frame` shows whole, moved down as far as it shows most of it.
         func shown(in frame: [Int]) -> Double {

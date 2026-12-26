@@ -4,28 +4,32 @@ import UniformTypeIdentifiers
 /// The width of the Server screen's column.
 private let column: CGFloat = 640
 
-/// The Server screen, where the window opens: the models on this Mac to pick from, how they
-/// start, the suggested ones this Mac can run to download, and, under them all, what runs with
-/// Start, Stop and Switch. Models start and change here, from the menu bar's panel
+/// Three pages of one kind: the models on this Mac to pick from, with the suggested ones this Mac
+/// can run to download; the server that runs, its figures, requests and address, how models start and
+/// the engine's options; and the app's own settings. Under the first two, what runs with Start, Stop and Switch. Models start and change here, from the menu bar's panel
 /// (`MenuBarPanel`) and from the composer (`EngineSlot`), with the same launch options and by the
 /// same rule (`AppState.canStart`).
 struct ServerView: View {
+    enum Page { case models, server, settings }
     @Environment(AppState.self) private var state
+    var page = Page.models
     @State private var download: DownloadTarget?
     /// For pictures of the screen: the launch options' Advanced group and the request log open.
     var advanced = false
 
     var body: some View {
         GroupedPage(column: column) {
-            ServerSections(advanced: advanced, download: $download)
+            ServerSections(page: page, advanced: advanced, download: $download)
         }
+        // Each page is a scroll view of its own, at its top as it opens.
+        .id(page)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !state.installed.isEmpty || state.server.running {
+            if page != .settings, !state.installed.isEmpty || state.server.running {
                 VStack(spacing: 0) {
                     Divider()
                     ControlBar()
                 }
-                .background(.bar)
+                .background(Theme.ground)
             }
         }
         .onAppear { state.refresh() }
@@ -39,6 +43,7 @@ struct ServerView: View {
 /// (`MainView`).
 private struct ServerSections: View {
     @Environment(AppState.self) private var state
+    let page: ServerView.Page
     let advanced: Bool
     @Binding var download: DownloadTarget?
 
@@ -52,13 +57,15 @@ private struct ServerSections: View {
         let failed = if case .failed = state.server.phase { true } else { false }
         let warming = state.server.phase == .starting && state.server.step == .warming
         Group {
-            if state.server.phase == .ready {
-                ActivitySection(advanced: advanced)
+            if page == .server {
+                if state.server.phase == .ready { ActivitySection(advanced: advanced) }
+                AddressSection()
+                if state.optionsChanged { PendingSection() }
             }
             // A model its check for updates is giving its tower or draft says so in the download's row.
             let awaitingVision = state.awaitingVision.filter { $0.id != state.installer.model }
             let awaitingDraft = state.awaitingDraft.filter { $0.id != state.installer.model }
-            if first || failed || warming || state.installer.failure != nil || state.installer.finished != nil
+            if page != .settings, first || failed || warming || state.installer.failure != nil || state.installer.finished != nil
                 || state.installer.running || state.keyProblem != nil || !awaitingVision.isEmpty || !awaitingDraft.isEmpty {
                 GroupedSection {
                     if let problem = state.keyProblem {
@@ -120,7 +127,12 @@ private struct ServerSections: View {
                     if first && state.findingCachedModels { findingModels }
                 }
             }
-            if !first {
+            if page == .settings { AppSettings() }
+            if page == .server {
+                LaunchOptions(advanced: advanced, expanded: advanced ? Set(LaunchOption.Section.allCases) : [])
+                EngineOptionsSection()
+            }
+            if page == .models, !first {
                 GroupedSection {
                     ForEach(state.installed) { model in
                         ModelRow(model: model) { download = .component($0, model: model.id) }
@@ -130,9 +142,8 @@ private struct ServerSections: View {
                 } footer: {
                     otherModels
                 }
-                LaunchOptions(advanced: advanced, expanded: advanced ? Set(LaunchOption.Section.allCases) : [])
             }
-            GroupedSection {
+            if page == .models { GroupedSection {
                 ForEach(available, id: \.id) { variant in
                     SuggestedRow(variant: variant, recommended: variant == suggestions.first,
                                  lead: first && !state.installer.running && !state.findingCachedModels && variant == suggestions.first)
@@ -144,7 +155,7 @@ private struct ServerSections: View {
                     Text("The models Plouf suggests need at least \(minimum) GB of memory, and this Mac has \(Catalog.memory) GB. A smaller model may still run here: download one by its Hugging Face ID, or add model files from this Mac.")
                 }
                 if first { otherModels }
-            }
+            } }
         }
         .transition(Motion.comingAndGoing)
         .animation(Motion.settle, value: Layout(installed: state.installed.map(\.id), downloading: state.installer.running,
@@ -179,24 +190,12 @@ private struct ServerSections: View {
                 download = .model
             }
                 .disabled(state.installer.running || !state.ready)
-            Button("Add Local Model…", action: addLocal)
+            Button("Add Local Model…", action: state.chooseLocalModel)
                 .disabled(!state.ready)
         }
         .buttonStyle(.hover)
         .foregroundStyle(.tint)
         .padding(.leading, -6)
-    }
-
-    /// Asks for model files on this Mac: a GGUF file, or the folder of an MLX or GGUF model.
-    private func addLocal() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = true
-        panel.allowedContentTypes = [.folder] + (UTType(filenameExtension: "gguf").map { [$0] } ?? [])
-        panel.prompt = "Add"
-        panel.message = "Choose a GGUF file, or the folder of an MLX or GGUF model."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        state.addLocal(url)
     }
 
     /// While the first run looks for the models other tools left on this Mac, before it lists what
@@ -293,9 +292,9 @@ private struct ControlBar: View {
         switch server.phase {
         case .stopped, .failed:
             Button { if let model = state.selection { state.start(model) } } label: {
-                Text(failedPicked ? "Try Again" : "Start").frame(maxWidth: 240)
+                Text(failedPicked ? "Try Again" : "Start \(state.selection.map(state.displayName(of:)) ?? "")").frame(maxWidth: 240)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.gold)
             .disabled(!(state.selection.map(state.canStart) ?? false))
         case .starting:
             LateButton(title: "Cancel") { state.stop() }
@@ -307,17 +306,17 @@ private struct ControlBar: View {
                 Button { state.start(selection) } label: {
                     Text("Switch to \(state.displayName(of: selection))").frame(maxWidth: 240)
                 }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.gold)
                     .disabled(!state.canStart(selection))
             } else {
                 AgentsPopup()
                 Button("Stop") { state.stop() }
                 if state.optionsChanged, let model = server.model {
                     Button("Restart to Apply") { state.start(model) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.gold)
                         .disabled(!state.canStart(model))
                 } else {
-                    Button("Open Chat") { state.section = .chat }.buttonStyle(.borderedProminent)
+                    Button("Open Chat") { state.section = .chat }.buttonStyle(.gold)
                 }
             }
         }
@@ -354,6 +353,129 @@ private struct ActivitySection: View {
         } header: {
             SectionTitle(text: "Activity")
         }
+    }
+}
+
+/// Where programs reach the server that runs, and the agents to open on it.
+private struct AddressSection: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let server = state.server
+        GroupedSection {
+            LabeledContent("Status") { Text(state.serverStatus.phrase).foregroundStyle(.secondary) }
+            if server.phase == .ready {
+                LabeledContent("Address for programs") {
+                    HStack(spacing: 4) {
+                        Text(state.apiAddress).textSelection(.enabled).foregroundStyle(.secondary)
+                        CopyButton(copy: state.copyAPIAddress).buttonStyle(.hover).help("Copy API Address").accessibilityLabel("Copy API Address")
+                    }
+                }
+                LabeledContent("Requests at once") { Text(server.settings["--max-concurrent-requests"] ?? "4").foregroundStyle(.secondary) }
+                LabeledContent("Coding agents") { AgentsPopup() }
+            }
+            LabeledContent("Log") { Button("Show Log") { state.showLog(.server) } }
+        } header: {
+            SectionTitle(text: "Server")
+        }
+    }
+}
+
+/// The launch options changed since the model started, as it runs with them and as it will.
+private struct PendingSection: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let now = state.server.settings.values, next = state.options.values
+        let changed = LaunchOption.all.filter { now[$0.flag] != next[$0.flag] }
+        GroupedSection {
+            if changed.isEmpty { Text("The model’s files or key changed.").foregroundStyle(.secondary) }
+            ForEach(changed, id: \.flag) { option in
+                LabeledContent(option.title) {
+                    Text("\(value(now[option.flag])) → \(value(next[option.flag]))").fontDesign(.monospaced).foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            SectionTitle(text: "Waiting for a Restart")
+        } footer: {
+            Text("The model runs with the values on the left. Restart to Apply starts it with those on the right.")
+        }
+    }
+
+    private func value(_ value: String?) -> String { value.map { $0 == "true" ? "on" : $0 } ?? "default" }
+}
+
+/// The app's own settings: its look, its keys, the programs it opens on the model, its updates.
+private struct AppSettings: View {
+    @Environment(AppState.self) private var state
+    @AppStorage(Preference.compact) private var compact = false
+    static let shortcuts = AppState.Section.allCases.map { ("Show \($0.title)", "⌘\($0.digit)") } + [
+        ("New Chat", "⌘N"), ("Show or hide the sidebar", "⌘B"), ("Show or hide the terminal and logs", "⌘J"),
+        ("New terminal", "⇧⌘T"), ("Live beside the chat", "⌥⌘L"), ("Live: hold or follow", "Space"),
+        ("Live: cycle before, after", "← →"), ("Live: open the cycle", "Return"), ("Live: back to now", "Esc"),
+    ]
+
+    var body: some View {
+        GroupedSection {
+            LabeledContent("Look") {
+                Segments(selected: state.look, pick: { state.look = $0 }, segments: AppState.Look.allCases.map { .init(title: $0.rawValue, value: $0) })
+            }
+            LabeledContent("Live’s panels") {
+                Segments(selected: compact, pick: { compact = $0 }, segments: [.init(title: "Comfortable", value: false), .init(title: "Compact", value: true)])
+            }
+        } header: {
+            SectionTitle(text: "Appearance")
+        }
+        GroupedSection {
+            LabeledContent("Folder agents open in") {
+                HStack(spacing: 8) {
+                    Text(state.agentFolder?.lastPathComponent ?? "None yet").foregroundStyle(.secondary)
+                    Button("Choose…") { state.chooseAgentFolder() }
+                }
+            }
+            ForEach(Agent.allCases) { agent in
+                LabeledContent(agent.title) { Button("Open") { state.open(agent) }.disabled(state.server.phase != .ready) }
+            }
+            LabeledContent("Address for programs") {
+                HStack(spacing: 4) {
+                    Text(state.apiAddress).fontDesign(.monospaced).textSelection(.enabled).foregroundStyle(.secondary)
+                    CopyButton(copy: state.copyAPIAddress).buttonStyle(.hover).help("Copy API Address").accessibilityLabel("Copy API Address")
+                }
+            }
+        } header: {
+            SectionTitle(text: "Integrations")
+        } footer: {
+            Text("An agent opens in the drawer’s terminal, connected to the model that runs. Any program that speaks to OpenAI’s or Anthropic’s API can use the address.")
+        }
+        GroupedSection {
+            ForEach(Self.shortcuts, id: \.0) { shortcut in
+                LabeledContent(shortcut.0) { Text(shortcut.1).fontDesign(.monospaced).foregroundStyle(.secondary) }
+            }
+        } header: {
+            SectionTitle(text: "Shortcuts")
+        }
+        GroupedSection {
+            LabeledContent("Plouf \(AppState.version)") {
+                if let check = state.checkForPlouf { Button("Check for Updates…", action: check) }
+                else { Text("Built on this Mac: it doesn’t update itself").foregroundStyle(.secondary) }
+            }
+        } header: {
+            SectionTitle(text: "Updates")
+        }
+    }
+}
+
+extension AppState {
+    /// Asks for model files on this Mac: a GGUF file, or the folder of an MLX or GGUF model.
+    func chooseLocalModel() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowedContentTypes = [.folder] + (UTType(filenameExtension: "gguf").map { [$0] } ?? [])
+        panel.prompt = "Add"
+        panel.message = "Choose a GGUF file, or the folder of an MLX or GGUF model."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        addLocal(url)
     }
 }
 
