@@ -61,6 +61,18 @@ import Testing
         #expect(live.latest?.writing == nil)
     }
 
+    /// The vision shows as it is in memory, not as the engine planned it, and its coming and going are told.
+    @Test func theVisionIsInMemoryOnlyForImages() throws {
+        let live = LiveStore(), start = Date(timeIntervalSince1970: 1_000_000), size = 901_939_200.0
+        for (second, held, loads) in [(0, 0.0, 0.0), (1, size, 1), (2, size, 1), (3, 0, 1)] {
+            var status = try Self.status(tokens: Double(second) * 100, ms: Double(second) * 1000)
+            status.images = .init(encodes: loads, weights_bytes: held, weights_loads: loads, last_weights_load_ms: 300)
+            live.take(status, machine: Machine(), at: start + Double(second))
+            #expect(MemoryPanel.parts(status, machine: nil).contains { $0.name == "Vision" } == (held > 0))
+        }
+        #expect(live.events.filter { [.visionIn, .visionOut].contains($0.kind) }.map(\.at) == [start + 1, start + 3])
+    }
+
     @Test func squaresShareTheWhole() {
         #expect(SquareMap.owners([50, 25], total: 100, cells: 8) == [0, 0, 0, 0, 1, 1, nil, nil])
         // One too small for a square still shows one, and too much never overflows.
@@ -121,6 +133,8 @@ import Testing
         #expect(!few.isEmpty && few.allSatisfy { $0.kept == 1 && $0.accepted == 0 })
         live.pick(few[3])
         #expect(live.pickedCycle == few[3] && live.instant == few[3].ended)
+        // The figures beside it are of the second it was in, read after it.
+        #expect(live.shown.map { $0.at >= few[3].ended } == true)
         live.step(1)
         #expect(live.pickedCycle == few[4])
         live.step(-1); live.step(-1)

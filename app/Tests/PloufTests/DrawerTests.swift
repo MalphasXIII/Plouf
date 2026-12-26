@@ -846,7 +846,8 @@ extension DrawerTests {
         func shown(in frame: [Int]) -> Double {
             let start = edge - Int(60 * scale)
             return (0...Int(300 * scale)).map { offset in
-                let compared = band.indices.filter { start + offset + $0 < frame.count }
+                // What is past the status line's top is under it.
+                let compared = band.indices.filter { start + offset + $0 < frame.count - Int(StatusLine.height * scale) }
                 guard compared.count >= Int(20 * scale) else { return 0 }
                 return Double(compared.count { band[$0] == frame[start + offset + $0] }) / Double(compared.count)
             }.max() ?? 0

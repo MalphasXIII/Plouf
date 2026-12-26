@@ -170,11 +170,12 @@ extension MainViewTests {
             return Data(bytes: try #require(bitmap.bitmapData), count: bitmap.bytesPerRow * bitmap.pixelsHigh)
         }
         let closed = window.frame.height
-        /// Clicks the Model row, above its rows while they show, then Stop, Coding Agents and Quit,
+        /// Clicks the Model row, above its rows while they show, then Stop, Coding Agents, Copy API
+        /// Address and Quit,
         /// and gives the frames drawn after, and the one once the panel has stopped changing.
         func toggle() throws -> (before: Data, drawn: [Data], after: Data) {
             let before = try picture()
-            let row = NSPoint(x: 150, y: 106 + window.frame.height - closed)
+            let row = NSPoint(x: 150, y: 134 + window.frame.height - closed)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 window.sendEvent(try #require(NSEvent.mouseEvent(
                     with: type, location: row, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

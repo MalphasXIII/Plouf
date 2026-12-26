@@ -37,7 +37,7 @@ vient chaque mot et sa probabilité estimée, jamais lequel c'était.
 Le moteur garde 128 cycles. Entre deux lectures il en fait une quarantaine ; si l'app est ralentie, Live compte
 ceux qu'il a manqués : `not recorded`.
 
-Filtres : `Slow` (un quart de plus que le cycle médian), `No guess kept`, `Guesses left out`.
+Filtres : `Slow` (15 % de plus que le cycle médian), `No guess kept`, `Guesses left out`.
 
 | Touche | Effet |
 |---|---|
@@ -64,3 +64,15 @@ courant ne valent pas un banc d'essai : le texte seul fait varier la vitesse de 
 
 `Save as Table…` écrit un CSV. `Save to Open Here Again…` écrit un JSON (format `plouf-live`, version 1) que Live
 rouvre hors ligne. Les requêtes y portent un numéro ; aucun texte, clé ni chemin n'y figure.
+
+## Ce que Live coûte
+
+Mesuré sur un Mac mini M6 avec Qwen4-35B-A3B oQ3h : 64 réponses de 500 mots, Live affiché puis caché en alternance.
+
+| Réglage | Vitesse, affiché contre caché | CPU de l'application |
+|---|---:|---:|
+| statistiques détaillées actives | +0,2 % [−2,1 ; +2,3] | 3,8 % d'un cœur |
+| statistiques détaillées éteintes | −0,9 % [−3,0 ; +1,3] | 3,5 % d'un cœur |
+
+Aucun ralentissement ne se dégage, mais cette mesure ne distingue pas un écart de moins de 2 % environ. Caché, Live
+prend moins de 0,5 % d'un cœur.

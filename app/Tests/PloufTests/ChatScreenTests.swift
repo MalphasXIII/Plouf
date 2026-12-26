@@ -111,7 +111,7 @@ extension ChatScreenTests {
                 for y in Int(60 * scale)..<picture.pixelsHigh {
                     for x in Int(minX * scale)..<Int(maxX * scale) {
                         let (r, g, b) = color(x, y)
-                        if g - r > 0.3 && b > 0.4 { rows.append(y) }
+                        if r - b > 0.35 && g - b > 0.2 { rows.append(y) }
                     }
                 }
                 return rows.isEmpty ? nil : CGFloat(rows.reduce(0, +)) / CGFloat(rows.count) / scale

@@ -355,7 +355,7 @@ private final class ChipReport {
         (self.sample, self.delta, self.subgroup, self.name, self.unit) = (sample, delta, subgroup, name, unit)
         (self.whole, self.count, self.stateName, self.residency) = (whole, count, stateName, residency)
         (self.copy, self.merge, self.subscribe, self.group) = (copy, merge, subscribe, group)
-        guard let (subscription, channels) = Self.subscription(to: [("PMP", "DCS BW"), ("PMP", "Energy"), ("Energy Model", nil)],
+        guard let (subscription, channels) = Self.subscription(to: [("PMP", "DCS BW"), ("PMP", "Energy"), ("GPU Stats", "GPU Performance States"), ("Energy Model", nil)],
                                                                copy, merge, subscribe) else { return nil }
         (self.subscription, self.channels) = (subscription, channels)
     }
@@ -413,6 +413,11 @@ private final class ChipReport {
             let channel = item as CFDictionary
             guard let name = name(channel)?.takeUnretainedValue() as String? else { continue }
             switch subgroup(channel)?.takeUnretainedValue() as String? {
+            // How long the GPU was off, of the time it was in any state. The driver's own figure of its
+            // load stays at 0 on an M6.
+            case "GPU Performance States" where name == "GPUPH":
+                let times = (0..<count(channel)).map { max(0, residency(channel, $0)) }, total = times.reduce(0, +)
+                if total > 0 { machine.gpuLoad = 1 - Double(times[0]) / Double(total) }
             case "DCS BW": traffic[name] = average(channel, unit: "GB/s")
             case "Energy" where name.hasPrefix("EACC") || name.hasPrefix("PACC"):
                 if let watts = average(channel, unit: "W") { cores = (cores ?? 0) + watts.0 }

@@ -1,0 +1,143 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import Plouf
+
+/// The app with a packaged runtime and a model of this Mac, run by hand: `PLOUF_REAL_RUNTIME` names
+/// the runtime's folder, `PLOUF_REAL_MODEL` the model's. What it needs is on no other Mac.
+@MainActor @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["PLOUF_REAL_MODEL"] != nil))
+struct RealRunTests {
+    nonisolated private static let environment = ProcessInfo.processInfo.environment
+
+    private static func started() async throws -> (AppState, URL) {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "plouf-real-\(UUID().uuidString)")
+        let model = environment["PLOUF_REAL_MODEL"] ?? "", defaults = UserDefaults.kept(in: folder)
+        defaults.set([model], forKey: Preference.localModels)
+        defaults.set(model, forKey: Preference.model)
+        let state = AppState.forTests(in: folder, runtime: Runtime(root: URL(filePath: environment["PLOUF_REAL_RUNTIME"] ?? "")), defaults: defaults)
+        await state.launch()
+        state.options["--max-concurrent-requests"] = "1"
+        state.options["--max-memory"] = "24G"
+        state.start(model)
+        try await waitFor(state.server.phase != .starting, "the start", seconds: 180)
+        try #require(state.server.phase == .ready, "\(state.server.phase)")
+        try await use(state, stats: "1")
+        return (state, folder)
+    }
+
+    /// The engine with its detailed statistics on or off, started again where that changes them.
+    private static func use(_ state: AppState, stats: String) async throws {
+        let settings = state.server.settings
+        await state.engine.load(settings)
+        guard state.engine.options.first(where: { $0.name == "stats" })?.value != stats else { return }
+        await state.engine.set("stats", to: stats, settings)
+        try await Task.sleep(for: .seconds(3))
+        for _ in 0..<120 {
+            if let data = try? await URLSession.shared.data(for: settings.request("status")).0,
+               (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["ready"] as? Bool == true { return }
+            try await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    /// Asks for `tokens` words, always the same, and gives how fast the engine wrote them.
+    private static func ask(_ state: AppState, _ text: String, tokens: Int) async throws -> Double {
+        func counts() async throws -> (tokens: Double, ms: Double) {
+            let data = try await URLSession.shared.data(for: state.server.settings.request("status")).0
+            let metrics = try JSONDecoder().decode(LiveStatus.self, from: data).metrics
+            return (metrics?.decode_output_tokens ?? 0, metrics?.decode_cycle_ms ?? 0)
+        }
+        let listed = try await URLSession.shared.data(for: state.server.settings.request("v1/models")).0
+        let models = (try JSONSerialization.jsonObject(with: listed) as? [String: Any])?["data"] as? [[String: Any]]
+        let model = try #require(models?.first?["id"] as? String), before = try await counts()
+        var request = state.server.settings.request("v1/chat/completions")
+        request.httpMethod = "POST"
+        request.timeoutInterval = 300
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "model": model, "max_tokens": tokens, "temperature": 0, "messages": [["role": "user", "content": text]],
+        ] as [String: Any])
+        let (answer, response) = try await URLSession.shared.data(for: request)
+        try #require((response as? HTTPURLResponse)?.statusCode == 200, "\(String(decoding: answer.prefix(300), as: UTF8.self))")
+        let after = try await counts()
+        return (after.tokens - before.tokens) / (after.ms - before.ms) * 1000
+    }
+
+    @Test func theScreensWithARealModel() async throws {
+        let (state, folder) = try await Self.started()
+        defer { state.quit(); try? FileManager.default.removeItem(at: folder) }
+        let kept = UserDefaults.standard.string(forKey: "liveTab")
+        defer { UserDefaults.standard.set(kept, forKey: "liveTab") }
+        UserDefaults.standard.set("Overview", forKey: "liveTab")
+        state.section = .live
+        state.live.reach = 60
+        let window = await Snapshot.window(MainView().environment(state), size: CGSize(width: 1400, height: 1000), appearance: .darkAqua)
+        defer { window.orderOut(nil) }
+        func save(_ name: String) async {
+            guard let directory = Snapshot.directory else { return }
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? await Snapshot.picture(of: window)?.representation(using: .png, properties: [:])?.write(to: directory.appending(path: "real-\(name).png"))
+        }
+        for text in ["Explain why the sky is blue, then why sunsets are red.", "Write a tale about a fox and a lighthouse."] {
+            _ = try await Self.ask(state, text, tokens: 700)
+            try await Task.sleep(for: .seconds(2))
+        }
+        let asked = Task { try await Self.ask(state, "Write a Python quicksort with tests.", tokens: 700) }
+        try await Task.sleep(for: .seconds(4))
+        #expect(!state.live.cycles.isEmpty && state.live.shown?.writing != nil)
+        #expect((state.live.shown?.machine.gpuLoad ?? 0) > 0.5, "the GPU's load as it writes: \(state.live.shown?.machine.gpuLoad ?? -1)")
+        await save("live")
+        _ = try await asked.value
+        state.live.filter = .slow
+        let slow = try #require(state.live.visibleCycles.filter { !$0.tree.isEmpty }.max { $0.wall < $1.wall })
+        state.live.pick(slow)
+        #expect(slow.verified != nil)
+        for tab in ["Cycles", "Requests", "Memory and caches"] {
+            UserDefaults.standard.set(tab, forKey: "liveTab")
+            try await Task.sleep(for: .seconds(1))
+            await save("live-\(tab.prefix(6).lowercased())")
+        }
+        state.live.goLive()
+        state.showsPeek = true
+        state.section = .chat
+        state.draft.text = "Explain in a few lines, with a small table, how a refracting telescope differs from a reflecting one."
+        state.sendDraft()
+        try await Task.sleep(for: .seconds(9))
+        await save("chat")
+        window.appearance = NSAppearance(named: .aqua)
+        for section in [AppState.Section.models, .server, .settings, .chat] {
+            state.section = section
+            try await Task.sleep(for: .seconds(1.5))
+            await save("\(section.rawValue)-light")
+        }
+    }
+
+    /// What Live costs the engine: the same words asked with its window shown and without, in turn.
+    @Test(.enabled(if: environment["PLOUF_REAL_COST"] != nil)) func whatLiveCosts() async throws {
+        let (state, folder) = try await Self.started()
+        defer { state.quit(); try? FileManager.default.removeItem(at: folder) }
+        let text = "Tell the life of a star, from the cloud it is born in to its end."
+        for stats in ["1", "0", "0", "1"] {
+            try await Self.use(state, stats: stats)
+            _ = try await Self.ask(state, text, tokens: 500)
+            for pair in 0..<8 {
+                for shown in pair % 2 == 0 ? [true, false] : [false, true] {
+                    var window: NSWindow?
+                    if shown {
+                        state.section = .live
+                        window = await Snapshot.window(MainView().environment(state), size: CGSize(width: 1400, height: 900), appearance: .darkAqua)
+                        window?.setFrameOrigin(NSScreen.main?.visibleFrame.origin ?? .zero)
+                    }
+                    try await Task.sleep(for: .seconds(1))
+                    var used = rusage(), end = rusage()
+                    getrusage(RUSAGE_SELF, &used)
+                    let start = Date.now, speed = try await Self.ask(state, text, tokens: 500)
+                    getrusage(RUSAGE_SELF, &end)
+                    func seconds(_ time: timeval) -> Double { Double(time.tv_sec) + Double(time.tv_usec) / 1e6 }
+                    let cpu = seconds(end.ru_utime) + seconds(end.ru_stime) - seconds(used.ru_utime) - seconds(used.ru_stime)
+                    print("COST,\(stats),\(pair),\(shown ? 1 : 0),\(speed),\(cpu / Date.now.timeIntervalSince(start))")
+                    window?.orderOut(nil)
+                }
+            }
+        }
+    }
+}

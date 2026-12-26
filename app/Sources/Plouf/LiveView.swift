@@ -165,7 +165,8 @@ private struct LiveBanner: View {
     let live: LiveStore
 
     var body: some View {
-        let sample = live.shown, setup = sample?.setup ?? LiveSetup()
+        // A cycle may be of before the first reading: the engine is the one read since.
+        let sample = live.shown, setup = (sample ?? live.samples.first)?.setup ?? LiveSetup()
         let requests = sample?.status?.active_requests ?? []
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
@@ -218,7 +219,8 @@ private struct LiveBanner: View {
     }
 
     private func phase(_ sample: LiveStore.Sample?) -> String {
-        guard let status = sample?.status else { return "No answer" }
+        guard let sample else { return "" }
+        guard let status = sample.status else { return "No answer" }
         if status.weights?.released == true { return "Asleep" }
         let phases = (status.active_requests ?? []).compactMap(\.phase)
         return phases.contains("decode") ? "Writing" : phases.contains("prefill") ? "Reading a prompt" : phases.isEmpty ? "Idle" : "Waiting"
@@ -312,7 +314,7 @@ private struct EventLine: View {
     var body: some View {
         let events = live.events, start = live.start, end = live.end
         // The phase that was on as the interval starts goes on into it.
-        let phases = events.filter { ![.session, .back].contains($0.kind) && $0.at <= end }
+        let phases = events.filter { ![.session, .back, .visionIn, .visionOut].contains($0.kind) && $0.at <= end }
         let first = phases.lastIndex { $0.at <= start } ?? 0
         let shown = phases.isEmpty ? [] : Array(phases[first...])
         VStack(alignment: .leading, spacing: 3) {
@@ -423,8 +425,8 @@ private struct SpeedPanel: View {
             }
             EventLine(live: live)
             HStack(spacing: 20) {
-                Reading(name: "First token, median", value: LiveFormat.ms(metrics?.ttft_ms?.p50), help: "Since the engine started")
-                Reading(name: "Between tokens, median", value: LiveFormat.ms(metrics?.itl_ms?.p50), help: "Since the engine started")
+                Reading(name: "First token, median", value: LiveFormat.ms(metrics?.ttft_ms?.median), help: "Since the engine started")
+                Reading(name: "Between tokens, median", value: LiveFormat.ms(metrics?.itl_ms?.median), help: "Since the engine started")
             }
         }
     }
@@ -562,7 +564,7 @@ private struct CyclesTab: View {
             if live.lost > 0 {
                 Text("\(live.lost.formatted()) cycles came and went between two readings, and are not here.").font(.subheadline).foregroundStyle(.secondary)
             }
-            if live.filter == .slow { Text("Slow: a quarter longer than the middle cycle of the interval.").font(.subheadline).foregroundStyle(.secondary) }
+            if live.filter == .slow { Text("Slow: 15% longer than the middle cycle of the interval.").font(.subheadline).foregroundStyle(.secondary) }
         }
         if let cycle = live.pickedCycle {
             CycleSheet(live: live, cycle: cycle, wide: wide)
@@ -579,7 +581,7 @@ private struct CycleSheet: View {
     let wide: Bool
 
     var body: some View {
-        let sample = live.sample(at: cycle.ended)
+        let sample = live.reading(over: cycle.ended)
         let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
         layout {
             Panel(title: "Cycle #\(cycle.id.formatted())", detail: LiveFormat.time(cycle.ended)) {
@@ -645,9 +647,6 @@ private struct GuessTree: View {
                     }
                     .font(.callout).lineLimit(1)
                     .accessibilityElement(children: .combine)
-                }
-                if let least = state.engine.options.first(where: { $0.name == "prune" }), least.value != "0" {
-                    Text("Weak guesses are left out by the engine’s setting “\(least.label)”.").font(.subheadline).foregroundStyle(.secondary)
                 }
             }
         }
@@ -735,7 +734,7 @@ private struct RequestsPanel: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 14) {
                         Text("#\(span.last.id)").fontDesign(.monospaced)
-                        Text(span.on ? (span.last.phase ?? "").replacing("_", with: " ") : "ended").foregroundStyle(span.on ? Theme.gold : .secondary)
+                        Text(span.on ? Self.phase(span.last.phase) : "ended").foregroundStyle(span.on ? Theme.gold : .secondary)
                         Spacer(minLength: 8)
                         Text("\(LiveFormat.count(span.last.prompt_tokens)) read").help("The prompt's tokens")
                         Text("\(LiveFormat.count(span.last.generated_tokens)) written")
@@ -761,6 +760,17 @@ private struct RequestsPanel: View {
                 Reading(name: "Longest wait", value: LiveFormat.ms(waiting?.oldest_wait_ms))
                 Button("Show Log") { state.showLog(.server) }.buttonStyle(.hover).foregroundStyle(.tint)
             }
+        }
+    }
+
+    private static func phase(_ phase: String?) -> String {
+        switch phase {
+        case "decode", "waiting_mask": "writing"
+        case "prefill": "reading its prompt"
+        case "queued": "waiting its turn"
+        case "waiting_resources": "waiting for memory"
+        case "waiting_prefix": "waiting for the cache"
+        default: phase?.replacing("_", with: " ") ?? ""
         }
     }
 
@@ -832,7 +842,7 @@ struct LivePeek: View {
                     Text(LiveFormat.speed(now?.writing)).font(.system(size: 24, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.gold)
                     TimeGraph(live: live, height: 48, format: LiveFormat.speed, engine: true, value: \.writing)
                     Reading(name: "Smoothed 10 s", value: LiveFormat.speed(now?.writingSmooth))
-                    Reading(name: "First token", value: LiveFormat.ms(metrics?.ttft_ms?.p50), help: "Median since the engine started")
+                    Reading(name: "First token", value: LiveFormat.ms(metrics?.ttft_ms?.median), help: "Median since the engine started")
                 }
                 Panel(title: "Cycles") {
                     CycleGraph(live: live, cycles: Array(live.visibleCycles.suffix(60))).frame(height: 104)
@@ -879,7 +889,7 @@ private struct DraftPanel: View {
     }
 }
 
-private struct MemoryPanel: View {
+struct MemoryPanel: View {
     let live: LiveStore
 
     var body: some View {
@@ -897,6 +907,10 @@ private struct MemoryPanel: View {
                     help: "The rest of the engine's memory: its footprint less what it holds for the GPU")
             Reading(name: "GPU memory, all apps", value: machine?.gpuMemory.map(LiveFormat.memory) ?? LiveFormat.none)
             Reading(name: "Engine's limit", value: status?.memory_governor?.limit_bytes.map(LiveFormat.memory) ?? LiveFormat.none)
+            if let held = status?.images?.weights_bytes, let size = status?.memory_plan?.model?.memory?.vision_weights_bytes, size > 0 {
+                Reading(name: "Vision", value: held > 0 ? LiveFormat.memory(held) : "Not loaded",
+                        help: "What reads images, \(LiveFormat.memory(size)): it loads with an image and leaves a minute after the last")
+            }
             Reading(name: "Swap", value: machine?.memory.map { LiveFormat.memory($0.swap) } ?? LiveFormat.none)
         }
     }
@@ -912,7 +926,7 @@ private struct MemoryPanel: View {
             let named = [
                 SquarePart(name: "Model", value: plan?.target_weights_bytes ?? 0, color: Theme.fill, help: "The model's weights"),
                 SquarePart(name: "Guessers", value: plan?.draft_weights_bytes ?? 0, color: Theme.pale, help: "The weights of DFlash2, which guesses words ahead"),
-                SquarePart(name: "Vision", value: plan?.vision_weights_bytes ?? 0, color: Theme.pale.opacity(0.55), help: "What reads images"),
+                SquarePart(name: "Vision", value: status.images?.weights_bytes ?? plan?.vision_weights_bytes ?? 0, color: Theme.pale.opacity(0.55), help: "What reads images"),
                 SquarePart(name: "Work buffers", value: (plan?.shared_prefill_bytes ?? 0) + (plan?.shared_decode_bytes ?? 0), color: Theme.gray,
                            help: "The GPU's room to read prompts and write"),
                 SquarePart(name: "Context, cache", value: account(["kv", "states", "hot_kv", "kv_staging", "state_staging"]), color: .primary,

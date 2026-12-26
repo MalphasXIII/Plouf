@@ -6,7 +6,11 @@ import UniformTypeIdentifiers
 /// doesn't give is nil.
 struct LiveStatus: Codable, Sendable, Equatable {
     struct Metrics: Codable, Sendable, Equatable {
-        struct Spread: Codable, Sendable, Equatable { var p50: Double?, p95: Double? }
+        struct Spread: Codable, Sendable, Equatable {
+            var p50: Double?, p95: Double?
+            /// The middle one; the engine gives 0 where it has timed none.
+            var median: Double? { p50.flatMap { $0 > 0 ? $0 : nil } }
+        }
         var ttft_ms: Spread?, itl_ms: Spread?
         var prefill_input_tokens: Double?, prefill_wall_ms: Double?, prefill_tokens_per_second: Double?
         var decode_output_tokens: Double?, decode_cycle_ms: Double?, decode_tokens_per_second: Double?
@@ -48,6 +52,8 @@ struct LiveStatus: Codable, Sendable, Equatable {
     struct Instance: Codable, Sendable, Equatable { var id: String?, started_at: Double? }
     struct Admission: Codable, Sendable, Equatable { var waiting: Double?, oldest_wait_ms: Double? }
     struct Weights: Codable, Sendable, Equatable { var released: Bool? }
+    /// The vision, which an engine from 0.6.0 loads for an image and frees after; older ones don't tell.
+    struct Images: Codable, Sendable, Equatable { var encodes: Double?, weights_bytes: Double?, weights_loads: Double?, last_weights_load_ms: Double? }
     struct Detail: Codable, Sendable, Equatable {
         struct Depth: Codable, Sendable, Equatable { var proposed: Double, verified: Double, accepted: Double }
         var sources: [String: [Depth]]
@@ -55,7 +61,7 @@ struct LiveStatus: Codable, Sendable, Equatable {
 
     var metrics: Metrics?, memory_actual: Memory?, memory_governor: Governor?, memory_plan: Plan?
     var kv: KV?, state: State?, disk: Disk?, cache: Cache?
-    var active_requests: [Request]?, cycles: Cycles?, capabilities: Capabilities?, instance: Instance?, weights: Weights?, admission: Admission?
+    var active_requests: [Request]?, cycles: Cycles?, capabilities: Capabilities?, instance: Instance?, weights: Weights?, admission: Admission?, images: Images?
     var memory_pressure: String?, thermal_state: String?
     var plouf: Detail?
 }
@@ -107,7 +113,7 @@ enum CycleFilter: String, CaseIterable, Sendable {
         case .slow:
             guard !cycles.isEmpty else { return [] }
             let middle = cycles.map(\.wall).sorted()[cycles.count / 2]
-            return cycles.filter { $0.wall > middle * 1.25 }
+            return cycles.filter { $0.wall > middle * 1.15 }
         case .few: return cycles.filter { $0.accepted == 0 }
         case .leftOut: return cycles.filter { ($0.leftOut ?? 0) > 0 }
         }
@@ -131,6 +137,7 @@ struct LiveEvent: Codable, Sendable, Equatable, Identifiable {
     enum Kind: String, Codable, Sendable {
         case session = "Engine started", silent = "No answer", back = "Answers again"
         case waiting = "Waiting", reading = "Reading a prompt", writing = "Writing", idle = "Idle", asleep = "Memory freed"
+        case visionIn = "Vision loaded", visionOut = "Vision freed"
     }
     var at: Date, kind: Kind, note = ""
     var id: String { "\(at.timeIntervalSince1970) \(kind.rawValue)" }
@@ -254,7 +261,16 @@ final class LiveStore {
     var instant: Date? { hover ?? cursor }
 
     /// The reading every panel shows; nil where there is none at the cursor.
-    var shown: Sample? { instant.map(sample(at:)) ?? (paused ? sample(at: end) : latest) }
+    var shown: Sample? {
+        if hover == nil, let pickedCycle { return reading(over: pickedCycle.ended) }
+        return instant.map(sample(at:)) ?? (paused ? sample(at: end) : latest)
+    }
+
+    /// The reading whose second `date` is in, which came after it; else the one closest.
+    func reading(over date: Date) -> Sample? {
+        let next = Self.first(samples) { $0.at >= date }
+        return next < samples.endIndex && samples[next].at.timeIntervalSince(date) <= 2.5 ? samples[next] : sample(at: date)
+    }
 
     /// The reading closest before `date`, or just after it; none where the last is over two seconds old.
     func sample(at date: Date) -> Sample? {
@@ -392,8 +408,14 @@ final class LiveStore {
             let phase = Self.phase(status), read = counts.last.map { count.read - $0.read } ?? 0
             // A short prompt is read between two questions.
             if read > 0, phase != .reading { note(.reading, "\(Format.whole(read)) tokens", at: now) }
-            if events.last(where: { ![.session, .silent, .back].contains($0.kind) })?.kind != phase || events.last?.kind == .session { note(phase, at: now) }
+            if events.last(where: { ![.session, .silent, .back, .visionIn, .visionOut].contains($0.kind) })?.kind != phase || events.last?.kind == .session { note(phase, at: now) }
             let following = counts.last != nil
+            if following, let images = status.images, let held = images.weights_bytes,
+               let before = samples.last(where: { $0.status != nil })?.status?.images, let had = before.weights_bytes {
+                if (images.weights_loads ?? 0) > (before.weights_loads ?? 0) {
+                    note(.visionIn, images.last_weights_load_ms.map { "\(LiveFormat.memory(held)) in \(Int($0)) ms" } ?? "", at: now)
+                } else if had > 0, held == 0 { note(.visionOut, at: now) }
+            }
             counts.append(count)
             // The last reading at least `smoothing` old is where the smoothed figures start.
             while counts.count > 2, now.timeIntervalSince(counts[1].at) >= Self.smoothing { counts.removeFirst() }

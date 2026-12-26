@@ -1035,6 +1035,11 @@ struct ModelTelemetry final {
   // inside an image, and every image's rows anything holds, each counted
   // once.
   uint64_t visionArenaBytes = 0;
+  // The vision tower's weights while they are in memory, the times an image
+  // brought them back, and how long the last took.
+  uint64_t visionWeightsBytes = 0;
+  uint64_t visionLoads = 0;
+  double lastVisionLoadMilliseconds = 0.0;
   uint64_t embeddingCacheBytes = 0;
   uint64_t stateHeldImageBytes = 0;
   uint64_t imageRowsBytes = 0;
@@ -1234,6 +1239,10 @@ public:
   // buffer a call, so a denied allocation that retries between calls frees
   // only what it needs. The model's other idle memory goes through pools().
   [[nodiscard]] virtual uint64_t releaseIdleBuffer(bool keepLane) noexcept = 0;
+  // Gives back the vision tower's weights and scratch once no image waits and
+  // none was encoded for kVisionIdleMilliseconds, or at once with `now`
+  // infinite; the next image takes them back. Called with no command in flight.
+  virtual void releaseIdleVision(double /*now*/) {}
   // Releases every pooled state buffer releaseIdleBuffer(keepLane) gives, a
   // call each until it gives none, and returns their bytes.
   [[nodiscard]] uint64_t releaseIdleBuffers(bool keepLane) noexcept {

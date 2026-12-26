@@ -579,12 +579,20 @@ extension ServerScreenTests {
     static func showsWarning(_ picture: NSBitmapImageRep, of window: NSWindow) -> Bool {
         let bytes = picture.bitsPerPixel / 8
         return page(picture, of: window).contains { row in
-            stride(from: 0, to: row.count - 2, by: bytes).contains { i in
-                let (r, g, b) = (Int(row[row.startIndex + i]), Int(row[row.startIndex + i + 1]), Int(row[row.startIndex + i + 2]))
-                // Yellow, not the look's gold, which has less green and more blue.
-                return r > 180 && g > 165 && b < 60
-            }
+            crossesWarning(stride(from: 0, to: row.count - 2, by: bytes).map { i in
+                isWarning(CGFloat(row[row.startIndex + i]), CGFloat(row[row.startIndex + i + 1]), CGFloat(row[row.startIndex + i + 2]))
+            })
         }
+    }
+
+    /// The warning sign's yellow, not the look's gold, which is darker.
+    static func isWarning(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> Bool { r > 241 && g > 185 && b < 75 }
+
+    /// Whether a row of pixels goes through the sign: four of its yellow side by side, where the
+    /// edge of a gold letter may have one or two as bright.
+    static func crossesWarning(_ yellow: [Bool]) -> Bool {
+        var run = 0
+        return yellow.contains { run = $0 ? run + 1 : 0; return run == 4 }
     }
 
     /// The window of the Server screen of `state`, the model `picked` picked, drawn.
@@ -696,7 +704,7 @@ extension ServerScreenTests {
         for step in ["loaded", "warm"] { FileManager.default.createFile(atPath: fake.root.appending(path: step).path, contents: nil) }
         try await waitFor(state.server.phase == .ready, "ready")
         // The launch options, Advanced open.
-        let window = await Snapshot.window(GroupedPage(column: 640) { LaunchOptions(advanced: true) }.environment(state),
+        let window = await Snapshot.window(GroupedPage(column: 640) { LaunchOptions(advanced: true) }.environment(state).ploufLook(),
                                            size: ServerPictures.size, appearance: appearance)
         defer { window.orderOut(nil) }
         pump(0.5)
@@ -709,12 +717,10 @@ extension ServerScreenTests {
             document.cacheDisplay(in: document.bounds, to: picture)
             let scale = CGFloat(picture.pixelsHigh) / document.bounds.height
             let row = (0..<picture.pixelsHigh).first { y in
-                (0..<picture.pixelsWide).contains { x in
+                Self.crossesWarning((0..<picture.pixelsWide).map { x in
                     guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
-                    let (r, g, b) = (color.redComponent * 255, color.greenComponent * 255, color.blueComponent * 255)
-                    // Yellow, not the look's gold, which has less green and more blue.
-                return r > 180 && g > 165 && b < 60
-                }
+                    return Self.isWarning(color.redComponent * 255, color.greenComponent * 255, color.blueComponent * 255)
+                })
             }
             return row.map { CGFloat($0) / scale }
         }
@@ -813,7 +819,7 @@ extension ServerScreenTests {
         for name in ["loaded", "refused"] { FileManager.default.createFile(atPath: fake.root.appending(path: name).path, contents: nil) }
         state.start(qwen)
         try await waitFor(state.serverStatus.look == .failed, "the failure")
-        let window = await Self.serverWindow(state, picked: qwen)
+        let window = await Self.serverWindow(state, picked: qwen, section: .server)
         defer { window.orderOut(nil) }
         // At the page's end.
         let scroll = try #require(window.contentView?.pageScroll)

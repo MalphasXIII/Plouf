@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from install import paths
 
 ON_OFF = (("0", "Off"), ("1", "On"))
+# The family the choices were measured on (install/families.py), which the
+# installer finds from a model's own configuration, never from its name.
+MEASURED_FAMILY = "Qwen4-35B-A3B"
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,9 @@ class Option:
     gain: str | None = None
     # The bit it adds to a variable several options share.
     bit: int | None = None
+    # For a choice made on Qwen4's measures, the value another family's engine
+    # takes in its place: the one it had before the option existed.
+    elsewhere: str | None = None
 
 
 OPTIONS = (
@@ -39,6 +45,7 @@ OPTIONS = (
         "Repeated text, Steadier choice of length and Finer proposal scores "
         "themselves. No effect on another model. Uses about 1 GB more.",
         "1",
+        elsewhere="0",
     ),
     Option(
         "mtp_layer",
@@ -54,6 +61,7 @@ OPTIONS = (
             ("8", "Retrained, rank 8"),
             ("32", "Retrained, rank 32"),
         ),
+        elsewhere="0",
     ),
     Option(
         "lookup",
@@ -69,6 +77,7 @@ OPTIONS = (
             ("2", "Two continuations"),
             ("3", "Vote and another"),
         ),
+        elsewhere="0",
     ),
     Option(
         "concurrent",
@@ -77,6 +86,7 @@ OPTIONS = (
         "Lets the GPU run computations that do not depend on each other at "
         "the same time.",
         "0",
+        elsewhere="0",
     ),
     Option(
         "fuse_norm",
@@ -85,6 +95,7 @@ OPTIONS = (
         "Runs two small GPU steps of each layer as one.",
         "1",
         bit=1,
+        elsewhere="0",
     ),
     Option(
         "fuse_route",
@@ -93,6 +104,7 @@ OPTIONS = (
         "Runs the three small GPU steps that choose the experts as one.",
         "0",
         bit=2,
+        elsewhere="0",
     ),
     Option(
         "adaptive",
@@ -101,6 +113,7 @@ OPTIONS = (
         "Refines, from real cycles, what one more proposed word costs to "
         "check, which decides how many are. One request at a time only.",
         "0",
+        elsewhere="0",
     ),
     Option(
         "smooth",
@@ -111,6 +124,7 @@ OPTIONS = (
         "latest cycle's weight.",
         "20",
         (("100", "Off"), ("50", "50 %"), ("30", "30 %"), ("20", "20 %")),
+        elsewhere="100",
     ),
     Option(
         "prune",
@@ -119,6 +133,7 @@ OPTIONS = (
         "Leaves out the weak proposed words of each cycle on the GPU, from "
         "their own scores. One request at a time only.",
         "1",
+        elsewhere="0",
     ),
     Option(
         "scores",
@@ -127,6 +142,7 @@ OPTIONS = (
         "Scores a second or third choice of word by what the ones before it "
         "left. Above temperature 0 only.",
         "1",
+        elsewhere="0",
     ),
     Option(
         "calibration",
@@ -166,6 +182,19 @@ class EngineOptions:
         # server knows the model it serves.
         self._tuned = {}
         self._layers = {}
+        self._measured_family = True
+
+    def serve(self, family):
+        """Take the name of the served model's family: on another than the
+        measured one, no option measured on it applies."""
+        with self._lock:
+            self._measured_family = family == MEASURED_FAMILY
+
+    def _elsewhere(self, option):
+        """The value `option` is held to for the served family, if any."""
+        if self._measured_family or option.variable in self._environ:
+            return None
+        return option.elsewhere
 
     def tune(self, variables, layers=None):
         """Take `variables` while "fast" is on, and of `layers`, files of
@@ -177,7 +206,11 @@ class EngineOptions:
 
     def _chosen(self):
         """The variables "fast" sets now."""
-        if not self._tuned or self._value(BY_NAME["fast"]) != "1":
+        if (
+            not self._measured_family
+            or not self._tuned
+            or self._value(BY_NAME["fast"]) != "1"
+        ):
             return {}
         variables = dict(self._tuned)
         layer = self._layers.get(self._value(BY_NAME["mtp_layer"]))
@@ -208,6 +241,9 @@ class EngineOptions:
         return any(value == choice for choice, _ in option.choices)
 
     def _value(self, option):
+        held = self._elsewhere(option)
+        if held is not None:
+            return held
         started = self._environ.get(option.variable)
         if started is None:
             return self._kept.get(option.name, option.default)
@@ -236,7 +272,10 @@ class EngineOptions:
                     "value": chosen.get(option.variable, self._value(option)),
                     "default": option.default,
                     "locked": option.variable in self._environ
-                    or option.variable in chosen,
+                    or option.variable in chosen
+                    or self._elsewhere(option) is not None,
+                    # Off because the served model is of another family.
+                    "other_model": self._elsewhere(option) is not None,
                     # "fast" sets it, not the way the server was started.
                     "chosen": option.variable in chosen,
                     "gain": option.gain,
@@ -269,6 +308,8 @@ class EngineOptions:
                 option = BY_NAME.get(name)
                 if option is None:
                     raise ValueError(f"{name} is not an engine option")
+                if self._elsewhere(option) not in (None, value):
+                    raise ValueError(f"{name} applies to {MEASURED_FAMILY} alone")
                 if not self._holds(option, value):
                     raise ValueError(
                         f"{name} must be one of "

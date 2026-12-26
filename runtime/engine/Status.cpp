@@ -976,6 +976,9 @@ std::string runtimeStatusJson(const StatusStart &start, const StatusSample &samp
           .field("embedding_reuses", executorTelemetry.imageEmbeddingReuses)
           .field("embedding_evictions", executorTelemetry.imageEmbeddingEvictions)
           .field("arena_bytes", executorTelemetry.visionArenaBytes)
+          .field("weights_bytes", executorTelemetry.visionWeightsBytes)
+          .field("weights_loads", executorTelemetry.visionLoads)
+          .field("last_weights_load_ms", executorTelemetry.lastVisionLoadMilliseconds)
           .field("cached_bytes", executorTelemetry.embeddingCacheBytes)
           .field("state_held_bytes", executorTelemetry.stateHeldImageBytes)
           .field("rows_bytes", executorTelemetry.imageRowsBytes);

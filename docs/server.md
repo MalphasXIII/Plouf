@@ -267,7 +267,9 @@ paths for `--model-dir`, `--draft-model`, `--mmproj`, `--lora` and
 `POST /v1/engine-options` changes those it names (`{"lookup": "2"}`), keeps them for
 later starts and restarts the engine: 202 while it starts, 409 while it serves a
 request. An option whose `PLOUF_*` variable the server was started with is `locked`, as is one that
-`fast` sets, which is also `chosen`.
+`fast` sets, which is also `chosen`. On a model that is not a Qwen4-35B-A3B, as the installer reads
+its configuration, never its name, the options measured on Qwen4 are held at their plain values,
+`locked` and marked `other_model`; `calibration`, `reread` and `stats` still apply.
 
 `fast` (`PLOUF_FAST`, on by default) turns on together the settings measured fastest on
 `Jundot/Qwen4-35B-A3B-oQ3h-mtp`. It acts when the server recognizes that model by the bytes of its

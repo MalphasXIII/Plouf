@@ -797,7 +797,7 @@ void testSyntheticModel(MetalBackend &backend,
         model.images->release();
         require(backend.memoryStats().allocatedBytes - baseline ==
                     actualTrackedBytes - declaredBytes(loadedTarget.files) -
-                        declaredBytes(model.draft.files) - declaredBytes(model.vision.files),
+                        declaredBytes(model.draft.files),
                 "released weights remain in backend accounting");
         // They come back an image at a time, in load order.
         require(!model.images->restore(plouf::test::admitAll) &&
@@ -812,6 +812,22 @@ void testSyntheticModel(MetalBackend &backend,
                                                      bytes.end());
                                }),
                 "restored weights differ from the loaded ones");
+        // The vision tower goes and comes back apart from them, in one call.
+        require(bool(model.visionImages) == model.descriptor.hasVision(), "the vision tower's image is missing");
+        if (model.visionImages) {
+            const auto held = model.visionImages->contents();
+            const std::vector<uint8_t> tower(held[0].bytes.begin(), held[0].bytes.end());
+            const uint64_t before = backend.memoryStats().allocatedBytes;
+            model.visionImages->release();
+            require(model.visionImages->released() && !model.images->released() &&
+                        before - backend.memoryStats().allocatedBytes == declaredBytes(model.vision.files),
+                    "the vision tower's memory did not go back alone");
+            model.visionImages->restoreNow();
+            const auto back = model.visionImages->contents();
+            require(!model.visionImages->released() && backend.memoryStats().allocatedBytes == before &&
+                        std::equal(back[0].bytes.begin(), back[0].bytes.end(), tower.begin(), tower.end()),
+                    "the vision tower came back different");
+        }
     }
     require(backend.memoryStats().allocatedBytes == baseline,
             "the model's allocations survived its destruction");

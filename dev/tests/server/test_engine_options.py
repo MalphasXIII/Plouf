@@ -45,6 +45,37 @@ class EngineOptionsTests(unittest.TestCase):
             self.values(options), {option.name: option.default for option in OPTIONS}
         )
 
+    def test_no_choice_measured_on_qwen4_reaches_another_family(self):
+        self.options().update({"lookup": "3", "fuse_route": "1", "stats": "1"})
+        options = self.options()
+        options.tune({"PLOUF_MTP": "30", "PLOUF_HEAD_SCREEN": "2048:128:5"}, {"32": "x"})
+        for family in ("Qwen3.8-27B", "Qwen3.6-35B-A3B", "Flint", "Inkling-2-Mini"):
+            options.serve(family)
+            self.assertEqual(
+                options.environment(),
+                {
+                    "PLOUF_FAST": "0",
+                    "PLOUF_MTP_LAYER": "0",
+                    "PLOUF_MULTI": "0",
+                    "PLOUF_CONCURRENT": "0",
+                    "PLOUF_FUSE": "0",
+                    "PLOUF_ADAPTIVE": "0",
+                    "PLOUF_SMOOTH": "100",
+                    "PLOUF_PRUNE": "0",
+                    "PLOUF_SCORES": "0",
+                    "PLOUF_REREAD": "1",
+                    "PLOUF_STATS": "1",
+                },
+            )
+            with self.assertRaises(ValueError):
+                options.update({"lookup": "1"})
+        held = {o["name"] for o in options.describe() if o["other_model"]}
+        self.assertEqual(held, {o.name for o in OPTIONS} - {"calibration", "reread", "stats"})
+        # The choices kept for Qwen4 come back with it.
+        options.serve("Qwen4-35B-A3B")
+        self.assertEqual(options.environment()["PLOUF_MULTI"], "3")
+        self.assertEqual(options.environment()["PLOUF_MTP"], "30")
+
     def test_a_change_is_kept_for_the_next_server(self):
         self.assertTrue(
             self.options().update(

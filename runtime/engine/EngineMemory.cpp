@@ -1437,6 +1437,7 @@ void Engine::collectLandings(double now) {
       static_cast<void>(cache_.writeThrough());
   }
   spillLanded(true);
+  model_.releaseIdleVision(now);
   if (idle() && now - idleSinceMilliseconds_ >= kIdleTrimMilliseconds)
     static_cast<void>(model_.releaseIdleBuffers(true));
   governor().ledger().setLanes(laneDemandBytes(), highestLanePriority());

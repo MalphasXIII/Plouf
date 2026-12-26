@@ -11,6 +11,8 @@ final class EngineOptions {
         var value: String
         /// Whether it can't change: another option sets it (`chosen`), or the server's start did.
         var locked: Bool, chosen: Bool
+        /// Held at its plain value because the model served is not a Qwen4; engines before 0.6.0 don't tell.
+        var other_model: Bool?
         var gain: String?
         var id: String { name }
     }
@@ -136,7 +138,7 @@ private struct EngineOptionRow: View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent {
                 if option.locked {
-                    Text("\(label(option.value)) · \(option.chosen ? "set by Fastest" : "set at start")").font(.callout).foregroundStyle(.secondary)
+                    Text("\(label(option.value)) · \(option.other_model == true ? "Qwen4 only" : option.chosen ? "set by Fastest" : "set at start")").font(.callout).foregroundStyle(.secondary)
                 } else if option.choices.map(\.value) == ["0", "1"] {
                     Toggle("", isOn: Binding(get: { option.value == "1" }, set: { set($0 ? "1" : "0") }))
                         .labelsHidden().toggleStyle(.switch).controlSize(.mini)

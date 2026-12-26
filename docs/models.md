@@ -1555,6 +1555,18 @@ is allocated: Qwen4-35B-A3B serves as before.
 
 ## Vision
 
+The tower's weights stay out of memory until a request brings an image the
+engine has not encoded yet. The start loads and checks them, then frees them.
+Such a request writes them back from their file before it starts, on the
+engine's thread, so requests being answered wait meanwhile. They leave a
+minute after the last image, or as soon as memory is needed, and no text
+request loads them. Nor does a new question on an image already encoded: the
+tower turns an image into rows without knowing the question, and the engine
+keeps those rows (up to 512 MiB). An image whose rows went is encoded again,
+which brings the tower back. The memory plan still sets their size aside, so an image
+always finds room. `/status` tells what they hold and how long the last load
+took (`images.weights_bytes`, `weights_loads`, `last_weights_load_ms`).
+
 Vision comes from the target repository: MLX's `vision_tower.*` tensors (or
 transformers' `model.visual.*`, as Model Optimizer keeps them, whose patch
 embedding is already in the image's order, or MLX-LM's `visual.*`), linking

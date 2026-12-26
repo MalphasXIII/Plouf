@@ -67,7 +67,11 @@ int main(int argc, char **argv) {
                                  " MiB; --expert-memory SIZE streams a MoE target's routed experts and "
                                  "--ple-memory SIZE a Qwen3.8-Flash-Next target's PLE table");
       const model::LoadedModel loaded = model::loadModel(backend, root, descriptor, options);
-      const auto images = loaded.images->contents();
+      auto images = loaded.images->contents();
+      if (loaded.visionImages) {
+        const auto tower = loaded.visionImages->contents();
+        images.insert(images.end(), tower.begin(), tower.end());
+      }
       std::vector<std::string> digests(images.size());
       model::parallelFor(images.size(), [&](size_t index, unsigned) {
         digests[index] = model::weightDigest(images[index].bytes);

@@ -2688,10 +2688,17 @@ void testDenseRuntimeBoundary(const char *metallibPath) {
   require(runtime->prefillWork(chunk, 0, 2) == model::CommandWork{.layerAttentionPairs = pairs} &&
               runtime->prefillWork(chunk, layers / 2, 1).attentionPairs == pairs,
           "a pass's work does not count its own layers' pairs and the heaviest layer's of the target");
-  require(poolNames(*runtime) == std::vector<std::string>{"vision_arena", "embeddings"},
-          "a model that serves vision does not have its vision arena and embeddings as pools");
-  require(runtime->pools()[0]->state().rebuildOnly && runtime->pools()[1]->state().rebuildOnly,
-          "the vision arena or the embeddings is not a pool whose units cost only their rebuild");
+  require(poolNames(*runtime) == std::vector<std::string>{"vision_arena", "vision_weights", "embeddings"},
+          "a model that serves vision does not have its vision arena, weights and embeddings as pools");
+  require(std::ranges::all_of(runtime->pools(), [](const model::ElasticPool *pool) { return pool->state().rebuildOnly; }),
+          "a vision pool's units cost more than their rebuild");
+  // The tower's weights go whole while no image waits, and count no more.
+  model::ElasticPool &tower = *runtime->pools()[1];
+  const uint64_t held = tower.state().currentBytes, before = resources->backend().memoryStats().allocatedBytes;
+  require(held && tower.release(1) == held && !tower.state().currentBytes && !tower.release(1) &&
+              before - resources->backend().memoryStats().allocatedBytes == held &&
+              !runtime->telemetry().visionWeightsBytes,
+          "the vision tower's weights did not go back whole");
 }
 
 // A streamed MoE start's runtime, its store sized automatically: a prefill
@@ -2714,7 +2721,7 @@ void testStreamedRuntimeBoundary(RuntimeResourcesConfig moe) {
                                                            .streamsWeights = true,
                                                            .attentionPairs = kLayerPairs},
           "a streamed MoE runtime's command limits are not a group's rows in a pass a layer");
-  require(poolNames(*runtime) == std::vector<std::string>{"experts", "vision_arena", "embeddings"},
+  require(poolNames(*runtime) == std::vector<std::string>{"experts", "vision_arena", "vision_weights", "embeddings"},
           "a streamed MoE runtime's pools are not its store's and its vision's");
   require(!runtime->pools()[0]->state().rebuildOnly && runtime->pools()[1]->state().rebuildOnly &&
               runtime->pools()[2]->state().rebuildOnly,

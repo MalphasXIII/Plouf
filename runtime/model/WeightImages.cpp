@@ -96,6 +96,23 @@ bool WeightImages::restore(const metal::AllocationAdmission &admit) {
   return !released_;
 }
 
+void WeightImages::restoreNow() {
+  if (!released_ || restored_ || writing_) throw std::logic_error("weights are not wholly released");
+  size_t held = 0;
+  try {
+    for (Image &image : images_) {
+      backend_->restoreMemory(image.buffer);
+      ++held;
+      image.write(contentsOf(image.buffer), image.buffer);
+    }
+  } catch (...) {
+    if (!backend_->commandInFlight())
+      while (held) backend_->releaseMemory(images_[--held].buffer);
+    throw;
+  }
+  released_ = false;
+}
+
 std::vector<WeightImages::Contents> WeightImages::contents() const {
   std::vector<Contents> result;
   for (const Image &image : images_) {

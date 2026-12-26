@@ -655,6 +655,15 @@ struct Runtime::Impl {
   // Whether the recalled tables serve unchecked (PLOUF_RECALIBRATE=0).
   bool trustsStepCosts = false;
   bool preparedVision = false;
+  // Held by each refused start with an image to encode, which wants the
+  // tower's weights at its retry.
+  std::shared_ptr<const bool> visionWanted = std::make_shared<const bool>(true);
+  // The images encoded when the tower was last seen used, and when.
+  struct VisionUse final {
+    uint64_t encodes = 0;
+    double milliseconds = 0.0;
+  };
+  std::optional<VisionUse> visionUsed;
   // The fewest rows of each class of a decode step's kernels, up to the most
   // rows a step runs in one pass (ops::ExecutionPlans::decodeRowClasses),
   // which no lane count changes.
@@ -746,6 +755,48 @@ struct Runtime::Impl {
     Impl &runtime_;
   };
 
+  // The vision tower's weights as an elastic pool: they go whole once no image
+  // waits for its encode and no refused start wants them, and the next start
+  // with an image to encode writes them again from their file.
+  class VisionWeightsPool final : public ElasticPool {
+  public:
+    explicit VisionWeightsPool(Impl &runtime) noexcept : runtime_(runtime) {}
+    [[nodiscard]] PoolState state() const override {
+      const uint64_t bytes = runtime_.visionWeightsBytes();
+      const bool idle = bytes && releasable();
+      return {.name = "vision_weights",
+              .floorBytes = idle ? 0 : bytes,
+              .currentBytes = bytes,
+              .capBytes = bytes,
+              .releaseUnitBytes = idle ? bytes : 0,
+              .rebuildOnly = true};
+    }
+    uint64_t release(uint64_t bytes) override {
+      return bytes && releasable() ? runtime_.releaseVisionWeights("for its memory") : 0;
+    }
+    metal::AllocationResult grow(const metal::AllocationAdmission &) override { return {}; }
+    [[nodiscard]] bool releasable() const {
+      return runtime_.visionWanted.use_count() == 1 && runtime_.visionIdle();
+    }
+
+  private:
+    Impl &runtime_;
+  };
+
+  // What the tower's weights take now: nothing while they are released.
+  [[nodiscard]] uint64_t visionWeightsBytes() const noexcept {
+    return model.visionImages && !model.visionImages->released() ? model.vision.actualAllocatedBytes : 0;
+  }
+  uint64_t releaseVisionWeights(std::string_view why) {
+    const uint64_t bytes = visionWeightsBytes();
+    if (!bytes)
+      return 0;
+    model.visionImages->release();
+    visionUsed.reset();
+    logLine("Vision released ", why, " (", bytes >> 20, " MiB); the next image loads it again");
+    return bytes;
+  }
+
   // The embedding cache as an elastic pool: an entry nothing else holds is a
   // unit, the least recently used first, and the entries something else
   // holds are its floor.
@@ -789,6 +840,7 @@ struct Runtime::Impl {
   std::optional<HotBlocksPool> hotBlocksPool;
   StagingPool stagingPool{*this};
   VisionArenaPool visionPool{*this};
+  VisionWeightsPool visionWeightsPool{*this};
   EmbeddingsPool embeddingsPool{*this};
   std::vector<ElasticPool *> pools;
   // The step every decode cycle takes in place of the cycles' choice, each
@@ -1194,6 +1246,7 @@ struct Runtime::Impl {
     }
     if (model.descriptor.hasVision()) {
       pools.push_back(&visionPool);
+      pools.push_back(&visionWeightsPool);
       pools.push_back(&embeddingsPool);
     }
     preparePolicyPipelines();
@@ -1475,6 +1528,7 @@ struct Runtime::Impl {
   struct Matched final {
     std::vector<std::shared_ptr<ImageRows>> rows;
     std::shared_ptr<ops::ImageEncoder> encoder;
+    std::shared_ptr<const bool> visionWanted;
   };
 
   // A request's lane with everything else its start allocates, in one
@@ -1537,7 +1591,19 @@ struct Runtime::Impl {
             : 0;
     std::shared_ptr<ops::ImageEncoder> encoder;
     const uint8_t *pixels = request.imagePixels.data();
+    const uint64_t weightsBytes =
+        encodePatches && model.visionImages && model.visionImages->released() ? model.vision.actualAllocatedBytes : 0;
     const auto allocate = [&] {
+      if (weightsBytes) {
+        const auto began = std::chrono::steady_clock::now();
+        model.visionImages->restoreNow();
+        visionUsed.reset();
+        ++counters.visionLoads;
+        counters.lastVisionLoadMilliseconds =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        logLine("Vision loaded for an image: ", weightsBytes >> 20, " MiB in ",
+                static_cast<uint64_t>(counters.lastVisionLoadMilliseconds), " ms");
+      }
       if (encoderBytes) {
         encoder = ops::ImageEncoder::make(backend, model.vision.tensors, encodePatches);
       }
@@ -1556,10 +1622,11 @@ struct Runtime::Impl {
       }
     };
     StateAdmission admission = laneAdmission(
-        stateLane, states.tryActivateLane(stateLane, request.id, encoderBytes + bytes, allocate));
+        stateLane, states.tryActivateLane(stateLane, request.id, weightsBytes + encoderBytes + bytes, allocate));
     if (!admission.granted()) {
       admission.held = std::make_shared<const Matched>(
-          Matched{std::move(shared), encodePatches && !encoderBytes ? vision : nullptr});
+          Matched{std::move(shared), encodePatches && !encoderBytes ? vision : nullptr,
+                  encodePatches ? visionWanted : nullptr});
       return admission;
     }
     if (encoder)
@@ -5695,6 +5762,9 @@ WarmupStepResult Runtime::warmupPrefill(uint32_t rows) {
   if (!impl_->preparedVision && impl_->model.descriptor.hasVision()) {
     ops::ImageEncoder::preparePipelines(impl_->backend, impl_->model.vision.tensors);
     impl_->preparedVision = true;
+    // Checked and ready to come back: no image, no tower in memory.
+    if (!impl_->backend.commandInFlight())
+      static_cast<void>(impl_->releaseVisionWeights("until an image needs it"));
   }
   constexpr uint64_t id = warmupId(WarmupRequests::Prefill);
   double wallSeconds = 0.0;
@@ -6164,6 +6234,24 @@ ModelMemoryActual Runtime::actualRuntimeMemory() const {
           impl_->decodeArena->bytes() + target.decode, impl_->states.stagingBytes()};
 }
 
+// How long the vision tower stays in memory after the last image it read.
+constexpr double kVisionIdleMilliseconds = 60'000.0;
+
+void Runtime::releaseIdleVision(double now) {
+  if (!impl_->visionWeightsBytes() || !impl_->visionWeightsPool.releasable() || impl_->backend.commandInFlight())
+    return;
+  if (std::isfinite(now)) {
+    if (!impl_->visionUsed || impl_->visionUsed->encodes != impl_->counters.imageEncodes) {
+      impl_->visionUsed = Impl::VisionUse{impl_->counters.imageEncodes, now};
+      return;
+    }
+    if (now - impl_->visionUsed->milliseconds < kVisionIdleMilliseconds)
+      return;
+  }
+  static_cast<void>(impl_->visionPool.release(UINT64_MAX));
+  static_cast<void>(impl_->releaseVisionWeights("without an image to read"));
+}
+
 void Runtime::setAneFfn(ops::AneFfn *split) {
   impl_->aneFfn = split;
   impl_->limits = plouf::model::commandLimits(impl_->geometry, split ? split->minimumRows() : 0);
@@ -6182,6 +6270,7 @@ ModelTelemetry Runtime::telemetry() const noexcept {
   result.idleDraftRings = impl_->states.idleRings();
   result.idleContextWindows = impl_->states.idleWindows();
   result.visionArenaBytes = impl_->vision ? impl_->vision->arenaBytes() : 0;
+  result.visionWeightsBytes = impl_->visionWeightsBytes();
   result.embeddingCacheBytes = impl_->embeddingCacheBytes;
   result.verifyBudget = impl_->verifyBudget.has_value();
   result.plouf.adaptive = impl_->stepCosts && impl_->stepCosts->adaptiveEnabled();

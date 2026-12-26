@@ -177,7 +177,10 @@ LoadedModel loadModel(metal::MetalBackend &backend,
                                                   result.descriptor.target)));
   result.target = loadTarget(backend, images, root, result.descriptor, options);
   result.draft = loadDFlashDraftWeights(backend, draft, result.descriptor.draft);
-  result.vision = loadVisionWeights(backend, images, vision.get());
+  if (vision) {
+    result.visionImages = std::make_shared<WeightImages>(backend, result.descriptor.sourceIdentity);
+    result.vision = loadVisionWeights(backend, *result.visionImages, vision.get());
+  }
 
   std::vector<WeightFileRecord> records(result.targetFiles().begin(),
                                         result.targetFiles().end());

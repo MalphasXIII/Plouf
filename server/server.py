@@ -28,9 +28,8 @@ from urllib.parse import unquote
 from install import assembly, hub
 from install.models import ModelError
 
-from . import dialects, json_codec, serve_options, serve_record, unix_socket
+from . import dialects, json_codec, serve_options, serve_record, tuned, unix_socket
 from . import runtime as engine_runtime
-from . import tuned
 from .backend import (
     NativeBackend,
     NativeResult,
@@ -1699,6 +1698,7 @@ def main():
         # the 27B and the 35B, they take 1.2-1.3 s of a 12.2 s start. A
         # failure here closes the engine (finally, below); one of the
         # engine's is raised by wait_ready.
+        server.engine_options.serve(family.name)
         measured = args.loop_adapter is None and tuned.recognizes(model_root)
         if measured and args.max_concurrent_requests == 1:
             server.engine_options.tune(tuned.settings(), tuned.MTP_LAYERS)

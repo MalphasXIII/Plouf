@@ -65,6 +65,9 @@ struct LoadedModel final {
   ModelDescriptor descriptor;
   // The memory of every image the weights below are views of.
   std::shared_ptr<WeightImages> images;
+  // The vision tower's image, apart from them: the runtime holds its memory
+  // only while images need it. Null for a model without vision.
+  std::shared_ptr<WeightImages> visionImages;
   TargetWeights target;
   DFlashDraftWeights draft;
   VisionTowerWeights vision;

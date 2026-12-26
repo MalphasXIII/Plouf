@@ -2592,11 +2592,17 @@ void Engine::sweepTerminal(double now) {
 }
 
 bool Engine::releaseIdleWeights(double now) {
-  return weights_.value().release(now, idle(), true);
+  const bool released = weights_.value().release(now, idle(), true);
+  if (released)
+    model_.releaseIdleVision(std::numeric_limits<double>::infinity());
+  return released;
 }
 
 bool Engine::releaseWeights(double now) {
-  return weights_.value().release(now, idle(), false);
+  const bool released = weights_.value().release(now, idle(), false);
+  if (released)
+    model_.releaseIdleVision(std::numeric_limits<double>::infinity());
+  return released;
 }
 
 void Engine::startIdleClock(double now) { weights_.value().idleFrom(now); }

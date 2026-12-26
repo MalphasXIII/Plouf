@@ -166,6 +166,8 @@ PROMETHEUS_SERIES = {
     "plouf_image_embedding_reuses_total": ("images", "embedding_reuses"),
     "plouf_image_embedding_evictions_total": ("images", "embedding_evictions"),
     "plouf_image_arena_bytes": ("images", "arena_bytes"),
+    "plouf_vision_weights_bytes": ("images", "weights_bytes"),
+    "plouf_vision_weights_loads_total": ("images", "weights_loads"),
     "plouf_image_cached_bytes": ("images", "cached_bytes"),
     "plouf_memory_current_bytes": ("memory_actual", "current_bytes"),
     "plouf_memory_peak_bytes": ("memory_actual", "peak_bytes"),
