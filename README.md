@@ -4,7 +4,8 @@ Plouf fait tourner de grands modèles de langage sur un Mac Apple Silicon, en lo
 Il est réglé pour une chose : écrire vite, une conversation à la fois.
 
 Sur un Mac mini M6 (12 cœurs GPU, 32 Go), avec Qwen4-35B-A3B compressé en oQ3h :
-**114 tok/s en moyenne à température 1**, sur 48 textes en français, en anglais, de code et de réflexion.
+**15,8 % plus vite que Splash 1.9.1**, à température 1, sur 50 sujets en français et en anglais. Soit 95 à
+114 tok/s en moyenne selon les textes.
 
 - **Un moteur Metal** qui propose plusieurs mots d'avance et les fait vérifier par le modèle.
 - **Une page web** pour discuter et régler le moteur.
@@ -67,9 +68,16 @@ démarrage : `Fastest measured settings · on`.
 Mesures sur M6 à 12 cœurs GPU et 32 Go, macOS 27.2, température 1, top_p 0,95, top_k 20, versions
 mesurées en alternance. Plus = mieux.
 
+| Référence | Sa vitesse | Plouf 0.5.5 | Écart (IC à 95 %) | Paires |
+|---|---:|---:|---|---:|
+| **Splash 1.9.1, la dernière version du projet d'origine** | 81,8 tok/s | **95,1 tok/s** | **+15,8 %** [+13,9 ; +17,7] | 200 |
+
+La 0.5.4 avait été mesurée sur d'autres textes, plus faciles à deviner : les vitesses des deux tableaux ne se
+comparent pas, les écarts si.
+
 | Référence | Sa vitesse | Plouf 0.5.4 | Écart (IC à 95 %) | Paires |
 |---|---:|---:|---|---:|
-| Splash 1.9.0, le projet d'origine | 97,8 tok/s | **113,8 tok/s** | **+15,2 %** [+12,5 ; +17,9] | 192 |
+| Splash 1.9.0 | 97,8 tok/s | **113,8 tok/s** | **+15,2 %** [+12,5 ; +17,9] | 192 |
 | Plouf sans les têtes en deux temps ni le seuil | 105,0 tok/s | **114,1 tok/s** | **+8,0 %** [+6,6 ; +9,5] | 192 |
 
 La vitesse dépend surtout du texte. Contre Splash 1.9.0 :
@@ -144,6 +152,7 @@ Seul Qwen4-35B-A3B oQ3h a été mesuré avec Plouf. Les formats sont détaillés
 | [Décodage rapide](docs/decodage.md) | Ce que Plouf ajoute, et toutes les variables `PLOUF_*` |
 | [Mesures](docs/performance.md) | Vitesse, exactitude, qualité, essais sans gain |
 | [Versions](docs/versions.md) | Historique depuis la 0.1.0 |
+| [Live](docs/live.md) | Mesures en direct, cycles, comparaison |
 | [Serveur](docs/server.md) | Options, mémoire, cache, agents |
 | [API](docs/api.md) | Points d'accès, champs, erreurs |
 | [Modèles](docs/models.md) | Formats, brouillons, vision, gabarits |
