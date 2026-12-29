@@ -40,3 +40,20 @@ RUNTIME = _SUPPORT / "runtime" if PACKAGED else ROOT / "build/runtime"
 PIN_OWNERS = _SUPPORT / "pin-owners"
 PYTHON = ROOT / ("python/bin/python3" if PACKAGED else ".venv/bin/python")
 BINARY = ROOT / ("engine/plouf" if PACKAGED else "build/plouf")
+# Folio's copies of the streamed tables (runtime/model/Folio.hpp).
+FOLIO = DATA / "folio"
+
+
+def discard_folio(directory=None):
+    """Delete Folio's copies and return the bytes they took. An engine that
+    reads one keeps it open until it ends, and one that needs a copy makes it
+    again at its start."""
+    freed = 0
+    for path in (directory or FOLIO).glob("*.folio"):
+        try:
+            size = path.stat().st_size
+            path.unlink()
+        except OSError:
+            continue
+        freed += size
+    return freed

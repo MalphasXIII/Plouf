@@ -3,8 +3,8 @@
 ## Build and run
 
 ```sh
-git clone https://github.com/MalphasXIII/Plouf.git Plouf-0.6.0
-cd Plouf-0.6.0
+git clone https://github.com/MalphasXIII/Plouf.git Plouf-0.6.2
+cd Plouf-0.6.2
 make -j4
 ./plouf serve --model Jundot/Qwen4-35B-A3B-oQ3h-mtp --max-concurrent-requests 1
 ```
@@ -276,6 +276,16 @@ its configuration, never its name, the options measured on Qwen4 are held at the
 configuration and vocabulary head, runs one request at a time (`--max-concurrent-requests 1`) and has no
 loop adapter. The start says so: `Fastest measured settings · on`. [Décodage rapide](decodage.md)
 describes each setting, every other `PLOUF_*` variable of the engine and what they gained.
+
+**Folio**, `folio` (`PLOUF_FOLIO`, on by default, Qwen4-35B-A3B alone), keeps a copy of the model's PLE
+table on the SSD in which each row is whole, so that a row is one read instead of the three an MLX
+checkpoint takes: 1.30% [1.04, 1.49] more tokens a second on a 32 GB Mac mini M6, over 192 pairs of
+identical answers. The engine makes it at the first start, in the `folio` folder beside
+`engine-options.json` (12.9 GB, 9 to 13 s on that Mac), only where it leaves 20 GB free, and reads it back as
+it writes it. Each start checks it against the checkpoint, which is never written, and makes an unsound
+one again; without a copy the engine reads the checkpoint and logs why (`folio: …`). It serves only
+a table read uncached (`--ple-file-cache`). Turning the option off, or removing a model, deletes it. `PLOUF_FOLIO_DIR` names
+another folder.
 
 Sizes (`--max-memory`, `--max-cache-disk`, `--max-cache-disk-writes`,
 `--max-request-size`, `--ple-memory`, `--expert-memory`, `--sparse-kv-memory`) are a whole number of bytes, or one with a `K`, `M` or

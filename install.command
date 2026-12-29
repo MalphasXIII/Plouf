@@ -3,10 +3,10 @@
 # opens it. Works alone or from the repository. Never asks for an administrator password.
 #
 #   PLOUF_DEST=/folder    installs somewhere other than /Applications
-#   PLOUF_SOURCE=/folder  where the sources go when this file is alone (~/Plouf-0.6.0)
+#   PLOUF_SOURCE=/folder  where the sources go when this file is alone (~/Plouf-0.6.2)
 #   PLOUF_OPEN=0          does not open the app at the end
 set -u
-VERSION=0.6.0
+VERSION=0.6.2
 REPO=MalphasXIII/Plouf
 DEST=${PLOUF_DEST:-/Applications}
 SOURCE=${PLOUF_SOURCE:-$HOME/Plouf-$VERSION}

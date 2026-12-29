@@ -15,6 +15,8 @@ ON_OFF = (("0", "Off"), ("1", "On"))
 # The family the choices were measured on (install/families.py), which the
 # installer finds from a model's own configuration, never from its name.
 MEASURED_FAMILY = "Qwen4-35B-A3B"
+# The directory the engine keeps its tables' copies in; none, it makes none.
+FOLIO_DIR = "PLOUF_FOLIO_DIR"
 
 
 @dataclass(frozen=True)
@@ -145,6 +147,19 @@ OPTIONS = (
         elsewhere="0",
     ),
     Option(
+        "folio",
+        "PLOUF_FOLIO",
+        "Folio",
+        "Keeps on the SSD a copy of the model's word table in which each entry "
+        "is whole, on one page, so that a lookup is one read instead of three. "
+        "The words do not change. Qwen4-35B-A3B in MLX alone. "
+        "Takes 13 GB, made once at the next start, in seconds, if it leaves "
+        "20 GB free; turning it off deletes it.",
+        "1",
+        gain="+1.3 %",
+        elsewhere="0",
+    ),
+    Option(
         "calibration",
         "PLOUF_RECALIBRATE",
         "Timings at start",
@@ -175,6 +190,8 @@ BY_NAME = {option.name: option for option in OPTIONS}
 class EngineOptions:
     def __init__(self, path=None, environ=os.environ):
         self._path = path or paths.DATA / "engine-options.json"
+        # The copies of streamed tables (runtime/model/Folio.hpp).
+        self._copies = self._path.parent / "folio"
         self._environ = environ
         self._lock = threading.Lock()
         self._kept = self._read()
@@ -298,6 +315,13 @@ class EngineOptions:
                     )
                 elif value != "auto":
                     values[option.variable] = value
+            copy = BY_NAME["folio"]
+            if (
+                self._value(copy) == "1"
+                and self._measured_family
+                and FOLIO_DIR not in self._environ
+            ):
+                values[FOLIO_DIR] = str(self._copies)
             return values | self._chosen()
 
     def update(self, changes):
@@ -329,6 +353,8 @@ class EngineOptions:
                 kept = self._kept | changed
                 self._write(kept)
                 self._kept = kept
+                if changed.get("folio") == "0":
+                    paths.discard_folio(self._copies)
             return bool(changed)
 
     def _write(self, kept):

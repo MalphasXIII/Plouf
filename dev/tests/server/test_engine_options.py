@@ -39,6 +39,8 @@ class EngineOptionsTests(unittest.TestCase):
                 "PLOUF_SCORES": "1",
                 "PLOUF_REREAD": "1",
                 "PLOUF_STATS": "0",
+                "PLOUF_FOLIO": "1",
+                "PLOUF_FOLIO_DIR": str(self.path.parent / "folio"),
             },
         )
         self.assertEqual(
@@ -65,6 +67,7 @@ class EngineOptionsTests(unittest.TestCase):
                     "PLOUF_SCORES": "0",
                     "PLOUF_REREAD": "1",
                     "PLOUF_STATS": "1",
+                    "PLOUF_FOLIO": "0",
                 },
             )
             with self.assertRaises(ValueError):
@@ -88,6 +91,22 @@ class EngineOptionsTests(unittest.TestCase):
         self.assertEqual(environment["PLOUF_RECALIBRATE"], "0")
         self.assertFalse(self.options().update({"lookup": "2"}))
         self.assertEqual([p.name for p in self.path.parent.iterdir()], [self.path.name])
+
+    def test_turning_the_folio_off_deletes_it_alone(self):
+        tables = self.path.parent / "folio"
+        tables.mkdir(parents=True)
+        for name in ("one.folio", "one.folio.partial", "other"):
+            (tables / name).write_text("x")
+        options = self.options()
+        options.update({"lookup": "2"})
+        self.assertEqual(len(list(tables.iterdir())), 3)
+        options.update({"folio": "0"})
+        self.assertEqual({p.name for p in tables.iterdir()}, {"one.folio.partial", "other"})
+        self.assertNotIn("PLOUF_FOLIO_DIR", options.environment())
+        # A directory the server was started with is the caller's own.
+        options = self.options(PLOUF_FOLIO_DIR="/elsewhere")
+        options.update({"folio": "1"})
+        self.assertNotIn("PLOUF_FOLIO_DIR", options.environment())
 
     def test_a_variable_of_the_server_wins_and_locks(self):
         self.options().update({"lookup": "2", "fuse_norm": "1"})

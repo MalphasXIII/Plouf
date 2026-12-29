@@ -1,4 +1,4 @@
-# Plouf 0.6.0
+# Plouf 0.6.2
 
 <img src="docs/images/hero.svg" alt="Plouf: 95.1 tok/s on average, 15.8% faster than Splash 1.9.1, 183 duels won out of 200" width="100%">
 
@@ -23,7 +23,7 @@ few minutes, never asks for an administrator password, and moves any previous ve
 The same thing in Terminal, in one line:
 
 ```sh
-git clone git@github.com:MalphasXIII/Plouf.git Plouf-0.6.0 && ./Plouf-0.6.0/install.command
+git clone git@github.com:MalphasXIII/Plouf.git Plouf-0.6.2 && ./Plouf-0.6.2/install.command
 ```
 
 | You need | Because |
@@ -89,7 +89,8 @@ Plouf 0.5.4 was measured on other prompts, easier to guess. Compare the leads of
 | **Splash 1.9.0 (reference)** | **97.8** | 70.9 | 87.4 | 130.2 | 130.0 | |
 | **Plouf 0.5.4** | **113.8** | 89.7 | 98.9 | 140.6 | 147.5 | **+15.2%** [+12.5, +17.9] |
 
-Plouf 0.6.0 keeps the decoding engine of 0.5.5. The match was not replayed with it.
+Plouf 0.6.0 keeps the decoding engine of 0.5.5, and 0.6.2 adds [Folio](#folio-one-page-per-entry). The match was not
+replayed with them.
 
 </details>
 
@@ -112,6 +113,19 @@ If the first word is wrong, everything after it is wasted. So that is where Plou
 
 Scoring 248,320 tokens to pick one is reading the whole phone book to call your mother.
 [Paper and data](https://github.com/MalphasXIII/CASPEeR).
+
+### Folio: one page per entry
+
+At every cycle, Qwen 4 looks up about fifty entries in a 12 GB table left on the SSD, and MLX stores each one in
+three pieces. Folio keeps a copy where every entry sits whole on one page: one read instead of three, and the GPU
+hardly waits for the disk any more.
+
+| 192 pairs, same texts word for word | Plouf 0.6.0 | Plouf 0.6.2, with Folio | Gain (95% CI) |
+|---|---:|---:|---|
+| tok/s, higher is better | 110.28 | **111.71** | **+1.30%** [+1.04, +1.49] |
+
+It is for Qwen4-35B-A3B only, takes 13 GB of disk, builds itself in seconds at the first start, and turns off in
+the Engine options. [Details, in French](docs/decodage.md#folio--la-table-de-qwen-4-sur-une-seule-page).
 
 ### What each idea brings
 

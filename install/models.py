@@ -568,6 +568,10 @@ def main(argv=None):
                 print(json.dumps({"event": "prepared", "outcome": outcome}), flush=True)
         elif args.command == "remove":
             freed = upstream.remove(selection)
+            if Path(args.models).resolve() == paths.MODELS.resolve():
+                # Folio's copies name no model: those still needed are made
+                # again. Another models root's removal leaves them.
+                freed += paths.discard_folio()
             print(json.dumps({"event": "removed", "bytes": freed}), flush=True)
         else:
             kind = installation_kind(selection.link)

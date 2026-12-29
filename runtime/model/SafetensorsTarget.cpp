@@ -1,10 +1,12 @@
 #include "model/SafetensorsTarget.hpp"
 #include "model/GgufPreparation.hpp"
 #include "model/SafetensorsImage.hpp"
+#include "model/Folio.hpp"
 #include "model/WeightSource.hpp"
 #include "metal/abi/QuantFormat.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <deque>
 #include <map>
 #include <memory>
@@ -159,11 +161,19 @@ std::optional<TargetImages::StreamedTable> SafetensorsTargetLoader::streamTable(
   const bool planes =
       std::ranges::all_of(table.sources, [](const gguf::TensorRows &rows) { return rows.safetensors.codes != nullptr; });
   const TableFileCache fileCache = tableFileCache(planes);
-  return StreamedTable{
-      std::make_shared<SparseRowStore>(
-          SparseRowTable{rows.tensor, rows.rows, rows.rowBytes, 0},
-          std::make_unique<TableReader>(std::move(table), planned_, planned_->checkpoint, fileCache), tableOptions()),
-      rows.format, tableRecord(*plan)};
+  const SparseRowTable shape{rows.tensor, rows.rows, rows.rowBytes, 0};
+  // PLOUF_FOLIO_DIR: the directory of the copy whose rows are whole
+  // (Folio.hpp), for a table built from planes that reads uncached: the
+  // file cache already spares a Mac that uses it most of those reads.
+  std::unique_ptr<RowReader> reader;
+  if (const char *copies = std::getenv("PLOUF_FOLIO_DIR");
+      copies && *copies && planes && fileCache == TableFileCache::Off)
+    reader = openFolio(copies, shape, [&](uint64_t first, uint64_t count, uint8_t *to) {
+      readRepackRows(table, first, count, to, SourceRead::Blocks);
+    });
+  if (!reader) reader = std::make_unique<TableReader>(std::move(table), planned_, planned_->checkpoint, fileCache);
+  return StreamedTable{std::make_shared<SparseRowStore>(shape, std::move(reader), tableOptions()), rows.format,
+                       tableRecord(*plan)};
 }
 
 } // namespace plouf::model

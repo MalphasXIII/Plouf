@@ -49,7 +49,7 @@ extension AppState {
         return setup
     }
 
-    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.0"
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.2"
 }
 
 /// The parts of the Live screen.

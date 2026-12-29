@@ -111,6 +111,30 @@ peut différer d'un réglage à l'autre, comme il diffère d'une graine à l'aut
 
 C'est une équivalence mesurée, pas une preuve mathématique.
 
+## Folio : la table de Qwen 4 sur une seule page
+
+À chaque cycle, Qwen 4 lit une cinquantaine de fiches d'une table de 12 Go restée sur le SSD. Un modèle
+MLX coupe chaque fiche en trois morceaux. **Folio** en garde une copie où chaque fiche tient entière sur
+une page du disque : une lecture au lieu de trois, et le GPU n'attend presque plus.
+
+| 192 paires, tirages neufs | Vitesse | Durée du cycle |
+|---|---:|---:|
+| Plouf 0.6.0 (référence) | 110,28 tok/s | 27,163 ms |
+| **Plouf 0.6.2, avec Folio** | **111,71 tok/s** | **26,816 ms** |
+
+Gain : **+1,30 %** [+1,04 ; +1,49], et 192 textes identiques sur 192. Mesuré le 29 décembre 2026.
+
+- **Réservé à Qwen4-35B-A3B au format MLX**, quand la table se lit sans le cache de macOS : c'est le cas
+  par défaut sous 48 Go de mémoire.
+- **Le prix : 12,9 Go sur le disque**, écrits une fois au premier démarrage, en 9 à 13 secondes. Folio ne crée
+  rien s'il ne resterait pas 20 Go libres.
+- **Le modèle n'est jamais modifié.** La copie est contrôlée à chaque démarrage. Au moindre doute, Plouf la
+  refait ou lit le modèle comme avant.
+- **Pour l'éteindre :** l'option « Folio » de l'app ou de la page web, qui efface aussi la copie. Pour un seul
+  lancement : `PLOUF_FOLIO=0`.
+
+Le principe est connu : ranger les données par fiche plutôt que par colonne, alignées sur les blocs du disque.
+
 ## Les réglages ordinaires
 
 Ce sont ceux des autres modèles, ou de `PLOUF_FAST=0`.

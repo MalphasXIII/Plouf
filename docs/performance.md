@@ -4,7 +4,7 @@
 
 Sauf mention contraire : Mac mini M6, 12 cœurs GPU, 32 Go, macOS 27.2, Qwen4-35B-A3B oQ3h avec le
 brouillon DFlash2, une requête à la fois, température 1, top_p 0,95, top_k 20. Mesures du 22 au
-26 décembre 2026.
+26 décembre 2026, et du 29 décembre pour Folio.
 
 ## Comment c'est mesuré
 
@@ -16,6 +16,19 @@ brouillon DFlash2, une requête à la fois, température 1, top_p 0,95, top_k 20
 - **L'écart est donné avec son intervalle de confiance à 95 %** (IC) et la répartition des paires. Un
   intervalle qui contient zéro veut dire « incertain », pas « rejeté ».
 - **Les textes de confirmation n'ont pas servi à choisir** les réglages.
+
+## Folio, 0.6.2 contre 0.6.0
+
+192 paires : 48 textes, 4 tirages neufs, 300 jetons, serveurs neufs alternés. Même programme des deux côtés,
+moteur de la 0.6.0 contre moteur avec [Folio](decodage.md#folio--la-table-de-qwen-4-sur-une-seule-page).
+
+| | 0.6.0 (référence) | Folio | Écart (IC à 95 %) |
+|---|---:|---:|---|
+| Vitesse, plus = mieux | 110,28 tok/s | **111,71 tok/s** | **+1,30 %** [+1,04 ; +1,49] |
+| Durée du cycle, moins = mieux | 27,163 ms | **26,816 ms** | −0,348 ms [−0,400 ; −0,281] |
+
+Les 192 textes sont identiques. 98 % des paires gagnent ; centiles 10, 50 et 90 : +0,71, +1,21 et +2,15 %.
+La prévision, écrite avant, était de +0,8 à +1,4 %.
 
 ## La 0.5.5
 

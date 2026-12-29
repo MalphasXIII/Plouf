@@ -3716,6 +3716,25 @@ class UpstreamTest(unittest.TestCase):
         status, events, _ = self.run_installer("remove")
         self.assertEqual((status, [event["event"] for event in events]), (1, ["error"]))
 
+    def test_a_removal_takes_folio_copies_of_its_own_models_root_alone(self):
+        fake_hub(self, self.cache)
+        copies = self.root / "folio"
+        copies.mkdir()
+        (copies / "one.folio").write_bytes(bytes(64))
+        for own, left in ((False, 1), (True, 0)):
+            self.prepare(selection(self.root))
+            size = blob_bytes(self.cache)
+            root = self.root / ("models" if own else "others")
+            with (
+                self.subTest(own=own),
+                mock.patch.object(models.paths, "FOLIO", copies),
+                mock.patch.object(models.paths, "MODELS", root),
+            ):
+                _, events, _ = self.run_installer("remove")
+            freed = size + (64 if own else 0)
+            self.assertEqual(events, [{"event": "removed", "bytes": freed}])
+            self.assertEqual(len(list(copies.iterdir())), left)
+
     def test_a_removal_that_cannot_free_a_file_still_removes_the_model(self):
         # The target's snapshot cannot be written: the model is removed all
         # the same, with a warning, and the bytes freed are the draft's.
